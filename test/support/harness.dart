@@ -18,7 +18,7 @@ export 'package:cityfix_shared/cityfix_shared.dart';
 
 /// A white PNG of one pixel.
 final onePixel = base64Decode(
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4////fwAJ+wP9CNHoHgAAAABJRU5ErkJggg==',
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGP4DwQACfsD/fteaysAAAAASUVORK5CYII=',
 );
 
 /// A phone that does as it is told.
@@ -95,6 +95,7 @@ class Harness {
   Future<void> tap(Object what) async {
     final finder = what is Finder ? what : find.text(what as String);
     await tester.ensureVisible(finder.first);
+    await tester.pump();
     await tester.tap(finder.first);
     await settle();
   }
@@ -102,6 +103,7 @@ class Harness {
   Future<void> type(String label, String text) async {
     final field = find.widgetWithText(TextFormField, label);
     await tester.ensureVisible(field);
+    await tester.pump();
     await tester.enterText(field, text);
     await settle();
   }
