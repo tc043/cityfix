@@ -44,7 +44,8 @@ Future<(ByteBuffer, int, int)> _pixels(Uint8List bytes) async {
   try {
     final picture = (await codec.getNextFrame()).image;
     try {
-      return ((await picture.toByteData())!.buffer, picture.width, picture.height);
+      final pixels = await picture.toByteData(format: ui.ImageByteFormat.rawStraightRgba);
+      return (pixels!.buffer, picture.width, picture.height);
     } finally {
       picture.dispose();
     }
@@ -53,25 +54,12 @@ Future<(ByteBuffer, int, int)> _pixels(Uint8List bytes) async {
   }
 }
 
+/// At this quality, not even a picture of noise is too large for the server. A JPEG has no alpha:
+/// the encoder puts the colors on white.
 Uint8List _encode((ByteBuffer, int, int) pixels) {
-  final (buffer, width, height) = pixels;
-  final bytes = buffer.asUint8List();
-  // A JPEG has no alpha, and without it, what is transparent would be black. The colors are
-  // multiplied with their alpha already, so the rest is white.
-  for (var i = 0; i < bytes.length; i += 4) {
-    final white = 255 - bytes[i + 3];
-    if (white == 0) continue;
-    for (var color = i; color < i + 3; color++) {
-      bytes[color] = min(255, bytes[color] + white);
-    }
-    bytes[i + 3] = 255;
-  }
-  final picture = image.Image.fromBytes(
-    width: width,
-    height: height,
-    bytes: buffer,
-    numChannels: 4,
+  final (bytes, width, height) = pixels;
+  return image.encodeJpg(
+    image.Image.fromBytes(width: width, height: height, bytes: bytes, numChannels: 4),
+    quality: 80,
   );
-  // At this quality, not even a picture of noise is too large for the server.
-  return image.encodeJpg(picture, quality: 80);
 }

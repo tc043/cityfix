@@ -214,6 +214,29 @@ void main() {
     expect((await session.client.me()).name, 'Bob');
   });
 
+  test('does not log out the next user when the last one is refused', () async {
+    await server.join('Ann');
+    await server.join('Bob');
+    final session = await open();
+    await login(session, 'Ann');
+    final answer = Completer<void>();
+    network.before = (request) async {
+      if (request.url.path == '/api/logout') throw http.ClientException('No network');
+      if (request.url.path == '/api/me') await answer.future;
+      return null;
+    };
+    final late = session.client.me();
+    await session.logout();
+    server.db.execute('DELETE FROM sessions');
+    await login(session, 'Bob');
+    answer.complete();
+    await expectLater(
+      late,
+      throwsA(isA<ApiException>().having((e) => e.isLoggedOut, 'isLoggedOut', isTrue)),
+    );
+    expect(session.account!.name, 'Bob');
+  });
+
   test('logs out without a network, and without waiting for one', () async {
     await server.join('Ann');
     final session = await open();

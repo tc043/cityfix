@@ -34,7 +34,6 @@ class Outbox extends Notifier {
   List<NewReport> _waiting = [];
   Map<String, String> _refused = {};
   final _underWay = <String, Future<void>>{};
-  ({CityFixClient client, Future<void> end})? _round;
   Timer? _again;
 
   /// The user's reports that are not sent yet, oldest first.
@@ -75,17 +74,8 @@ class Outbox extends Notifier {
   }
 
   /// Tries all that wait. Call it when the network may be back.
-  Future<void> sendWaiting() {
+  Future<void> sendWaiting() async {
     final client = _session.client;
-    if (_round case final round? when identical(round.client, client)) return round.end;
-    final end = _sendWaiting(client).whenComplete(() {
-      if (identical(_round?.client, client)) _round = null;
-    });
-    _round = (client: client, end: end);
-    return end;
-  }
-
-  Future<void> _sendWaiting(CityFixClient client) async {
     _again?.cancel();
     var sent = false;
     for (final report in List.of(_waiting)) {
