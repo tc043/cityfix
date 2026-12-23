@@ -1,10 +1,17 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
-    id("kotlin-android")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
-    id("com.google.gms.google-services")
 }
+
+// The key for release builds. README.md says how to make this file. Git ignores it.
+val keyFile = rootProject.file("key.properties")
+val key = Properties().apply { if (keyFile.exists()) keyFile.inputStream().use { load(it) } }
+
+// To try a release build without a key: CITYFIX_DEBUG_KEY=1 flutter build apk
+val debugKey = System.getenv("CITYFIX_DEBUG_KEY") == "1"
 
 android {
     namespace = "my.edu.tarc.cityfix"
@@ -12,39 +19,63 @@ android {
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_11
-        targetCompatibility = JavaVersion.VERSION_11
-        isCoreLibraryDesugaringEnabled = true
-    }
-
-    kotlinOptions {
-        jvmTarget = JavaVersion.VERSION_11.toString()
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
+        // Never change it: to a phone, another ID is another app.
         applicationId = "my.edu.tarc.cityfix"
-        // You can update the following values to match your application needs.
-        // For more information, see: https://flutter.dev/to/review-gradle-config.
-        minSdk = 23
+        minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
+        // Both come from pubspec.yaml.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        if (keyFile.exists()) {
+            create("release") {
+                fun setting(name: String) =
+                    key.getProperty(name) ?: throw GradleException("There is no $name in $keyFile.")
+                storeFile = rootProject.file(setting("storeFile"))
+                storePassword = setting("storePassword")
+                keyAlias = setting("keyAlias")
+                keyPassword = setting("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig =
+                when {
+                    keyFile.exists() -> signingConfigs.getByName("release")
+                    debugKey -> signingConfigs.getByName("debug")
+                    else -> null
+                }
         }
+    }
+}
+
+// Everyone has a debug key. An app signed with one can't be updated with the real key later.
+if (!keyFile.exists() && !debugKey) {
+    tasks.matching { it.name == "preReleaseBuild" }.configureEach {
+        doFirst {
+            throw GradleException(
+                "There is no key to sign a release with. Make android/key.properties, as README.md " +
+                    "says, or set CITYFIX_DEBUG_KEY=1 to try this build on your own phone.",
+            )
+        }
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
     }
 }
 
 flutter {
     source = "../.."
-}
-
-dependencies {
-    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 }
