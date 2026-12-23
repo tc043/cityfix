@@ -1,0 +1,366 @@
+import 'dart:async';
+
+import 'package:cityfix/data/local_store.dart';
+import 'package:cityfix/data/no_store.dart';
+import 'package:cityfix/data/outbox.dart';
+import 'package:cityfix/data/report_events.dart';
+import 'package:cityfix/data/session.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../support/harness.dart';
+import '../support/network.dart';
+
+/// A phone with an outbox, and what is around it.
+class Phone {
+  final server = TestServer();
+  late final network = Network(server.httpClient);
+  LocalStore store = LocalStore.inMemory();
+  late Session session;
+  late ReportEvents events;
+  late Outbox outbox;
+
+  /// How often the lists were told to load again.
+  int changes = 0;
+
+  /// Starts the app, again if it runs.
+  Future<void> open() async {
+    session = Session(await SharedPreferences.getInstance(), httpClient: network);
+    events = ReportEvents()..addListener(() => changes++);
+    outbox = Outbox(session, store, events);
+  }
+
+  void close() {
+    outbox.dispose();
+    events.dispose();
+    session.dispose();
+  }
+
+  Future<void> login(String name) =>
+      session.login(email: '${name.toLowerCase()}@example.org', password: 'password of $name');
+
+  /// The descriptions of the reports that arrived.
+  List<Object?> get arrived => [
+    for (final row in server.db.select('SELECT description FROM reports ORDER BY rowid'))
+      row['description'],
+  ];
+
+  List<String> get waiting => [for (final report in outbox.waiting) report.description];
+
+  int get sent => network.requests.where((request) => request.startsWith('PUT')).length;
+}
+
+NewReport report(String description, {List<int>? photo}) => NewReport(
+  id: Outbox.newId(),
+  description: description,
+  latitude: 3.139,
+  longitude: 101.6869,
+  address: 'Jalan Ampang',
+  createdAt: DateTime.now().subtract(const Duration(hours: 1)),
+  photo: photo,
+);
+
+void main() {
+  /// Runs with Ann logged in. Bob has an account too.
+  void outboxTest(String name, Future<void> Function(WidgetTester tester, Phone phone) body) =>
+      testWidgets(name, (tester) async {
+        final phone = Phone();
+        SharedPreferences.setMockInitialValues({'server': '${TestServer.address}'});
+        await phone.server.join('Ann');
+        await phone.server.join('Bob');
+        await phone.open();
+        await phone.login('Ann');
+        await body(tester, phone);
+        phone.close();
+        await tester.pump();
+        phone.store.close();
+        phone.server.close();
+      });
+
+  outboxTest('sends a report at once', (tester, phone) async {
+    expect(await phone.outbox.send(report('Pothole', photo: onePixel)), isTrue);
+    expect(phone.arrived, ['Pothole']);
+    expect(phone.waiting, isEmpty);
+    expect(phone.store.waiting(phone.session.owner!), isEmpty);
+    expect(phone.changes, 1);
+  });
+
+  outboxTest('tries every minute while something waits', (tester, phone) async {
+    phone.server.offline = true;
+    final pothole = report('Pothole', photo: onePixel);
+    expect(await phone.outbox.send(pothole), isFalse);
+    expect(await phone.outbox.send(report('Lamp')), isFalse);
+    expect(phone.waiting, ['Pothole', 'Lamp']);
+    expect(phone.changes, 0);
+
+    await tester.pump(Outbox.interval);
+    expect(phone.waiting, ['Pothole', 'Lamp']);
+    phone.server.offline = false;
+    await tester.pump(Outbox.interval);
+    expect(phone.waiting, isEmpty);
+    expect(phone.arrived, ['Pothole', 'Lamp']);
+    expect(phone.changes, 1);
+
+    final arrived = await phone.session.client.report(pothole.id);
+    expect(arrived.photo, isNotNull);
+    expect(arrived.address, 'Jalan Ampang');
+    expect(arrived.createdAt.difference(pothole.createdAt).inMilliseconds, 0);
+
+    final requests = phone.network.requests.length;
+    await tester.pump(Outbox.interval * 5);
+    expect(phone.network.requests, hasLength(requests), reason: 'Nothing waits any more');
+  });
+
+  outboxTest('sends what waited when the app starts', (tester, phone) async {
+    phone.server.offline = true;
+    await phone.outbox.send(report('Pothole', photo: onePixel));
+    phone.close();
+    phone.server.offline = false;
+    await phone.open();
+    expect(phone.waiting, ['Pothole']);
+    expect(phone.outbox.waiting.single.photo, onePixel);
+    await tester.pump();
+    expect(phone.arrived, ['Pothole']);
+    expect(phone.waiting, isEmpty);
+  });
+
+  for (final status in [401, 404, 429, 500, 503]) {
+    outboxTest('keeps a report for later after an answer of $status', (tester, phone) async {
+      phone.network.before = (_) async => refusal(status, 'Not now');
+      expect(await phone.outbox.send(report('Pothole')), isFalse);
+      phone.network.before = null;
+      if (status == 401) {
+        expect(phone.session.account, isNull);
+        expect(phone.waiting, isEmpty);
+        await phone.login('Ann');
+      }
+      expect(phone.waiting, ['Pothole']);
+      expect(phone.outbox.refused, isEmpty);
+      await tester.pump(Outbox.interval);
+      expect(phone.arrived, ['Pothole']);
+      expect(phone.waiting, isEmpty);
+    });
+  }
+
+  for (final (status, reason) in [(400, 'No'), (409, 'Taken'), (413, 'Too large')]) {
+    outboxTest('does not keep a new report that is refused with $status', (tester, phone) async {
+      phone.network.before = (_) async => refusal(status, reason);
+      await expectLater(
+        phone.outbox.send(report('Pothole')),
+        throwsA(isA<ApiException>().having((e) => e.message, 'message', reason)),
+      );
+      expect(phone.waiting, isEmpty);
+      expect(phone.store.waiting(phone.session.owner!), isEmpty);
+    });
+
+    outboxTest('says why one that waited is refused with $status, and sends the next', (
+      tester,
+      phone,
+    ) async {
+      phone.server.offline = true;
+      final bad = report('Bad');
+      await phone.outbox.send(bad);
+      await phone.outbox.send(report('Good'));
+      phone.server.offline = false;
+      phone.network.before = (request) async =>
+          request.url.path.endsWith(bad.id) ? refusal(status, reason) : null;
+      await tester.pump(Outbox.interval);
+      expect(phone.arrived, ['Good']);
+      expect(phone.waiting, ['Bad']);
+      expect(phone.outbox.refused, {bad.id: reason});
+
+      // It is not sent again, not even by another start, but the user still sees it.
+      final sent = phone.sent;
+      await tester.pump(Outbox.interval * 3);
+      phone.close();
+      await phone.open();
+      await tester.pump(Outbox.interval);
+      expect(phone.sent, sent);
+      expect(phone.outbox.refused, {bad.id: reason});
+
+      phone.outbox.remove(bad.id);
+      expect(phone.waiting, isEmpty);
+      expect(phone.outbox.refused, isEmpty);
+      phone.close();
+      await phone.open();
+      expect(phone.waiting, isEmpty);
+    });
+  }
+
+  outboxTest('is not held up by one that the server fails with', (tester, phone) async {
+    phone.server.offline = true;
+    final bad = report('Bad');
+    await phone.outbox.send(bad);
+    await phone.outbox.send(report('Good'));
+    phone.server.offline = false;
+    phone.network.before = (request) async =>
+        request.url.path.endsWith(bad.id) ? refusal(500, 'Oops') : null;
+    await tester.pump(Outbox.interval);
+    expect(phone.arrived, ['Good']);
+    expect(phone.waiting, ['Bad']);
+    expect(phone.outbox.refused, isEmpty);
+  });
+
+  outboxTest('sends nothing twice at the same time', (tester, phone) async {
+    final answer = Completer<void>();
+    phone.network.before = (request) async {
+      if (request.method == 'PUT') await answer.future;
+      return null;
+    };
+    final pothole = report('Pothole');
+    final sending = [phone.outbox.send(pothole), phone.outbox.send(pothole)];
+    await tester.pump();
+    expect(phone.sent, 1);
+    answer.complete();
+    expect(await Future.wait(sending), [true, true]);
+
+    phone.server.offline = true;
+    await phone.outbox.send(report('Lamp'));
+    phone.server.offline = false;
+    phone.network.requests.clear();
+    final again = Completer<void>();
+    phone.network.before = (_) async {
+      await again.future;
+      return null;
+    };
+    final rounds = [phone.outbox.sendWaiting(), phone.outbox.sendWaiting()];
+    await tester.pump(const Duration(seconds: 5));
+    rounds.add(phone.outbox.sendWaiting());
+    await tester.pump(const Duration(seconds: 5));
+    expect(phone.sent, 1);
+    again.complete();
+    await Future.wait(rounds);
+    expect(phone.sent, 1);
+    expect(phone.arrived, ['Pothole', 'Lamp']);
+  });
+
+  outboxTest('keeps a report if the app is closed before the answer', (tester, phone) async {
+    phone.network.before = (_) => Completer<Never>().future;
+    unawaited(phone.outbox.send(report('Pothole')));
+    await tester.pump();
+    phone.close();
+    phone.network.before = null;
+    await phone.open();
+    expect(phone.waiting, ['Pothole']);
+    await tester.pump();
+    expect(phone.arrived, ['Pothole']);
+    // The first request gives up.
+    await tester.pump(const Duration(minutes: 2));
+  });
+
+  outboxTest('keeps the reports of a user from the next one', (tester, phone) async {
+    phone.server.offline = true;
+    await phone.outbox.send(report('From Ann'));
+    await phone.session.logout();
+    expect(phone.waiting, isEmpty);
+    phone.server.offline = false;
+    await phone.login('Bob');
+    expect(phone.waiting, isEmpty);
+    await tester.pump(Outbox.interval * 2);
+    expect(phone.arrived, isEmpty);
+
+    await phone.session.logout();
+    await phone.login('Ann');
+    await tester.pump();
+    expect(phone.arrived, ['From Ann']);
+    expect((await phone.session.client.reports(mine: true)).items, hasLength(1));
+  });
+
+  outboxTest('sends nothing in the name of the next user', (tester, phone) async {
+    phone.server.offline = true;
+    await phone.outbox.send(report('One'));
+    await phone.outbox.send(report('Two'));
+    phone.server.offline = false;
+    final answer = Completer<void>();
+    phone.network.before = (request) async {
+      if (request.method == 'PUT') await answer.future;
+      return null;
+    };
+    final round = phone.outbox.sendWaiting();
+    await tester.pump();
+    await phone.session.logout();
+    await phone.login('Bob');
+    answer.complete();
+    await round;
+    await tester.pump(Outbox.interval);
+    expect((await phone.session.client.reports(mine: true)).items, isEmpty);
+
+    await phone.session.logout();
+    await phone.login('Ann');
+    await tester.pump(Outbox.interval);
+    expect((await phone.session.client.reports(mine: true)).items, hasLength(2));
+    expect(phone.waiting, isEmpty);
+  });
+
+  outboxTest('sends nothing to another server', (tester, phone) async {
+    phone.server.offline = true;
+    await phone.outbox.send(report('Pothole'));
+    phone.server.offline = false;
+    // Even if it is a copy, where Ann has the same ID.
+    await phone.session.changeServer(Uri.parse('https://copy.test'));
+    await phone.login('Ann');
+    expect(phone.waiting, isEmpty);
+    await tester.pump(Outbox.interval * 2);
+    expect(phone.arrived, isEmpty);
+
+    await phone.session.changeServer(TestServer.address);
+    await phone.login('Ann');
+    await tester.pump();
+    expect(phone.arrived, ['Pothole']);
+  });
+
+  outboxTest('does not send what the user removed meanwhile', (tester, phone) async {
+    phone.server.offline = true;
+    await phone.outbox.send(report('One'));
+    final two = report('Two');
+    await phone.outbox.send(two);
+    phone.server.offline = false;
+    final answer = Completer<void>();
+    phone.network.before = (_) async {
+      await answer.future;
+      return null;
+    };
+    final round = phone.outbox.sendWaiting();
+    phone.outbox.remove(two.id);
+    answer.complete();
+    await round;
+    expect(phone.arrived, ['One']);
+  });
+
+  outboxTest('gives the same report every time', (tester, phone) async {
+    // A picture of its photo would be read again, and flicker.
+    phone.server.offline = true;
+    await phone.outbox.send(report('Pothole', photo: onePixel));
+    expect(phone.outbox.waiting.single, same(phone.outbox.waiting.single));
+  });
+
+  outboxTest('fails where nothing can be kept', (tester, phone) async {
+    phone.close();
+    phone.store = NoStore();
+    await phone.open();
+    phone.server.offline = true;
+    await expectLater(phone.outbox.send(report('Pothole')), throwsA(isA<OfflineException>()));
+    expect(phone.waiting, isEmpty);
+    phone.server.offline = false;
+    phone.network.before = (_) async => refusal(500, 'Oops');
+    await expectLater(phone.outbox.send(report('Pothole')), throwsA(isA<ApiException>()));
+    phone.network.before = null;
+    expect(await phone.outbox.send(report('Pothole')), isTrue);
+  });
+
+  outboxTest('does not pretend to keep a report on a full phone', (tester, phone) async {
+    phone.close();
+    phone.store = FullStore();
+    await phone.open();
+    phone.server.offline = true;
+    await expectLater(phone.outbox.send(report('Pothole')), throwsA(isA<OfflineException>()));
+    expect(phone.waiting, isEmpty);
+    phone.server.offline = false;
+    expect(await phone.outbox.send(report('Pothole')), isTrue);
+  });
+}
+
+class FullStore extends NoStore {
+  @override
+  bool get keeps => true;
+}
