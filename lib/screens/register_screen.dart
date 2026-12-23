@@ -1,9 +1,104 @@
+import 'package:cityfix_shared/cityfix_shared.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+
+import '../data/session.dart';
+import '../widgets/forms.dart';
+import '../widgets/messages.dart';
+import '../widgets/password_field.dart';
+import '../widgets/photo_field.dart';
 
 /// Makes an account.
-class RegisterScreen extends StatelessWidget {
+class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
 
   @override
-  Widget build(BuildContext context) => const Placeholder();
+  State<RegisterScreen> createState() => _RegisterScreenState();
+}
+
+class _RegisterScreenState extends State<RegisterScreen> with FormSender {
+  final _name = TextEditingController();
+  final _email = TextEditingController();
+  final _password = TextEditingController();
+  final _passwordNode = FocusNode();
+  Uint8List? _photo;
+
+  @override
+  Set<String> get fields => const {'name', 'email', 'password'};
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _email.dispose();
+    _password.dispose();
+    _passwordNode.dispose();
+    super.dispose();
+  }
+
+  Future<void> _register() => submit(() async {
+    final session = context.read<Session>();
+    final navigator = Navigator.of(context);
+    await session.register(name: _name.text, email: _email.text, password: _password.text);
+    keepPassword();
+    // The app closes this page now, so nothing below may need it.
+    final photo = _photo;
+    if (photo == null) return;
+    try {
+      session.accountChanged(await session.client.setAvatar(photo));
+    } on Exception {
+      if (!navigator.mounted) return;
+      showMessage(
+        navigator.context,
+        'Your account is ready, but your photo could not be stored. You can add it in your '
+        'profile.',
+        isError: true,
+      );
+    }
+  });
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Register')),
+    body: FormBody(
+      form: form,
+      children: [
+        ListenableBuilder(
+          listenable: _name,
+          builder: (_, _) => PhotoField(
+            person: Person(id: '', name: _name.text),
+            photo: _photo,
+            onChanged: (photo) => setState(() => _photo = photo),
+          ),
+        ),
+        NameField(
+          controller: _name,
+          refused: () => refused('name'),
+          onChanged: (_) => changed('name'),
+          action: TextInputAction.next,
+        ),
+        TextFormField(
+          controller: _email,
+          keyboardType: TextInputType.emailAddress,
+          autocorrect: false,
+          textInputAction: TextInputAction.next,
+          autofillHints: const [AutofillHints.newUsername, AutofillHints.email],
+          autovalidateMode: AutovalidateMode.onUserInteractionIfError,
+          validator: (text) => checkEmail(text!) ?? refused('email'),
+          onChanged: (_) => changed('email'),
+          onFieldSubmitted: (_) => _passwordNode.requestFocus(),
+          decoration: const InputDecoration(labelText: 'Email', errorMaxLines: 6),
+        ),
+        NewPasswordFields(
+          controller: _password,
+          focusNode: _passwordNode,
+          refused: () => refused('password'),
+          onChanged: (_) => changed('password'),
+          onSubmitted: _register,
+        ),
+        if (problem case final problem?) FormProblem(problem),
+        SubmitButton('Register', busy: busy, onPressed: _register),
+      ],
+    ),
+  );
 }
