@@ -22,5 +22,5 @@ class ReportList extends StatelessWidget {
   final Widget? header;
 
   @override
-  Widget build(BuildContext context) => const Placeholder();
+  Widget build(BuildContext context) => ListView(children: [?header]);
 }
