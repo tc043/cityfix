@@ -6,7 +6,6 @@ import 'package:cityfix/data/no_store.dart';
 import 'package:cityfix/data/outbox.dart';
 import 'package:cityfix/data/photo.dart';
 import 'package:cityfix/data/report_events.dart';
-import 'package:cityfix/screens/home_screen.dart';
 import 'package:cityfix/screens/report_form_screen.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -72,7 +71,7 @@ extension on Harness {
 
   Future<List<Report>> get reports async => (await session.client.reports(mine: true)).items;
 
-  Outbox get outbox => tester.element(find.byType(HomeScreen, skipOffstage: false)).read<Outbox>();
+  Outbox get outbox => read<Outbox>();
 }
 
 void main() {

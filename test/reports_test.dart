@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:cityfix/data/outbox.dart';
 import 'package:cityfix/data/report_events.dart';
-import 'package:cityfix/screens/home_screen.dart';
 import 'package:cityfix/screens/report_form_screen.dart';
 import 'package:cityfix/screens/report_screen.dart';
 import 'package:cityfix/widgets/report_card.dart';
@@ -12,7 +11,6 @@ import 'package:cityfix/widgets/status_chip.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:provider/provider.dart';
 
 import 'support/harness.dart';
 import 'support/reports.dart';
@@ -120,7 +118,7 @@ void main() {
       await harness.scrollTo(find.text('Problem 20'));
       final before = tester.getTopLeft(find.text('Problem 20'));
       await (await harness.server.join('Cleo')).vote(reports[19].id, on: true);
-      tester.element(find.byType(ReportList)).read<ReportEvents>().changed();
+      harness.read<ReportEvents>().changed();
       await harness.settle();
       expect(tester.getTopLeft(find.text('Problem 20')), before);
       final card = find.ancestor(of: find.text('Problem 20'), matching: find.byType(ReportCard));
@@ -224,7 +222,7 @@ void main() {
 
     testWidgets('that wait are on top, and can be removed', (tester) async {
       final harness = await Harness.start(tester, name: 'Ann', offline: true);
-      final outbox = tester.element(find.byType(HomeScreen)).read<Outbox>();
+      final outbox = harness.read<Outbox>();
       for (final name in ['First', 'Second']) {
         await outbox.send(
           NewReport(
@@ -258,7 +256,7 @@ void main() {
     testWidgets('that the server refuses say why', (tester) async {
       final server = UnsteadyServer();
       final harness = await Harness.start(tester, name: 'Ann', server: server, offline: true);
-      final outbox = tester.element(find.byType(HomeScreen)).read<Outbox>();
+      final outbox = harness.read<Outbox>();
       await outbox.send(
         NewReport(
           id: '0123456789abcdef',
@@ -284,7 +282,7 @@ void main() {
       final server = UnsteadyServer();
       final harness = await Harness.start(tester, name: 'Ann', server: server);
       server.lost = 'PUT';
-      final outbox = tester.element(find.byType(HomeScreen)).read<Outbox>();
+      final outbox = harness.read<Outbox>();
       await outbox.send(
         NewReport(
           id: '0123456789abcdef',
@@ -308,20 +306,17 @@ void main() {
         theme: theme,
         offline: true,
       );
-      await tester
-          .element(find.byType(HomeScreen))
-          .read<Outbox>()
-          .send(
-            NewReport(
-              id: '0123456789abcdef',
-              description: longText,
-              latitude: 3.1,
-              longitude: 101.6,
-              address: longText,
-              createdAt: DateTime.now(),
-              photo: onePixel,
-            ),
-          );
+      await harness.read<Outbox>().send(
+        NewReport(
+          id: '0123456789abcdef',
+          description: longText,
+          latitude: 3.1,
+          longitude: 101.6,
+          address: longText,
+          createdAt: DateTime.now(),
+          photo: onePixel,
+        ),
+      );
       await harness.openPage(page);
       await harness.scrollTo(find.text('Try again'));
       harness.server.offline = false;
@@ -514,7 +509,7 @@ void main() {
       await harness.tap('Problem 1');
       await harness.tap(find.byTooltip('Delete this report'));
       await harness.session.client.removeReport(report.id);
-      tester.element(find.byType(ReportScreen)).read<ReportEvents>().changed();
+      harness.read<ReportEvents>().changed();
       await harness.settle();
       expect(find.byType(AlertDialog), findsNothing);
       expect(find.byType(ReportScreen), findsNothing);
