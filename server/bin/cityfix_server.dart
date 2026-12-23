@@ -29,6 +29,9 @@ Future<void> main(List<String> arguments) async {
   } on SqliteException catch (error) {
     stderr.writeln('The database can not do this: ${error.message}');
     exitCode = 1;
+  } on FileSystemException catch (error) {
+    stderr.writeln('${error.message} ${error.path}: ${error.osError?.message}');
+    exitCode = 1;
   }
 }
 
@@ -116,10 +119,11 @@ class _Serve extends _Command {
         _ => "Can't answer at $host, port $port: ${error.osError?.message ?? error.message}",
       });
     }
-    stdout.writeln('CityFix answers at http://localhost:${server.port}');
-    if (db.first("SELECT 1 FROM users WHERE role = 'admin'") == null) {
-      stdout.writeln('Nobody is an admin yet. Register in the app, then: role EMAIL admin');
-    }
+    final hasAdmin = db.first("SELECT 1 FROM users WHERE role = 'admin'") != null;
+    stdout.writeln(
+      'CityFix answers at http://localhost:${server.port}'
+      '${hasAdmin ? '' : '\nNobody is an admin yet. Register in the app, then: role EMAIL admin'}',
+    );
 
     Future<void> stop(ProcessSignal _) async {
       await server.close();
@@ -211,10 +215,12 @@ class _Sample extends _Command {
     final db = openDatabase(file);
     try {
       final (people, password) = await addSample(db);
-      stdout.writeln('Log in with the password $password as one of these:');
-      for (final person in people) {
-        stdout.writeln('  ${person.email.padRight(24)} ${person.role.name}');
-      }
+      stdout.writeln(
+        [
+          'Log in with the password $password as one of these:',
+          for (final person in people) '  ${person.email.padRight(24)} ${person.role.name}',
+        ].join('\n'),
+      );
     } finally {
       db.close();
     }
