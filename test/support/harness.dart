@@ -64,7 +64,7 @@ class Harness {
 
   final WidgetTester tester;
   final TestServer server;
-  FakeDevice device;
+  final FakeDevice device;
   late Session session;
   final store = LocalStore.inMemory();
 
@@ -97,12 +97,11 @@ class Harness {
   }
 
   /// Opens the app, again if it was open before, with what the phone has kept.
-  Future<void> open({FakeDevice? device}) async {
-    this.device = device ?? this.device;
+  Future<void> open() async {
     await tester.pumpWidget(const SizedBox());
     session = Session(await SharedPreferences.getInstance(), httpClient: server.httpClient);
     await tester.pumpWidget(
-      CityFixApp(session: session, store: store, device: this.device, tiles: _NoTiles()),
+      CityFixApp(session: session, store: store, device: device, tiles: _NoTiles()),
     );
     await settle();
   }

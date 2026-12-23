@@ -33,16 +33,8 @@ class _PhotoFieldState extends State<PhotoField> {
     Uint8List? photo;
     try {
       photo = await context.read<Device>().pickPhoto(camera: camera);
-    } on Object {
-      // Not only exceptions: on a computer, asking for the camera is an error.
-      if (!mounted) return;
-      showMessage(
-        context,
-        camera
-            ? "The camera can't be used. Please check that CityFix may use it."
-            : "This photo can't be used. Please try another one.",
-        isError: true,
-      );
+    } on Exception catch (error) {
+      if (mounted) showMessage(context, describeError(error), isError: true);
     }
     if (!mounted) return;
     setState(() => _picking = false);
@@ -71,11 +63,12 @@ class _PhotoFieldState extends State<PhotoField> {
               icon: const Icon(Icons.photo_library),
               label: const Text('Choose a photo'),
             ),
-            TextButton.icon(
-              onPressed: _picking ? null : () => _pick(camera: true),
-              icon: const Icon(Icons.photo_camera),
-              label: const Text('Take a photo'),
-            ),
+            if (context.read<Device>().hasCamera)
+              TextButton.icon(
+                onPressed: _picking ? null : () => _pick(camera: true),
+                icon: const Icon(Icons.photo_camera),
+                label: const Text('Take a photo'),
+              ),
             if (photo != null || widget.person.avatar != null)
               TextButton.icon(
                 onPressed: _picking ? null : () => widget.onChanged(null),

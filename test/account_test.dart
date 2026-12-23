@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:cityfix/data/photo.dart';
 import 'package:cityfix/data/server_address.dart';
 import 'package:cityfix/screens/edit_profile_screen.dart';
 import 'package:cityfix/screens/home_screen.dart';
@@ -8,7 +9,6 @@ import 'package:cityfix/screens/notices_screen.dart';
 import 'package:cityfix/screens/password_screen.dart';
 import 'package:cityfix/screens/profile_tab.dart';
 import 'package:cityfix/screens/register_screen.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
@@ -59,13 +59,6 @@ class _Redirected extends http.StreamedResponse implements http.BaseResponseWith
 
 http.StreamedResponse _answer(String body, {int status = 200}) =>
     http.StreamedResponse(Stream.value(body.codeUnits), status);
-
-/// A phone whose camera is not there, as on most computers.
-class _NoCamera extends FakeDevice {
-  @override
-  Future<Uint8List?> pickPhoto({required bool camera}) =>
-      camera ? throw StateError('No camera') : super.pickPhoto(camera: camera);
-}
 
 Finder _button(String label) => find.widgetWithText(FilledButton, label);
 bool _isOn(WidgetTester tester, Finder button) =>
@@ -429,12 +422,12 @@ void main() {
     });
 
     testWidgets('goes on without the photo if that is refused', (tester) async {
-      final app = await start(tester);
-      app.device.photo = Uint8List.fromList([1, 2, 3]);
+      final server = _Server();
+      final app = await start(tester, server: server);
+      server.instead = (request) =>
+          request.method == 'PUT' ? _answer('{"error":"Too large"}', status: 413) : null;
       await fill(app);
       await app.tap('Choose a photo');
-      // This is no picture, so it can't be shown either.
-      expect(tester.takeException(), isNotNull);
       await app.tap(_button('Register'));
       expect(find.byType(HomeScreen), findsOneWidget);
       expect(find.textContaining('your photo could not be stored'), findsOneWidget);
@@ -687,15 +680,24 @@ void main() {
       expect(find.byType(EditProfileScreen), findsNothing);
     });
 
-    testWidgets('says that there is no camera', (tester) async {
+    testWidgets('says what is wrong with a photo', (tester) async {
       final app = await start(tester);
-      await app.open(device: _NoCamera());
+      app.device.photoProblem = const PhotoException('CityFix may not use the camera.');
+      await app.tap('Take a photo');
+      expect(find.text('CityFix may not use the camera.'), findsOneWidget);
+      expect(_isOn(tester, _button('Save')), isFalse);
+      app.device.photoProblem = null;
+      await app.tap('Take a photo');
+      expect(_isOn(tester, _button('Save')), isTrue);
+    });
+
+    testWidgets('takes no photo where there is no camera', (tester) async {
+      final app = await Harness.start(tester, name: 'Ann');
+      app.device.hasCamera = false;
       await app.tap('Profile');
       await app.tap('Edit profile');
-      await app.tap('Take a photo');
-      expect(find.textContaining("The camera can't be used"), findsOneWidget);
-      await app.tap('Choose a photo');
-      expect(_isOn(tester, _button('Save')), isTrue);
+      expect(find.text('Choose a photo'), findsOneWidget);
+      expect(find.text('Take a photo'), findsNothing);
     });
   });
 

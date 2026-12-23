@@ -5,7 +5,6 @@ import 'package:provider/provider.dart';
 
 import '../data/session.dart';
 import '../widgets/forms.dart';
-import '../widgets/messages.dart';
 import '../widgets/password_field.dart';
 import '../widgets/photo_field.dart';
 
@@ -38,7 +37,7 @@ class _RegisterScreenState extends State<RegisterScreen> with FormSender {
 
   Future<void> _register() => submit(() async {
     final session = context.read<Session>();
-    final navigator = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
     await session.register(name: _name.text, email: _email.text, password: _password.text);
     keepPassword();
     // The app closes this page now, so nothing below may need it.
@@ -47,12 +46,14 @@ class _RegisterScreenState extends State<RegisterScreen> with FormSender {
     try {
       session.accountChanged(await session.client.setAvatar(photo));
     } on Exception {
-      if (!navigator.mounted) return;
-      showMessage(
-        navigator.context,
-        'Your account is ready, but your photo could not be stored. You can add it in your '
-        'profile.',
-        isError: true,
+      messenger.showSnackBar(
+        const SnackBar(
+          duration: Duration(seconds: 8),
+          content: Text(
+            'Your account is ready, but your photo could not be stored. You can add it in your '
+            'profile.',
+          ),
+        ),
       );
     }
   });
