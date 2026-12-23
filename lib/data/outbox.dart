@@ -158,8 +158,8 @@ class Outbox extends Notifier {
   void _sessionChanged() {
     if (_session.owner == _owner) return;
     _owner = _session.owner;
-    _waiting = _owner == null ? [] : _store.waiting(_owner!);
-    _refused = _owner == null ? {} : _store.refused(_owner!);
+    _waiting = [if (_owner case final owner?) ..._store.waiting(owner)];
+    _refused = {if (_owner case final owner?) ..._store.refused(owner)};
     notifyListeners();
     unawaited(sendWaiting());
   }

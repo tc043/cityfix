@@ -33,18 +33,20 @@ class Device {
   /// Where the user is, or a [NoPlaceException]. It answers within about half a minute, even if
   /// nobody answers the question whether the app may know.
   Future<LatLng> locate() async {
-    var allowed = false;
+    var reason = NoPlace.notFound;
     Future<LatLng> look() async {
       if (!await Geolocator.isLocationServiceEnabled()) throw const NoPlaceException(NoPlace.off);
       var permission = await Geolocator.checkPermission();
       if (permission == LocationPermission.denied) {
+        // For as long as the user has not said yes.
+        reason = NoPlace.denied;
         permission = await Geolocator.requestPermission();
       }
       if (permission == LocationPermission.denied ||
           permission == LocationPermission.deniedForever) {
         throw const NoPlaceException(NoPlace.denied);
       }
-      allowed = true;
+      reason = NoPlace.notFound;
       return _latLng(
         await Geolocator.getCurrentPosition(
           // Or the phone would go on looking when nobody waits any more.
@@ -59,8 +61,8 @@ class Device {
       rethrow;
     } on Object {
       // Whatever a service throws, or no answer in time.
-      final last = allowed ? await _lastPlace() : null;
-      return last ?? (throw NoPlaceException(allowed ? NoPlace.notFound : NoPlace.denied));
+      final last = reason == NoPlace.denied ? null : await _lastPlace();
+      return last ?? (throw NoPlaceException(reason));
     }
   }
 
