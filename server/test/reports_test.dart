@@ -1,3 +1,7 @@
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+import 'package:shelf/shelf.dart' as shelf;
 import 'package:test/test.dart';
 
 import 'support.dart';
@@ -128,6 +132,34 @@ void main() {
       await mod.removeReport(reportId('2'));
       expect(server.count('reports'), 0);
       expect(server.count('photos'), 0);
+    });
+
+    test('it counts who they are when the request is complete, not when it starts', () async {
+      Future<int> resolve(void Function() meanwhile) async {
+        final request = http.StreamedRequest(
+          'PUT',
+          TestServer.address.resolve('/api/reports/${reportId('1')}/status'),
+        )..headers['authorization'] = 'Bearer ${mod.token}';
+        request.sink.add(utf8.encode('{"status": '));
+        final answer = server.handler(
+          shelf.Request(
+            request.method,
+            request.url,
+            headers: request.headers,
+            body: request.finalize(),
+          ),
+        );
+        await pumpEventQueue();
+        meanwhile();
+        request.sink.add(utf8.encode('"resolved"}'));
+        await request.sink.close();
+        return (await answer).statusCode;
+      }
+
+      expect(await resolve(() => server.db.execute("UPDATE users SET role = 'user'")), 403);
+      server.db.execute("UPDATE users SET role = 'moderator' WHERE name = 'Mod'");
+      expect(await resolve(() => server.db.execute('DELETE FROM sessions')), 401);
+      expect(server.db.select('SELECT status FROM reports').single['status'], 'pending');
     });
 
     test('without a token, nobody does anything', () async {

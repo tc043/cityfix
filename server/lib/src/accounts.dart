@@ -56,7 +56,7 @@ class Passwords {
       _running++;
     } else {
       // Whoever comes after these would give up before it is their turn.
-      if (_waiting.length >= _most * 20) throw const Refused.busy();
+      if (_waiting.length >= _most * 10) throw const Refused.busy();
       final turn = Completer<void>();
       _waiting.add(turn);
       await turn.future;

@@ -388,22 +388,25 @@ class _Api {
     if ((request.contentLength ?? 0) > _maxSkipped) return null;
     final bytes = BytesBuilder();
     var length = 0, kept = 0;
+    var busy = false;
     try {
       await for (final chunk in request.read()) {
         length += chunk.length;
         if (length > _maxSkipped) break;
-        if (length > most) continue;
+        // Without a photo, everyone still gets through.
+        busy |= _arriving > _maxArriving && length > _maxBody;
+        if (busy || length > most) continue;
+        bytes.add(chunk);
         kept += chunk.length;
         _arriving += chunk.length;
-        if (_arriving > _maxArriving) throw const Refused.busy();
-        bytes.add(chunk);
       }
-      return length > most ? null : bytes.takeBytes();
     } on IOException {
       throw const Refused.invalid('The end of the request is missing');
     } finally {
       _arriving -= kept;
     }
+    if (busy) throw const Refused.busy();
+    return length > most ? null : bytes.takeBytes();
   }
 
   /// The JSON object in a request, or an empty one if nothing came.
