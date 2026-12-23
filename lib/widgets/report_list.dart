@@ -112,8 +112,14 @@ class _ReportListState extends State<ReportList> {
 
   @override
   Widget build(BuildContext context) {
-    final waiting = widget.mine ? context.watch<Outbox>().waiting : const <NewReport>[];
     final reports = _pager.items ?? const [];
+    // One can be both: the server has it, but its answer got lost.
+    final arrived = {for (final report in reports) report.id};
+    final waiting = [
+      if (widget.mine)
+        for (final report in context.watch<Outbox>().waiting)
+          if (!arrived.contains(report.id)) report,
+    ];
     final above = [
       ?widget.header,
       if (_pager.items != null && _pager.error != null)

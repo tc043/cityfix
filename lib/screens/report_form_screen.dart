@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 
 import '../data/device.dart';
 import '../data/outbox.dart';
+import '../data/photo.dart';
 import '../widgets/content_width.dart';
 import '../widgets/long_text_field.dart';
 import '../widgets/messages.dart';
@@ -39,9 +40,21 @@ class _ReportFormScreenState extends State<ReportFormScreen> {
       _description.text.trim().isNotEmpty || _photo != null || (_place?.isTapped ?? false);
 
   @override
+  void initState() {
+    super.initState();
+    unawaited(_findLostPhoto());
+  }
+
+  @override
   void dispose() {
     _description.dispose();
     super.dispose();
+  }
+
+  /// Android may have closed the app while the user took a photo.
+  Future<void> _findLostPhoto() async {
+    final photo = await context.read<Device>().lostPhoto();
+    if (mounted && photo != null) setState(() => _photo ??= photo);
   }
 
   Future<void> _pickPhoto({required bool camera}) async {
@@ -52,12 +65,8 @@ class _ReportFormScreenState extends State<ReportFormScreen> {
     try {
       final photo = await context.read<Device>().pickPhoto(camera: camera);
       if (photo != null) _photo = photo;
-    } on Object {
-      // The user forbade it, there is no camera, or the file is no photo: each phone has its own
-      // errors for that.
-      _errors[_Field.photo] = camera
-          ? "The camera can't be used. You can choose a photo instead."
-          : "This photo can't be opened. Please choose another one.";
+    } on PhotoException catch (error) {
+      _errors[_Field.photo] = error.message;
     }
     if (mounted) setState(() => _picking = false);
   }
@@ -92,7 +101,9 @@ class _ReportFormScreenState extends State<ReportFormScreen> {
           photo: _photo,
         ),
       );
-      message = sent ? 'Reported. Thank you!' : 'No network: your report will be sent later.';
+      message = sent
+          ? 'Reported. Thank you!'
+          : "Your report can't be sent right now. CityFix keeps it and sends it later.";
     } on Exception catch (error) {
       message = describeError(error);
       done = false;
@@ -220,11 +231,12 @@ class _ReportFormScreenState extends State<ReportFormScreen> {
           spacing: 8,
           runSpacing: 8,
           children: [
-            OutlinedButton.icon(
-              onPressed: _picking ? null : () => _pickPhoto(camera: true),
-              icon: const Icon(Icons.photo_camera_outlined),
-              label: const Text('Take a photo'),
-            ),
+            if (context.read<Device>().hasCamera)
+              OutlinedButton.icon(
+                onPressed: _picking ? null : () => _pickPhoto(camera: true),
+                icon: const Icon(Icons.photo_camera_outlined),
+                label: const Text('Take a photo'),
+              ),
             OutlinedButton.icon(
               onPressed: _picking ? null : () => _pickPhoto(camera: false),
               icon: const Icon(Icons.photo_library_outlined),

@@ -1,6 +1,8 @@
 import 'dart:async';
 
+import 'package:cityfix/data/outbox.dart';
 import 'package:cityfix/data/report_events.dart';
+import 'package:cityfix/screens/home_screen.dart';
 import 'package:cityfix/screens/report_form_screen.dart';
 import 'package:cityfix/screens/report_screen.dart';
 import 'package:cityfix/widgets/report_card.dart';
@@ -202,7 +204,7 @@ void main() {
     testWidgets('opens the form', (tester) async {
       final harness = await Harness.start(tester, name: 'Ann');
       await harness.tap('Reports');
-      await harness.tap('Report a problem');
+      await harness.tap(find.byTooltip('Report a problem'));
       expect(find.byType(ReportFormScreen), findsOneWidget);
     });
   });
@@ -224,10 +226,9 @@ void main() {
 
     testWidgets('that wait are on top, and can be removed', (tester) async {
       final harness = await Harness.start(tester, name: 'Ann', offline: true);
-      final account = harness.session.account!;
+      final outbox = tester.element(find.byType(HomeScreen)).read<Outbox>();
       for (final name in ['First', 'Second']) {
-        harness.store.addWaiting(
-          account.id,
+        await outbox.send(
           NewReport(
             id: '$name-0123456789abcdef',
             description: name,
@@ -248,12 +249,32 @@ void main() {
       await harness.tap(find.byTooltip('Remove this report'));
       await harness.tap('Remove');
       expect(find.text('First'), findsNothing);
-      expect(harness.store.waiting(account.id).single.description, 'Second');
+      expect(outbox.waiting.single.description, 'Second');
       // A pull sends the other one.
       harness.server.offline = false;
       await harness.pull();
       expect(find.text('Waiting to be sent'), findsNothing);
       expect(shown(tester), ['Second']);
+    });
+
+    testWidgets('are there once when only the answer got lost', (tester) async {
+      final server = UnsteadyServer();
+      final harness = await Harness.start(tester, name: 'Ann', server: server);
+      server.lost = 'PUT';
+      final outbox = tester.element(find.byType(HomeScreen)).read<Outbox>();
+      await outbox.send(
+        NewReport(
+          id: '0123456789abcdef',
+          description: 'Hole',
+          latitude: 3.1,
+          longitude: 101.6,
+          createdAt: DateTime.now(),
+        ),
+      );
+      expect(outbox.waiting, hasLength(1));
+      await harness.show(page);
+      expect(find.text('Hole'), findsOneWidget);
+      expect(find.text('Waiting to be sent'), findsNothing);
     });
 
     for (final (:size, :text, :theme) in screens) {
@@ -266,18 +287,20 @@ void main() {
           offline: true,
         );
         harness.enlargeText(text);
-        harness.store.addWaiting(
-          harness.session.account!.id,
-          NewReport(
-            id: '0123456789abcdef',
-            description: longText,
-            latitude: 3.1,
-            longitude: 101.6,
-            address: longText,
-            createdAt: DateTime.now(),
-            photo: onePixel,
-          ),
-        );
+        await tester
+            .element(find.byType(HomeScreen))
+            .read<Outbox>()
+            .send(
+              NewReport(
+                id: '0123456789abcdef',
+                description: longText,
+                latitude: 3.1,
+                longitude: 101.6,
+                address: longText,
+                createdAt: DateTime.now(),
+                photo: onePixel,
+              ),
+            );
         await harness.show(page);
         await harness.scrollTo(find.text('Try again'));
         harness.server.offline = false;

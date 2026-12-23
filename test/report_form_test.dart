@@ -1,0 +1,461 @@
+import 'dart:async';
+import 'dart:typed_data';
+
+import 'package:cityfix/data/device.dart';
+import 'package:cityfix/data/outbox.dart';
+import 'package:cityfix/data/photo.dart';
+import 'package:cityfix/screens/home_screen.dart';
+import 'package:cityfix/screens/report_form_screen.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:latlong2/latlong.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+
+import 'support/harness.dart';
+import 'support/reports.dart';
+import 'support/unsteady_server.dart';
+
+/// A phone that takes its time.
+class SlowDevice extends FakeDevice {
+  /// What the next answers wait for.
+  Completer<void>? locating;
+  Completer<void>? findingAddress;
+  Completer<void>? picking;
+
+  /// The places whose address was asked for.
+  final asked = <LatLng>[];
+
+  @override
+  Future<LatLng> locate() async {
+    await locating?.future;
+    return super.locate();
+  }
+
+  @override
+  Future<String?> addressOf(LatLng place) async {
+    asked.add(place);
+    await findingAddress?.future;
+    return super.addressOf(place);
+  }
+
+  @override
+  Future<Uint8List?> pickPhoto({required bool camera}) async {
+    await picking?.future;
+    return super.pickPhoto(camera: camera);
+  }
+}
+
+const penang = LatLng(5.4141, 100.3288);
+final map = find.byType(FlutterMap);
+final pin = find.byIcon(Icons.location_pin);
+final sendButton = find.text('Send report');
+
+extension on Harness {
+  Future<void> openForm() async {
+    await tap('Reports');
+    await tap(find.byTooltip('Report a problem'));
+  }
+
+  /// Taps the map a little beside its middle.
+  Future<void> tapMap([Offset beside = const Offset(30, -20)]) async {
+    await tester.ensureVisible(map);
+    await settle();
+    await tester.tapAt(tester.getCenter(map) + beside);
+    await wait();
+  }
+
+  /// A tap on the map could be the first of two, and the address is asked for a moment later.
+  Future<void> wait() async {
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(seconds: 1));
+    await settle();
+  }
+
+  LatLng get center => MapCamera.of(tester.element(find.byType(TileLayer))).center;
+
+  Future<List<Report>> get reports async => (await session.client.reports(mine: true)).items;
+
+  Outbox get outbox => tester.element(find.byType(HomeScreen, skipOffstage: false)).read<Outbox>();
+}
+
+void main() {
+  for (final (:size, :text, :theme) in screens) {
+    testWidgets('fits on $size with letters of $text', (tester) async {
+      final device = SlowDevice()
+        ..place = null
+        ..address = longText;
+      final harness = await Harness.start(
+        tester,
+        name: 'Ann',
+        size: size,
+        theme: theme,
+        device: device,
+      );
+      harness.enlargeText(text);
+      await harness.openForm();
+      device.photoProblem = const PhotoException('CityFix may not use the camera.');
+      await harness.tap('Take a photo');
+      expect(find.text('CityFix may not use the camera.'), findsOneWidget);
+      await harness.tap(sendButton);
+      device.photoProblem = null;
+      await harness.tap('Choose a photo');
+      await harness.tapMap();
+      expect(find.text(longText), findsOneWidget);
+      // With the keyboard, all of it can still be reached.
+      tester.view.viewInsets = FakeViewPadding(bottom: size.height * 0.45);
+      await harness.type('What is the problem?', longText * 2);
+      await harness.tap(sendButton);
+      expect(find.text('Please use at most 2000 characters'), findsOneWidget);
+      await harness.type('What is the problem?', longText);
+      await harness.tap(sendButton);
+      expect(find.byType(ReportFormScreen), findsNothing);
+      expect((await harness.reports).single.description, longText.trim());
+    });
+  }
+
+  group('The place', () {
+    testWidgets('is where the phone is, and is kept for the next time', (tester) async {
+      final harness = await Harness.start(tester, name: 'Ann');
+      harness.device.place = penang;
+      await harness.openForm();
+      await harness.wait();
+      expect(pin, findsOneWidget);
+      expect(harness.center, penang);
+      expect(find.text('Jalan Ampang, Kuala Lumpur'), findsOneWidget);
+      await harness.type('What is the problem?', 'Hole');
+      await harness.tap(sendButton);
+      final report = (await harness.reports).single;
+      expect(LatLng(report.latitude, report.longitude), penang);
+      expect(report.address, 'Jalan Ampang, Kuala Lumpur');
+
+      harness.device.place = null;
+      // The message lies on the button for a moment.
+      await tester.pump(const Duration(seconds: 5));
+      await harness.settle();
+      await harness.tap(find.byTooltip('Report a problem'));
+      expect(harness.center, penang);
+      expect(pin, findsNothing);
+    });
+
+    testWidgets('has a map at once, while the phone still looks', (tester) async {
+      final device = SlowDevice()..locating = Completer();
+      final harness = await Harness.start(tester, name: 'Ann', device: device);
+      await harness.openForm();
+      expect(harness.center, const LatLng(3.139, 101.6869));
+      expect(find.textContaining('Looking for your location'), findsOneWidget);
+      device.place = penang;
+      device.locating!.complete();
+      await harness.wait();
+      expect(harness.center, penang);
+    });
+
+    for (final reason in NoPlace.values) {
+      testWidgets('can be chosen when there is none: ${reason.name}', (tester) async {
+        final harness = await Harness.start(tester, name: 'Ann');
+        harness.device
+          ..place = null
+          ..reason = reason;
+        await harness.openForm();
+        expect(find.textContaining(reason.message), findsOneWidget);
+        await harness.type('What is the problem?', 'Hole');
+        await harness.tap(sendButton);
+        expect(find.text('Please tap the map where the problem is.'), findsOneWidget);
+        expect(await harness.reports, isEmpty);
+        // To look around is not to choose.
+        await tester.drag(map, const Offset(60, 40));
+        await harness.wait();
+        await harness.tap(sendButton);
+        expect(find.byType(ReportFormScreen), findsOneWidget);
+        await harness.tapMap(Offset.zero);
+        expect(find.text('Please tap the map where the problem is.'), findsNothing);
+        final chosen = harness.center;
+        await harness.tap(sendButton);
+        final report = (await harness.reports).single;
+        expect(report.latitude, closeTo(chosen.latitude, 1e-4));
+        expect(report.longitude, closeTo(chosen.longitude, 1e-4));
+      });
+    }
+
+    testWidgets('that was tapped stays when the phone is found later', (tester) async {
+      final device = SlowDevice()
+        ..locating = Completer()
+        ..address = null;
+      final harness = await Harness.start(tester, name: 'Ann', device: device);
+      await harness.openForm();
+      await harness.tapMap();
+      final before = harness.center;
+      final pinBefore = tester.getCenter(pin);
+      device.place = penang;
+      device.locating!.complete();
+      await harness.wait();
+      expect(harness.center, before);
+      expect(tester.getCenter(pin), pinBefore);
+      // The button is for that.
+      await harness.tap('My location');
+      await harness.wait();
+      expect(harness.center, penang);
+    });
+
+    testWidgets('does not jump there while the user looks around', (tester) async {
+      final device = SlowDevice()..locating = Completer();
+      final harness = await Harness.start(tester, name: 'Ann', device: device);
+      await harness.openForm();
+      await tester.drag(map, const Offset(60, 40));
+      await harness.wait();
+      final before = harness.center;
+      device.place = penang;
+      device.locating!.complete();
+      await harness.wait();
+      expect(harness.center, before);
+      expect(pin, findsNothing);
+    });
+
+    testWidgets('of the phone can be asked for again', (tester) async {
+      final harness = await Harness.start(tester, name: 'Ann');
+      harness.device
+        ..place = null
+        ..reason = NoPlace.off;
+      await harness.openForm();
+      harness.device.place = penang;
+      await harness.tap('My location');
+      await harness.wait();
+      expect(harness.center, penang);
+      expect(find.textContaining(NoPlace.off.message), findsNothing);
+    });
+
+    testWidgets('has its address asked for once, and does not wait for it', (tester) async {
+      final device = SlowDevice()
+        ..place = null
+        ..findingAddress = Completer();
+      final harness = await Harness.start(tester, name: 'Ann', device: device);
+      await harness.openForm();
+      await harness.type('What is the problem?', 'Hole');
+      await tester.ensureVisible(map);
+      await harness.settle();
+      for (var i = 0; i < 4; i++) {
+        await tester.tapAt(tester.getCenter(map) + Offset(20.0 * i, 0));
+        await tester.pump(const Duration(milliseconds: 400));
+      }
+      await harness.wait();
+      expect(device.asked, hasLength(1));
+      await harness.tap(sendButton);
+      expect((await harness.reports).single.address, isNull);
+      device.findingAddress!.complete();
+      await harness.settle();
+    });
+
+    testWidgets('does not get the address of the one before', (tester) async {
+      final device = SlowDevice()
+        ..place = null
+        ..findingAddress = Completer();
+      final harness = await Harness.start(tester, name: 'Ann', device: device);
+      await harness.openForm();
+      await harness.tapMap();
+      await tester.tapAt(tester.getCenter(map) - const Offset(80, 0));
+      await tester.pump(const Duration(milliseconds: 400));
+      device.findingAddress!.complete();
+      await tester.pump();
+      await tester.pump();
+      expect(find.text(device.address!), findsNothing);
+      await harness.wait();
+      expect(find.text(device.address!), findsOneWidget);
+    });
+  });
+
+  group('A photo', () {
+    testWidgets('can be added and removed', (tester) async {
+      final harness = await Harness.start(tester, name: 'Ann');
+      await harness.openForm();
+      await harness.type('What is the problem?', 'Hole');
+      await harness.tap('Take a photo');
+      expect(find.bySemanticsLabel('Your photo'), findsOneWidget);
+      await harness.tap('Remove photo');
+      expect(find.bySemanticsLabel('Your photo'), findsNothing);
+      harness.device.photo = null;
+      await harness.tap('Choose a photo');
+      expect(find.bySemanticsLabel('Your photo'), findsNothing);
+      harness.device.photo = onePixel;
+      await harness.tap('Choose a photo');
+      await harness.tap(sendButton);
+      expect((await harness.reports).single.photo, isNotNull);
+    });
+
+    testWidgets('that the server does not take is said there', (tester) async {
+      final harness = await Harness.start(tester, name: 'Ann');
+      harness.device.photo = Uint8List.fromList([1, 2, 3]);
+      await harness.openForm();
+      await harness.type('What is the problem?', 'Hole');
+      await harness.tap('Choose a photo');
+      // Three bytes are no picture for the preview either.
+      expect(tester.takeException(), isNotNull);
+      await harness.tap(sendButton);
+      expect(find.byType(SnackBar), findsNothing);
+      expect(find.text('Please choose a JPEG, PNG or WebP photo'), findsOneWidget);
+      expect(find.text('Hole'), findsOneWidget);
+    });
+
+    testWidgets('holds the report until it is there', (tester) async {
+      final device = SlowDevice()..picking = Completer();
+      final harness = await Harness.start(tester, name: 'Ann', device: device);
+      await harness.openForm();
+      await harness.type('What is the problem?', 'Hole');
+      await tester.tap(find.text('Take a photo'));
+      await tester.pump();
+      await tester.ensureVisible(sendButton);
+      await tester.pump();
+      await tester.tap(sendButton);
+      await tester.pump();
+      expect(harness.server.requests.keys.where((asked) => asked.startsWith('PUT')), isEmpty);
+      device.picking!.complete();
+      await harness.settle();
+      await harness.tap(sendButton);
+      expect((await harness.reports).single.photo, isNotNull);
+    });
+
+    testWidgets('from before the phone closed the app is back', (tester) async {
+      final harness = await Harness.start(tester, name: 'Ann');
+      harness.device
+        ..lost = onePixel
+        ..hasCamera = false;
+      await harness.openForm();
+      expect(find.bySemanticsLabel('Your photo'), findsOneWidget);
+      await harness.tap('Remove photo');
+      expect(find.text('Take a photo'), findsNothing);
+      expect(find.text('Choose a photo'), findsOneWidget);
+    });
+  });
+
+  group('Sending', () {
+    testWidgets('needs a description', (tester) async {
+      final harness = await Harness.start(tester, name: 'Ann');
+      await harness.openForm();
+      await harness.type('What is the problem?', '   ');
+      await harness.tap(sendButton);
+      expect(find.text('Please describe the problem').hitTestable(), findsOneWidget);
+      await harness.type('What is the problem?', 'Hole');
+      expect(find.text('Please describe the problem'), findsNothing);
+    });
+
+    testWidgets('shows the report in the list', (tester) async {
+      final harness = await Harness.start(tester, name: 'Ann');
+      await harness.openForm();
+      await harness.type('What is the problem?', 'Hole in the road');
+      await harness.tap(sendButton);
+      expect(find.byType(ReportFormScreen), findsNothing);
+      expect(find.text('Reported. Thank you!'), findsOneWidget);
+      expect(find.text('Hole in the road'), findsOneWidget);
+    });
+
+    testWidgets('waits for a network', (tester) async {
+      final harness = await Harness.start(tester, name: 'Ann');
+      await harness.openForm();
+      await harness.type('What is the problem?', 'Hole');
+      harness.server.offline = true;
+      await harness.tap(sendButton);
+      expect(find.byType(ReportFormScreen), findsNothing);
+      expect(find.textContaining('CityFix keeps it and sends it later'), findsOneWidget);
+      expect(harness.outbox.waiting.single.description, 'Hole');
+    });
+
+    testWidgets('happens once for two taps', (tester) async {
+      final server = UnsteadyServer();
+      final harness = await Harness.start(tester, name: 'Ann', server: server);
+      await harness.openForm();
+      await harness.type('What is the problem?', 'Hole');
+      await tester.ensureVisible(sendButton);
+      await harness.settle();
+      final wait = server.late['PUT'] = Completer();
+      await tester.tap(sendButton);
+      await tester.pump();
+      await tester.tap(find.text('Sending…'), warnIfMissed: false);
+      await tester.pump();
+      wait.complete();
+      await harness.settle();
+      expect(server.requests.entries.where((e) => e.key.startsWith('PUT')).single.value, 1);
+      expect(find.byType(ReportFormScreen), findsNothing);
+    });
+
+    testWidgets('again after a lost answer reports it once', (tester) async {
+      final server = UnsteadyServer();
+      final harness = await Harness.start(tester, name: 'Ann', server: server);
+      await harness.openForm();
+      await harness.type('What is the problem?', 'Hole');
+      server.lost = 'PUT';
+      await harness.tap(sendButton);
+      server.lost = null;
+      await harness.outbox.sendWaiting();
+      await harness.settle();
+      expect(await harness.reports, hasLength(1));
+      expect(harness.outbox.waiting, isEmpty);
+    });
+
+    testWidgets('keeps everything when the server says no', (tester) async {
+      final server = UnsteadyServer();
+      final harness = await Harness.start(tester, name: 'Ann', server: server);
+      await harness.openForm();
+      await harness.type('What is the problem?', 'Hole');
+      server.refused = 'PUT';
+      await harness.tap(sendButton);
+      expect(find.byType(ReportFormScreen), findsOneWidget);
+      expect(find.text('Hole'), findsOneWidget);
+      expect(find.widgetWithText(SnackBar, 'Not today'), findsOneWidget);
+      server.refused = null;
+      await tester.pump(const Duration(seconds: 5));
+      await harness.settle();
+      await harness.tap(sendButton);
+      expect(await harness.reports, hasLength(1));
+    });
+
+    testWidgets('goes on when the user leaves meanwhile', (tester) async {
+      final server = UnsteadyServer();
+      final harness = await Harness.start(tester, name: 'Ann', server: server);
+      await harness.openForm();
+      await harness.type('What is the problem?', 'Hole');
+      await tester.ensureVisible(sendButton);
+      await harness.settle();
+      final wait = server.late['PUT'] = Completer();
+      await tester.tap(sendButton);
+      await tester.pump();
+      await tester.pageBack();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byType(ReportFormScreen), findsNothing);
+      wait.complete();
+      await harness.settle();
+      expect(find.text('Reported. Thank you!'), findsOneWidget);
+      expect(find.text('Hole'), findsOneWidget);
+    });
+  });
+
+  group('Leaving', () {
+    testWidgets('an empty form does not ask', (tester) async {
+      final harness = await Harness.start(tester, name: 'Ann');
+      await harness.openForm();
+      await harness.wait();
+      await tester.pageBack();
+      await harness.settle();
+      expect(find.byType(ReportFormScreen), findsNothing);
+    });
+
+    for (final (what, enter) in <(String, Future<void> Function(Harness))>[
+      ('a description', (harness) => harness.type('What is the problem?', 'Hole')),
+      ('a photo', (harness) => harness.tap('Choose a photo')),
+      ('a place', (harness) => harness.tapMap()),
+    ]) {
+      testWidgets('a form with $what asks', (tester) async {
+        final harness = await Harness.start(tester, name: 'Ann');
+        await harness.openForm();
+        await enter(harness);
+        await tester.pageBack();
+        await harness.settle();
+        await harness.tap('Cancel');
+        expect(find.byType(ReportFormScreen), findsOneWidget);
+        await tester.pageBack();
+        await harness.settle();
+        await harness.tap('Discard');
+        expect(find.byType(ReportFormScreen), findsNothing);
+      });
+    }
+  });
+}

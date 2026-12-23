@@ -57,19 +57,17 @@ class _PlacePickerState extends State<PlacePicker> {
       _isTapped = false;
     });
     LatLng? found;
-    var reason = NoPlace.notFound;
+    NoPlace? notFound;
     try {
       found = await device.locate();
       settings.lastPlace = found;
     } on NoPlaceException catch (error) {
-      reason = error.reason;
-    } on Exception {
-      // The phone has no way to find itself.
+      notFound = error.reason;
     }
     if (!mounted) return;
     setState(() {
       _locating = false;
-      if (found == null) _notFound = reason;
+      _notFound = notFound;
     });
     // The user knows better, and a map that jumps away under the finger is a nuisance.
     if (found == null || _isTapped || (_isMoved && !asked)) return;
@@ -110,8 +108,10 @@ class _PlacePickerState extends State<PlacePicker> {
       ?_notFound?.message,
       if (place != null && place.isTapped)
         'Tap the map again to move the pin.'
-      else if (place != null)
+      else if (place != null && _notFound == null)
         'This is where you are. Tap the map if the problem is somewhere else.'
+      else if (place != null)
+        'Tap the map if the problem is somewhere else.'
       else if (_locating)
         'Looking for your location. You can also tap the map where the problem is.'
       else

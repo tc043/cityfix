@@ -59,6 +59,8 @@ class _ReportsTabState extends State<ReportsTab> {
       floatingActionButton: FloatingActionButton.extended(
         // The other tabs have a button as well, and only one may fly to the next page.
         heroTag: null,
+        isExtended: !isLow,
+        tooltip: 'Report a problem',
         onPressed: () => unawaited(
           Navigator.push(
             context,
