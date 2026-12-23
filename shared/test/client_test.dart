@@ -138,6 +138,7 @@ void main() {
         http.Response('', 200),
         http.Response('', 502),
         http.Response('', 302, headers: {'location': 'https://login.example.org'}),
+        http.Response('{}', 302, headers: {'location': 'https://login.example.org'}),
         http.Response.bytes([0xFF, 0xFE], 200),
         http.Response('null', 200),
         http.Response('[]', 200),

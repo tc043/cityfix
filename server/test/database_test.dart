@@ -189,6 +189,8 @@ void main() {
         // The sessions are few, and old ones are looked for only at a login.
         if (step.startsWith('SCAN') && step != 'SCAN sessions') {
           expect(step, contains('INDEX'), reason: sql);
+          // Going through all is only for a list of all.
+          expect(sql, isNot(matches(RegExp('WHERE r.(user_id|status) = '))), reason: step);
         }
       }
     }

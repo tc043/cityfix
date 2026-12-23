@@ -69,12 +69,14 @@ void main() {
       await at('4', DateTime.utc(2026, 5, 19, 16));
       await at('5', DateTime.utc(2026, 5, 20, 6, 59)); // One minute to midnight in Phoenix.
       await at('6', DateTime.utc(2026, 5, 20, 7));
+      await at('7', DateTime.utc(2026, 5, 17, 15, 59)); // Around the start of all three days.
+      await at('8', DateTime.utc(2026, 5, 17, 16));
       expect(await counts(0), {18: 0, 19: 3, 20: 3});
-      expect(await counts(8 * 60), {18: 0, 19: 1, 20: 5});
+      expect(await counts(8 * 60), {18: 1, 19: 1, 20: 5});
       expect(await counts(-7 * 60), {18: 0, 19: 5, 20: 1});
       // Already the 21st, and still the 19th.
       expect(await counts(14 * 60), {19: 0, 20: 6, 21: 0});
-      expect(await counts(-13 * 60), {17: 0, 18: 0, 19: 6});
+      expect(await counts(-13 * 60), {17: 2, 18: 0, 19: 6});
       expect(await counts(5 * 60 + 45), {18: 0, 19: 2, 20: 4});
     });
 
