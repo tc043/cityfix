@@ -22,7 +22,8 @@ class ApiException implements Exception {
   String toString() => message;
 }
 
-/// There was no answer: no network, a wrong address or a server that is off.
+/// There was no answer, or not one from CityFix: no network, a wrong address, a server that is off
+/// or the login page of a hotel's Wi-Fi.
 class OfflineException implements Exception {
   const OfflineException([this.cause]);
 
@@ -66,13 +67,18 @@ class CityFixClient {
       _enter('/api/login', {'email': email, 'password': password});
 
   Future<Account> _enter(String path, Json body) async {
-    final json = await _send('POST', path, body: body);
-    token = json['token']! as String;
-    return Account.fromJson(json['account']! as Json);
+    final (newToken, account) = await _send(
+      'POST',
+      path,
+      (json) => (json['token']! as String, Account.fromJson(json['account']! as Json)),
+      body: body,
+    );
+    token = newToken;
+    return account;
   }
 
   Future<void> logout() async {
-    await _send('POST', '/api/logout');
+    await _send('POST', '/api/logout', _nothing);
     token = null;
   }
 
@@ -84,10 +90,10 @@ class CityFixClient {
 
   /// Also logs out every other device of the user.
   Future<void> changePassword({required String current, required String password}) =>
-      _send('POST', '/api/me/password', body: {'current': current, 'password': password});
+      _send('POST', '/api/me/password', _nothing, body: {'current': current, 'password': password});
 
-  Future<Account> _account(String method, String path, [Json? body]) async =>
-      Account.fromJson(await _send(method, path, body: body));
+  Future<Account> _account(String method, String path, [Json? body]) =>
+      _send(method, path, Account.fromJson, body: body);
 
   // -------------------------------------------------------------- reports
 
@@ -97,14 +103,12 @@ class CityFixClient {
     ReportSort sort = ReportSort.newest,
     bool mine = false,
     String? after,
-  }) async {
-    final json = await _send(
-      'GET',
-      '/api/reports',
-      query: {'status': ?status?.code, 'sort': sort.name, if (mine) 'mine': '1', 'after': ?after},
-    );
-    return Page(_list(json['reports'], Report.fromJson), json['next'] as String?);
-  }
+  }) => _send(
+    'GET',
+    '/api/reports',
+    (json) => Page(_list(json['reports'], Report.fromJson), json['next'] as String?),
+    query: {'status': ?status?.code, 'sort': sort.name, if (mine) 'mine': '1', 'after': ?after},
+  );
 
   /// The reports in a part of the map, at most 1000.
   Future<List<ReportPin>> pins({
@@ -112,119 +116,128 @@ class CityFixClient {
     required double west,
     required double north,
     required double east,
-  }) async {
-    final query = {'south': '$south', 'west': '$west', 'north': '$north', 'east': '$east'};
-    return _list((await _send('GET', '/api/pins', query: query))['pins'], ReportPin.fromJson);
-  }
+  }) => _send(
+    'GET',
+    '/api/pins',
+    (json) => _list(json['pins'], ReportPin.fromJson),
+    query: {'south': '$south', 'west': '$west', 'north': '$north', 'east': '$east'},
+  );
 
-  Future<Report> report(String id) async => Report.fromJson(await _send('GET', _reportPath(id)));
+  Future<Report> report(String id) => _send('GET', _reportPath(id), Report.fromJson);
 
   /// Sending the same report again gives the one that is there.
-  Future<Report> send(NewReport report) async => Report.fromJson(
-    await _send(
-      'PUT',
-      _reportPath(report.id),
-      body: {
-        'description': report.description,
-        'latitude': report.latitude,
-        'longitude': report.longitude,
-        'address': report.address,
-        'createdAt': report.createdAt.toUtc().toIso8601String(),
-        'photo': report.photo == null ? null : base64Encode(report.photo!),
-      },
-    ),
+  Future<Report> send(NewReport report) => _send(
+    'PUT',
+    _reportPath(report.id),
+    Report.fromJson,
+    body: {
+      'description': report.description,
+      'latitude': report.latitude,
+      'longitude': report.longitude,
+      'address': report.address,
+      'createdAt': report.createdAt.toUtc().toIso8601String(),
+      'photo': report.photo == null ? null : base64Encode(report.photo!),
+    },
   );
 
-  Future<void> removeReport(String id) => _send('DELETE', _reportPath(id));
+  Future<void> removeReport(String id) => _send('DELETE', _reportPath(id), _nothing);
 
   /// Only for staff.
-  Future<Report> setStatus(String id, ReportStatus status) async => Report.fromJson(
-    await _send('PUT', '${_reportPath(id)}/status', body: {'status': status.code}),
-  );
+  Future<Report> setStatus(String id, ReportStatus status) =>
+      _send('PUT', '${_reportPath(id)}/status', Report.fromJson, body: {'status': status.code});
 
-  Future<Report> vote(String id, {required bool on}) async =>
-      Report.fromJson(await _send(on ? 'PUT' : 'DELETE', '${_reportPath(id)}/vote'));
+  Future<Report> vote(String id, {required bool on}) =>
+      _send(on ? 'PUT' : 'DELETE', '${_reportPath(id)}/vote', Report.fromJson);
 
   /// Newest first.
-  Future<Page<Comment>> comments(String reportId, {String? after}) async {
-    final path = '${_reportPath(reportId)}/comments';
-    final json = await _send('GET', path, query: {'after': ?after});
-    return Page(_list(json['comments'], Comment.fromJson), json['next'] as String?);
-  }
-
-  Future<Comment> addComment(String reportId, String text) async => Comment.fromJson(
-    await _send('POST', '${_reportPath(reportId)}/comments', body: {'text': text}),
+  Future<Page<Comment>> comments(String reportId, {String? after}) => _send(
+    'GET',
+    '${_reportPath(reportId)}/comments',
+    (json) => Page(_list(json['comments'], Comment.fromJson), json['next'] as String?),
+    query: {'after': ?after},
   );
 
-  Future<void> removeComment(int id) => _send('DELETE', '/api/comments/$id');
+  Future<Comment> addComment(String reportId, String text) =>
+      _send('POST', '${_reportPath(reportId)}/comments', Comment.fromJson, body: {'text': text});
+
+  Future<void> removeComment(int id) => _send('DELETE', '/api/comments/$id', _nothing);
 
   // -------------------------------------------------------------- the rest
 
   /// [days] is how many days the trend goes back, today included.
-  Future<Stats> stats({int days = 7}) async {
+  Future<Stats> stats({int days = 7}) {
     final offset = DateTime.now().timeZoneOffset.inMinutes;
-    return Stats.fromJson(
-      await _send('GET', '/api/stats', query: {'days': '$days', 'offset': '$offset'}),
+    return _send(
+      'GET',
+      '/api/stats',
+      Stats.fromJson,
+      query: {'days': '$days', 'offset': '$offset'},
     );
   }
 
   /// Newest first, and how many are not read, of all.
-  Future<({List<Notice> notices, int unread})> notices() async {
-    final json = await _send('GET', '/api/notices');
-    return (notices: _list(json['notices'], Notice.fromJson), unread: json['unread']! as int);
-  }
+  Future<({List<Notice> notices, int unread})> notices() => _send(
+    'GET',
+    '/api/notices',
+    (json) => (notices: _list(json['notices'], Notice.fromJson), unread: json['unread']! as int),
+  );
 
   /// Marks the notices up to this one as read.
-  Future<void> readNotices(int upTo) => _send('POST', '/api/notices/read', body: {'upTo': upTo});
+  Future<void> readNotices(int upTo) =>
+      _send('POST', '/api/notices/read', _nothing, body: {'upTo': upTo});
 
   String _reportPath(String id) => '/api/reports/${Uri.encodeComponent(id)}';
 
-  List<T> _list<T>(Object? json, T Function(Json) read) => [
+  static void _nothing(Json _) {}
+
+  static List<T> _list<T>(Object? json, T Function(Json) read) => [
     for (final item in json! as List<Object?>) read(item! as Json),
   ];
 
-  Future<Json> _send(String method, String path, {Json? body, Map<String, String>? query}) async {
-    final request = http.Request(
+  /// Asks the server, and gives what [read] makes of the answer.
+  Future<T> _send<T>(
+    String method,
+    String path,
+    T Function(Json) read, {
+    Json? body,
+    Map<String, String>? query,
+  }) async {
+    final sentToken = token;
+    final tookTooLong = Completer<void>();
+    final request = http.AbortableRequest(
       method,
       server.resolveUri(Uri(path: path, queryParameters: query)),
+      abortTrigger: tookTooLong.future,
     );
-    if (token != null) request.headers['authorization'] = 'Bearer $token';
+    if (sentToken != null) request.headers['authorization'] = 'Bearer $sentToken';
     if (body != null) {
       request.headers['content-type'] = 'application/json; charset=utf-8';
       request.bodyBytes = utf8.encode(jsonEncode(body));
     }
+    // A photo takes a while on a slow network.
+    final limit = request.bodyBytes.length > 100000 ? timeout * 6 : timeout;
     final http.Response response;
     try {
-      // A photo takes a while on a slow network.
-      final limit = request.bodyBytes.length > 100000 ? timeout * 6 : timeout;
       response = await _http.send(request).then(http.Response.fromStream).timeout(limit);
-    } on Exception catch (error) {
+    } on Object catch (error) {
+      // Stop it, or a photo would still be on its way when it is sent again.
+      if (error is TimeoutException) tookTooLong.complete();
       throw OfflineException(error);
     }
-    final Json json;
+    final ApiException refused;
     try {
-      json = switch (response.bodyBytes.isEmpty
-          ? null
-          : jsonDecode(utf8.decode(response.bodyBytes))) {
-        null => const {},
-        final Json object => object,
-        _ => throw const FormatException('Not an object'),
-      };
-    } on FormatException catch (error) {
-      // Something else answers at this address, such as the login page of a hotel's Wi-Fi.
-      throw OfflineException(error);
-    }
-    if (response.statusCode >= 400) {
-      final sent = request.headers['authorization'];
-      if (response.statusCode == 401 && sent != null && sent == 'Bearer $token') {
-        onLoggedOut?.call();
-      }
-      throw ApiException(
+      final json = jsonDecode(utf8.decode(response.bodyBytes)) as Json;
+      if (response.statusCode == 200) return read(json);
+      refused = ApiException(
         response.statusCode,
-        json['error'] as String? ?? 'Something went wrong on the server. Please try again.',
+        json['error']! as String,
         field: json['field'] as String?,
       );
+    } on Object catch (error) {
+      // This is not how the server answers, so something else did.
+      throw OfflineException(error);
     }
-    return json;
+    if (refused.isLoggedOut && sentToken != null && sentToken == token) onLoggedOut?.call();
+    throw refused;
   }
 }

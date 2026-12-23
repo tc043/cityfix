@@ -1,6 +1,9 @@
 import 'dart:convert';
 
-/// The longest a text may be, in characters.
+import 'package:characters/characters.dart';
+
+/// The longest a text may be, in characters as people count them: an emoji is one. The counter of
+/// a text field in the app counts like this too.
 const maxNameLength = 80;
 const maxEmailLength = 254;
 const maxDescriptionLength = 2000;
@@ -12,8 +15,10 @@ const minPasswordLength = 8;
 /// bcrypt ignores what comes after this.
 const maxPasswordBytes = 72;
 
-/// The largest photo that the server takes.
+/// The largest photo that the server takes, and the longest side of it in pixels. A small file can
+/// be a picture so large that it fills the memory of every phone that shows it.
 const maxPhotoBytes = 5 * 1024 * 1024;
+const maxPhotoSide = 4096;
 
 final _email = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$');
 
@@ -42,8 +47,14 @@ String? checkComment(String text) => _checkText(text, 'Please write something', 
 String? checkPlace(double latitude, double longitude) =>
     latitude.abs() <= 90 && longitude.abs() <= 180 ? null : 'This place is not on the map';
 
+/// Anything but spaces, control characters and characters that show nothing.
+final _something = RegExp(r'[^\s\p{Cc}\p{Cf}]', unicode: true);
+
 String? _checkText(String text, String ifEmpty, int max) {
   final trimmed = text.trim();
-  if (trimmed.isEmpty) return ifEmpty;
-  return trimmed.length > max ? 'Please use at most $max characters' : null;
+  if (!trimmed.contains(_something)) return ifEmpty;
+  // One character can be put together from any number of parts, so those have a limit as well.
+  return trimmed.length > max * 10 || trimmed.characters.length > max
+      ? 'Please use at most $max characters'
+      : null;
 }

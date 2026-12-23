@@ -1,4 +1,7 @@
+import 'dart:async';
+import 'dart:collection';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:isolate';
 import 'dart:math';
 
@@ -17,7 +20,8 @@ final _random = Random.secure();
 String randomId([int bytes = 16]) =>
     base64Url.encode([for (var i = 0; i < bytes; i++) _random.nextInt(256)]).replaceAll('=', '');
 
-/// Hashes and checks passwords. That is slow on purpose, so it is done beside the server.
+/// Hashes and checks passwords. That is slow on purpose, so it is done beside the server, and only
+/// a few at a time: the others wait.
 class Passwords {
   const Passwords({this.rounds = 12, this.beside = true});
 
@@ -32,9 +36,41 @@ class Passwords {
     return _run(() => BCrypt.hashpw(password, BCrypt.gensalt(logRounds: rounds)));
   }
 
-  Future<bool> check(String password, String hash) => _run(() => BCrypt.checkpw(password, hash));
+  Future<bool> check(String password, String hash) async {
+    // Nobody has such a password, and bcrypt can't take it.
+    if (utf8.encode(password).length > maxPasswordBytes) return false;
+    return _run(() => BCrypt.checkpw(password, hash));
+  }
 
-  Future<T> _run<T>(T Function() work) async => beside ? await Isolate.run(work) : work();
+  /// What to compare with if there is no such user, so that this takes as long. No password fits.
+  String get nobody => '\$2a\$${'$rounds'.padLeft(2, '0')}\$${'x' * 53}';
+
+  // One processor is left for everything else.
+  static final _most = max(1, Platform.numberOfProcessors - 1);
+  static var _running = 0;
+  static final _waiting = Queue<Completer<void>>();
+
+  Future<T> _run<T>(T Function() work) async {
+    if (!beside) return work();
+    if (_running < _most) {
+      _running++;
+    } else {
+      // Whoever comes after these would give up before it is their turn.
+      if (_waiting.length >= _most * 20) throw const Refused.busy();
+      final turn = Completer<void>();
+      _waiting.add(turn);
+      await turn.future;
+    }
+    try {
+      return await Isolate.run(work);
+    } finally {
+      if (_waiting.isEmpty) {
+        _running--;
+      } else {
+        _waiting.removeFirst().complete();
+      }
+    }
+  }
 }
 
 /// The users, and who is logged in.
@@ -49,8 +85,11 @@ class Accounts {
   /// Someone who does not come back for so long has to log in again.
   static const sessionLength = Duration(days: 90);
 
-  /// What to compare with if there is no such user, so that this takes as long.
-  late final Future<String> _nobody = passwords.hash(randomId());
+  /// On how many devices a user can be logged in. One more logs out the one that was not used for
+  /// the longest time.
+  static const maxSessions = 20;
+
+  static const _wrongLogin = Refused(403, 'The email or password is wrong');
 
   Future<(String token, Account)> register(String name, String email, String password) async {
     final problem = switch ((checkName(name), checkEmail(email), checkPassword(password))) {
@@ -63,23 +102,29 @@ class Accounts {
     final hash = await passwords.hash(password);
     final id = randomId();
     try {
-      db.execute(
-        'INSERT INTO users (id, name, email, password, created_at) VALUES (?, ?, ?, ?, ?)',
-        [id, name.trim(), email.trim(), hash, _now().millisecondsSinceEpoch],
-      );
+      return db.transaction<(String, Account)>(() {
+        db.execute(
+          'INSERT INTO users (id, name, email, password, created_at) VALUES (?, ?, ?, ?, ?)',
+          [id, _oneLine(name), email.trim(), hash, _now().millisecondsSinceEpoch],
+        );
+        return (_start(id), account(id)!);
+      });
     } on SqliteException catch (error) {
       if (error.extendedResultCode != SqlExtendedError.SQLITE_CONSTRAINT_UNIQUE) rethrow;
       throw const Refused(409, 'There is an account with this email already', field: 'email');
     }
-    return (_start(id), account(id)!);
   }
 
   Future<(String token, Account)> login(String email, String password) async {
     final row = db.first('SELECT id, password FROM users WHERE email = ?', [email.trim()]);
-    final right = await passwords.check(password, row?['password'] as String? ?? await _nobody);
-    if (row == null || !right) throw const Refused(403, 'The email or password is wrong');
+    final hash = row?['password'] as String? ?? passwords.nobody;
+    if (!await passwords.check(password, hash) || row == null) throw _wrongLogin;
     final id = row['id'] as String;
-    return (_start(id), account(id)!);
+    return db.transaction(() {
+      // While that took its time, the password may have changed.
+      if (_hashOf(id) != hash) throw _wrongLogin;
+      return (_start(id), account(id)!);
+    });
   }
 
   Account? account(String id) {
@@ -121,7 +166,7 @@ class Accounts {
   void rename(String id, String name) {
     final problem = checkName(name);
     if (problem != null) throw Refused.invalid(problem, field: 'name');
-    db.execute('UPDATE users SET name = ? WHERE id = ?', [name.trim(), id]);
+    db.execute('UPDATE users SET name = ? WHERE id = ?', [_oneLine(name), id]);
   }
 
   void setAvatar(String id, String? photo) => db.transaction(() {
@@ -129,28 +174,45 @@ class Accounts {
     db.execute('UPDATE users SET avatar = ? WHERE id = ?', [avatar, id]);
   });
 
+  static String _oneLine(String name) => name.trim().replaceAll(RegExp(r'\s+'), ' ');
+
   /// Changes the password and logs out every device but the one with [token].
   Future<void> changePassword(String id, String current, String password, String token) async {
-    final hash = db.first('SELECT password FROM users WHERE id = ?', [id])!['password'] as String;
-    if (!await passwords.check(current, hash)) {
-      throw const Refused.invalid('This is not your password', field: 'current');
-    }
-    await setPassword(id, password, keep: token);
-  }
-
-  /// Sets a password without asking for the old one, and logs out every device but the one
-  /// with the token [keep].
-  Future<void> setPassword(String id, String password, {String? keep}) async {
-    final problem = checkPassword(password);
-    if (problem != null) throw Refused.invalid(problem, field: 'password');
+    _checkNew(password);
+    const wrong = Refused.invalid('This is not your password', field: 'current');
+    final old = _hashOf(id);
+    if (old == null || !await passwords.check(current, old)) throw wrong;
     final hash = await passwords.hash(password);
     db.transaction(() {
-      db.execute('UPDATE users SET password = ? WHERE id = ?', [hash, id]);
-      db.execute('DELETE FROM sessions WHERE user_id = ? AND token IS NOT ?', [
-        id,
-        keep == null ? null : _digest(keep),
-      ]);
+      // Meanwhile, the password may have changed, and that logs this device out too.
+      if (withToken(token) == null) throw const Refused.loggedOut();
+      if (_hashOf(id) != old) throw wrong;
+      _setHash(id, hash, keep: token);
     });
+  }
+
+  /// Sets a password without asking for the old one, and logs out every device.
+  Future<void> setPassword(String id, String password) async {
+    _checkNew(password);
+    final hash = await passwords.hash(password);
+    db.transaction(() => _setHash(id, hash));
+  }
+
+  static void _checkNew(String password) {
+    if (checkPassword(password) case final problem?) {
+      throw Refused.invalid(problem, field: 'password');
+    }
+  }
+
+  String? _hashOf(String id) =>
+      db.first('SELECT password FROM users WHERE id = ?', [id])?['password'] as String?;
+
+  void _setHash(String id, String hash, {String? keep}) {
+    db.execute('UPDATE users SET password = ? WHERE id = ?', [hash, id]);
+    db.execute('DELETE FROM sessions WHERE user_id = ? AND token IS NOT ?', [
+      id,
+      keep == null ? null : _digest(keep),
+    ]);
   }
 
   String _start(String userId) {
@@ -164,6 +226,14 @@ class Accounts {
       userId,
       now.millisecondsSinceEpoch,
     ]);
+    db.execute(
+      '''
+      DELETE FROM sessions WHERE token IN (
+        SELECT token FROM sessions WHERE user_id = ? ORDER BY used_at DESC LIMIT -1 OFFSET ?
+      )
+      ''',
+      [userId, maxSessions],
+    );
     return token;
   }
 

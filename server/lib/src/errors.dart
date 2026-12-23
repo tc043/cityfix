@@ -9,8 +9,22 @@ class Refused implements Exception {
     : statusCode = 404,
       message = 'This $what is no longer there',
       field = null;
+  const Refused.busy()
+    : statusCode = 503,
+      message = 'CityFix is very busy. Please try again in a minute.',
+      field = null;
 
   final int statusCode;
   final String message;
   final String? field;
+}
+
+/// The program can't go on. [message] is for who runs the server.
+class Problem implements Exception {
+  const Problem(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
 }
