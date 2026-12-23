@@ -1,3 +1,4 @@
+import 'package:cityfix_shared/cityfix_shared.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -15,8 +16,7 @@ class Settings extends ChangeNotifier {
   final SharedPreferences _preferences;
 
   /// As the phone, until the user chooses.
-  ThemeMode get themeMode =>
-      ThemeMode.values.asNameMap()[_preferences.getString(_themeKey)] ?? ThemeMode.system;
+  ThemeMode get themeMode => ThemeMode.values.asNameMap()[_text(_themeKey)] ?? ThemeMode.system;
 
   set themeMode(ThemeMode mode) {
     _preferences.setString(_themeKey, mode.name);
@@ -24,12 +24,21 @@ class Settings extends ChangeNotifier {
   }
 
   /// Where the phone was found last, so that a map can start there.
-  LatLng? get lastPlace {
-    final place = _preferences.getString(_placeKey)?.split(',').map(double.parse).toList();
-    return place == null ? null : LatLng(place[0], place[1]);
-  }
+  LatLng? get lastPlace => switch (_text(_placeKey)?.split(',').map(double.tryParse).toList()) {
+    [final latitude?, final longitude?] when checkPlace(latitude, longitude) == null => LatLng(
+      latitude,
+      longitude,
+    ),
+    _ => null,
+  };
 
   set lastPlace(LatLng? place) => place == null
       ? _preferences.remove(_placeKey)
       : _preferences.setString(_placeKey, '${place.latitude},${place.longitude}');
+
+  /// Null too if something else was kept there: that must not stop the app.
+  String? _text(String key) => switch (_preferences.get(key)) {
+    final String text => text,
+    _ => null,
+  };
 }
