@@ -94,10 +94,13 @@ void main() {
   noticesTest('shows nobody what was for the last user', (tester) async {
     final answer = Completer<void>();
     network.before = (request) async {
-      if (request.url.path == '/api/notices') await answer.future;
-      return null;
+      if (request.url.path != '/api/notices') return null;
+      final anns = await server.httpClient.get(request.url, headers: request.headers);
+      await answer.future;
+      return anns;
     };
     final late = notices.refresh();
+    await tester.pump();
     await session.logout();
     expect(notices.notices, isNull);
     expect(notices.unread, 0);
@@ -106,7 +109,7 @@ void main() {
     await tester.pump();
     expect(notices.notices, isEmpty, reason: 'It did not wait for the answer for Ann');
     answer.complete();
-    await late.onError<ApiException>((_, _) {});
+    await late;
     expect(notices.notices, isEmpty);
     expect(notices.unread, 0);
     await session.logout();

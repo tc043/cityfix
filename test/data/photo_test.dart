@@ -89,12 +89,12 @@ void main() {
   test('puts what is transparent on white', () async {
     final photo = Image(width: 90, height: 30, numChannels: 4);
     for (final pixel in photo) {
-      pixel.setRgba(0, 0, 0, pixel.x < 30 ? 0 : (pixel.x < 60 ? 128 : 255));
+      pixel.setRgba(255, 0, 0, pixel.x < 30 ? 0 : (pixel.x < 60 ? 128 : 255));
     }
     final picture = await shrink(encodePng(photo));
     expect(picture.getPixel(15, 15), isColor(255, 255, 255));
-    expect(picture.getPixel(45, 15), isColor(127, 127, 127));
-    expect(picture.getPixel(75, 15), isColor(0, 0, 0));
+    expect(picture.getPixel(45, 15), isColor(255, 127, 127));
+    expect(picture.getPixel(75, 15), isColor(255, 0, 0));
   });
 
   test('takes other kinds of pictures', () async {
