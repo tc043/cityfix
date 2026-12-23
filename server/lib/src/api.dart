@@ -19,6 +19,9 @@ import 'reports.dart';
 const _maxBody = 64 * 1024;
 const _maxBodyWithPhoto = maxPhotoBytes * 4 ~/ 3 + _maxBody;
 
+/// Of a body that is too large, this much is read and thrown away.
+const _maxSkipped = 4 * _maxBodyWithPhoto;
+
 /// How much of all bodies may be in memory while they arrive.
 const _maxArriving = 20 * _maxBodyWithPhoto;
 
@@ -225,7 +228,7 @@ class _Api {
   // -------------------------------------------------------------- accounts
 
   Future<Response> _register(Request request) async {
-    final body = await _body(request, _maxBody);
+    final body = _object(await _bytes(request, _maxBody));
     _tries.count('register ${_network(request)}', 30);
     return _entered(
       await accounts.register(
@@ -237,7 +240,7 @@ class _Api {
   }
 
   Future<Response> _login(Request request) async {
-    final body = await _body(request, _maxBody);
+    final body = _object(await _bytes(request, _maxBody));
     final email = _string(body, 'email').trim();
     final password = _string(body, 'password');
     if (checkEmail(email) case final problem?) throw Refused.invalid(problem, field: 'email');
@@ -345,16 +348,14 @@ class _Api {
   /// Lets only users ask.
   Handler _user(_Answer answer, {int maxBody = _maxBody}) => (request) async {
     final token = _token(request);
-    Account user() =>
-        (token == null ? null : accounts.withToken(token)) ?? (throw const Refused.loggedOut());
+    Account? user() => token == null ? null : accounts.withToken(token);
     final before = user();
-    if (request.method case 'GET' || 'HEAD' || 'DELETE') {
-      return await answer(request, before, const {});
-    }
-    final body = await _body(request, maxBody);
+    final bytes = await _bytes(request, before == null ? 0 : maxBody);
     // While that arrived, they may have been logged out or got another role. From here until the
     // data is changed, nothing else runs.
-    return await answer(request, user(), body);
+    final now = before == null ? null : user();
+    if (now == null) throw const Refused.loggedOut();
+    return await answer(request, now, _object(bytes));
   };
 
   static String _id(Request request) => request.params['id']!;
@@ -381,26 +382,38 @@ class _Api {
         : address.address;
   }
 
-  /// The JSON object in a request, or an empty one if nothing came.
-  Future<Json> _body(Request request, int most) async {
-    const tooLarge = Refused(413, 'This is too large');
-    if ((request.contentLength ?? 0) > most) throw tooLarge;
+  /// What comes with a request, or null if it is more than [most]. That is read all the same,
+  /// since the other side looks for the answer only when it has sent everything.
+  Future<Uint8List?> _bytes(Request request, int most) async {
+    if ((request.contentLength ?? 0) > _maxSkipped) return null;
     final bytes = BytesBuilder();
+    var length = 0, kept = 0;
     try {
       await for (final chunk in request.read()) {
+        length += chunk.length;
+        if (length > _maxSkipped) break;
+        if (length > most) continue;
+        kept += chunk.length;
         _arriving += chunk.length;
-        bytes.add(chunk);
-        if (bytes.length > most) throw tooLarge;
         if (_arriving > _maxArriving) throw const Refused.busy();
+        bytes.add(chunk);
       }
-      if (bytes.isEmpty) return const {};
-      if (jsonDecode(utf8.decode(bytes.toBytes())) case final Json body) return body;
+      return length > most ? null : bytes.takeBytes();
     } on IOException {
       throw const Refused.invalid('The end of the request is missing');
+    } finally {
+      _arriving -= kept;
+    }
+  }
+
+  /// The JSON object in a request, or an empty one if nothing came.
+  static Json _object(Uint8List? bytes) {
+    if (bytes == null) throw const Refused(413, 'This is too large');
+    if (bytes.isEmpty) return const {};
+    try {
+      if (jsonDecode(utf8.decode(bytes)) case final Json body) return body;
     } on FormatException {
       // The same as anything else that is not an object.
-    } finally {
-      _arriving -= bytes.length;
     }
     throw const Refused.invalid('This is not a JSON object');
   }

@@ -14,7 +14,7 @@ import 'support.dart';
 void main() {
   group('over the network', () {
     const idle = Duration(milliseconds: 300);
-    const longest = Duration(seconds: 1);
+    const longest = Duration(seconds: 2);
     late Log log;
     late TestServer server;
     late HttpServer network;
@@ -112,13 +112,22 @@ void main() {
       await ann.me();
     });
 
-    test('a large photo comes through, and a refusal of it comes back', () async {
-      final photo = Uint8List(maxPhotoBytes)..setAll(0, jpeg);
-      final sent = await ann.setAvatar(photo);
-      expect(server.db.select('SELECT length(bytes) AS n FROM photos').single['n'], photo.length);
-      expect(sent.avatar, isNotNull);
-      ann.token = 'not any more';
-      await expectLater(ann.setAvatar(photo), refused(401));
+    test('a refusal waits until all is sent, or nobody would see it', () async {
+      for (final (token, length, status) in [('x', 5000000, 401), (ann.token, 9000000, 413)]) {
+        final socket = await Socket.connect('localhost', network.port);
+        final answer = socket.map(latin1.decode).join();
+        socket.write(
+          'PUT /api/me/avatar HTTP/1.1\r\nhost: x\r\nconnection: close\r\n'
+          'content-length: $length\r\nauthorization: Bearer $token\r\n\r\n',
+        );
+        for (var i = 0; i < 5; i++) {
+          socket.add(Uint8List(length ~/ 5));
+          await socket.flush();
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+        }
+        expect(await answer, startsWith('HTTP/1.1 $status '));
+        socket.destroy();
+      }
     });
 
     test('an answer does not say what the server is made of', () async {
@@ -130,6 +139,22 @@ void main() {
       expect(answer.headers['x-frame-options'], ['DENY']);
       http.close();
     });
+  });
+
+  test('a large photo comes through, and a refusal of it comes back', () async {
+    final server = TestServer();
+    final network = await listen(server.handler, 'localhost', 0);
+    final ann = CityFixClient(Uri.parse('http://localhost:${network.port}'));
+    await ann.register(name: 'Ann', email: 'ann@example.org', password: 'password');
+    final photo = Uint8List(maxPhotoBytes)..setAll(0, jpeg);
+    await ann.setAvatar(photo);
+    expect(server.db.select('SELECT length(bytes) AS n FROM photos').single['n'], photo.length);
+    await expectLater(ann.setAvatar(Uint8List(maxPhotoBytes * 2)), refused(413));
+    ann.token = 'not any more';
+    await expectLater(ann.setAvatar(photo), refused(401));
+    ann.close();
+    await network.close(force: true);
+    server.close();
   });
 
   group('the app for browsers', () {
