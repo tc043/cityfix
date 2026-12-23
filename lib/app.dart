@@ -35,11 +35,12 @@ class CityFixApp extends StatefulWidget {
 
 class _CityFixAppState extends State<CityFixApp> {
   final _navigator = GlobalKey<NavigatorState>();
-  late bool _loggedIn = widget.session.account != null;
+  late bool _loggedIn;
 
   @override
   void initState() {
     super.initState();
+    _loggedIn = widget.session.account != null;
     widget.session.addListener(_sessionChanged);
   }
 
