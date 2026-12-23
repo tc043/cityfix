@@ -2,6 +2,9 @@ import 'package:cityfix_shared/cityfix_shared.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../data/device.dart';
+import '../data/photo.dart';
+
 void showMessage(BuildContext context, String message, {bool isError = false}) {
   final colors = Theme.of(context).colorScheme;
   ScaffoldMessenger.of(context)
@@ -17,7 +20,7 @@ void showMessage(BuildContext context, String message, {bool isError = false}) {
 /// What to tell the user about something that went wrong.
 String describeError(Object error) => switch (error) {
   ApiException(:final message) => message,
-  OfflineException() => '$error',
+  OfflineException() || PhotoException() || NoPlaceException() => '$error',
   _ => 'Something went wrong. Please try again.',
 };
 

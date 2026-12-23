@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:cityfix/app.dart';
 import 'package:cityfix/data/device.dart';
 import 'package:cityfix/data/local_store.dart';
+import 'package:cityfix/data/photo.dart';
 import 'package:cityfix/data/session.dart';
 import 'package:cityfix_server/testing.dart';
 import 'package:cityfix_shared/cityfix_shared.dart';
@@ -28,12 +29,28 @@ class FakeDevice implements Device {
   String? address = 'Jalan Ampang, Kuala Lumpur';
   Uint8List? photo = onePixel;
 
+  /// What [pickPhoto] throws, if anything.
+  PhotoException? photoProblem;
+
+  /// The photo from before the system closed the app.
+  Uint8List? lost;
+
+  @override
+  bool hasCamera = true;
+
   @override
   Future<LatLng> locate() async => place ?? (throw NoPlaceException(reason));
   @override
   Future<String?> addressOf(LatLng place) async => address;
   @override
-  Future<Uint8List?> pickPhoto({required bool camera}) async => photo;
+  Future<Uint8List?> pickPhoto({required bool camera}) async =>
+      photoProblem == null ? photo : throw photoProblem!;
+  @override
+  Future<Uint8List?> lostPhoto() async {
+    final photo = lost;
+    lost = null;
+    return photo;
+  }
 }
 
 class _NoTiles extends TileProvider {
