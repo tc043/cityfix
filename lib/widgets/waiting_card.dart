@@ -8,11 +8,15 @@ import '../data/outbox.dart';
 import 'messages.dart';
 import 'place.dart';
 
-/// A report that is only on this phone, until there is a network.
+/// A report that is only on this phone: until there is a network, or for good if the server has
+/// [refused] it.
 class WaitingCard extends StatelessWidget {
-  const WaitingCard(this.report, {super.key});
+  const WaitingCard(this.report, {super.key, this.refused});
 
   final NewReport report;
+
+  /// Why the server does not take it.
+  final String? refused;
 
   Future<void> _remove(BuildContext context) async {
     final outbox = context.read<Outbox>();
@@ -29,6 +33,7 @@ class WaitingCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final gray = theme.colorScheme.onSurfaceVariant;
+    final color = refused == null ? theme.colorScheme.primary : theme.colorScheme.error;
     return Card.outlined(
       margin: theme.cardTheme.margin,
       child: Padding(
@@ -56,11 +61,15 @@ class WaitingCard extends StatelessWidget {
                   Row(
                     spacing: 8,
                     children: [
-                      Icon(Icons.schedule_send, size: 18, color: theme.colorScheme.primary),
+                      Icon(
+                        refused == null ? Icons.schedule_send : Icons.error_outline,
+                        size: 18,
+                        color: color,
+                      ),
                       Expanded(
                         child: Text(
-                          'Waiting to be sent',
-                          style: TextStyle(color: theme.colorScheme.primary),
+                          refused == null ? 'Waiting to be sent' : 'Not accepted: $refused',
+                          style: TextStyle(color: color),
                         ),
                       ),
                     ],

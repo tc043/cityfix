@@ -104,7 +104,7 @@ class _ReportFormScreenState extends State<ReportFormScreen> {
       message = sent
           ? 'Reported. Thank you!'
           : "Your report can't be sent right now. CityFix keeps it and sends it later.";
-    } on Exception catch (error) {
+    } on Object catch (error) {
       message = describeError(error);
       done = false;
       final name = error is ApiException ? error.field : null;

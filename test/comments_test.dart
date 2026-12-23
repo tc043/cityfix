@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'support/harness.dart';
 import 'support/reports.dart';
+import 'support/sizes.dart';
 import 'support/unsteady_server.dart';
 
 final sendButton = find.byTooltip('Send');
@@ -20,42 +21,39 @@ String typed(WidgetTester tester) =>
     tester.widget<TextFormField>(find.byType(TextFormField)).controller!.text;
 
 void main() {
-  for (final (:size, :text, :theme) in screens) {
-    testWidgets('fit on $size with letters of $text and a keyboard', (tester) async {
-      final server = TestServer();
-      final other = await server.join('Max');
-      await other.rename(longName);
-      final harness = await Harness.start(
-        tester,
-        name: 'Mo',
-        role: Role.moderator,
-        server: server,
-        size: size,
-        theme: theme,
-      );
-      harness.enlargeText(text);
-      final report = await other.reportProblem('Hole');
-      for (var i = 1; i <= 35; i++) {
-        final isLong = i % 8 == 0;
-        await other.addComment(report.id, isLong ? longText.substring(0, 999) : 'Comment $i');
-      }
-      await harness.show(ReportScreen(id: report.id, report: report));
-      tester.view.viewInsets = FakeViewPadding(bottom: size.height * 0.45);
-      await harness.settle();
-      final field = tester.getRect(find.byType(TextFormField));
-      expect(field.bottom, lessThanOrEqualTo(size.height * 0.55));
-      expect(sendButton.hitTestable(), findsOneWidget);
-      await harness.type('Write a comment', longText);
-      expect(tester.getRect(find.byType(TextFormField)).top, greaterThanOrEqualTo(56));
-      expect(find.text('${longText.trim().length} of 1000'), findsOneWidget);
-      await harness.tap(sendButton);
-      expect(find.text('Please use at most 1000 characters'), findsOneWidget);
-      expect(sendButton.hitTestable(), findsOneWidget);
-      tester.view.resetViewInsets();
-      await harness.settle();
-      await harness.scrollTo(find.text('Comment 2'));
-    });
-  }
+  testAllSizes('fit with a keyboard', (tester, size, theme) async {
+    final server = TestServer();
+    final other = await server.join('Max');
+    await other.rename(longName);
+    final harness = await Harness.start(
+      tester,
+      name: 'Mo',
+      role: Role.moderator,
+      server: server,
+      size: size,
+      theme: theme,
+    );
+    final report = await other.reportProblem('Hole');
+    for (var i = 1; i <= 35; i++) {
+      final isLong = i % 8 == 0;
+      await other.addComment(report.id, isLong ? longText.substring(0, 999) : 'Comment $i');
+    }
+    await harness.openPage(ReportScreen(id: report.id, report: report));
+    tester.view.viewInsets = FakeViewPadding(bottom: size.height * 0.45);
+    await harness.settle();
+    final field = tester.getRect(find.byType(TextFormField));
+    expect(field.bottom, lessThanOrEqualTo(size.height * 0.55));
+    expect(sendButton.hitTestable(), findsOneWidget);
+    await harness.type('Write a comment', longText);
+    expect(tester.getRect(find.byType(TextFormField)).top, greaterThanOrEqualTo(56));
+    expect(find.text('${longText.trim().length} of 1000'), findsOneWidget);
+    await harness.tap(sendButton);
+    expect(find.text('Please use at most 1000 characters'), findsOneWidget);
+    expect(sendButton.hitTestable(), findsOneWidget);
+    tester.view.resetViewInsets();
+    await harness.settle();
+    await harness.scrollTo(find.text('Comment 2'));
+  });
 
   testWidgets('come newest first, each once, to the first of 45', (tester) async {
     final harness = await Harness.start(tester, name: 'Ann');
@@ -64,7 +62,7 @@ void main() {
     for (var i = 1; i <= 45; i++) {
       await ben.addComment(report.id, 'Comment $i');
     }
-    await harness.show(ReportScreen(id: report.id));
+    await harness.openPage(ReportScreen(id: report.id));
     expect(find.text('Comments (45)'), findsOneWidget);
     final found = <String>[];
     for (var i = 0; i < 60 && !found.contains('Comment 1'); i++) {
@@ -104,7 +102,7 @@ void main() {
     final server = UnsteadyServer();
     final harness = await Harness.start(tester, name: 'Ann', server: server);
     final report = await harness.session.client.reportProblem('Hole');
-    await harness.show(ReportScreen(id: report.id));
+    await harness.openPage(ReportScreen(id: report.id));
     await harness.type('Write a comment', 'Once');
     final wait = server.late['POST'] = Completer();
     await tester.tap(sendButton);
@@ -120,7 +118,7 @@ void main() {
   testWidgets('stay in the field when they can not be sent', (tester) async {
     final harness = await Harness.start(tester, name: 'Ann');
     final report = await harness.session.client.reportProblem('Hole');
-    await harness.show(ReportScreen(id: report.id));
+    await harness.openPage(ReportScreen(id: report.id));
     await harness.type('Write a comment', 'I saw it too');
     harness.server.offline = true;
     await harness.tap(sendButton);
@@ -138,7 +136,7 @@ void main() {
     final report = await ben.reportProblem('Hole');
     await ben.addComment(report.id, 'From Ben');
     await harness.session.client.addComment(report.id, 'From Ann');
-    await harness.show(ReportScreen(id: report.id));
+    await harness.openPage(ReportScreen(id: report.id));
     expect(find.byTooltip('Delete comment'), findsOneWidget);
     await harness.tap(deleteButton('From Ann'));
     await harness.tap('Cancel');
@@ -156,7 +154,7 @@ void main() {
     final report = await ben.reportProblem('Hole');
     await ben.addComment(report.id, 'First');
     final second = await ben.addComment(report.id, 'Second');
-    await harness.show(ReportScreen(id: report.id));
+    await harness.openPage(ReportScreen(id: report.id));
     await harness.tap(deleteButton('First'));
     await harness.tap('Delete');
     expect(find.text('First'), findsNothing);
@@ -172,7 +170,7 @@ void main() {
     final harness = await Harness.start(tester, name: 'Ann');
     final report = await harness.session.client.reportProblem('Hole');
     await harness.session.client.addComment(report.id, 'Mine');
-    await harness.show(ReportScreen(id: report.id));
+    await harness.openPage(ReportScreen(id: report.id));
     harness.server.offline = true;
     await harness.tap(deleteButton('Mine'));
     await harness.tap('Delete');
@@ -200,7 +198,7 @@ void main() {
     final harness = await Harness.start(tester, name: 'Ann');
     final ben = await harness.server.join('Ben');
     final report = await ben.reportProblem('Hole');
-    await harness.show(ReportScreen(id: report.id));
+    await harness.openPage(ReportScreen(id: report.id));
     expect(find.text('No comments yet.'), findsOneWidget);
     await ben.addComment(report.id, 'New');
     await harness.pull();

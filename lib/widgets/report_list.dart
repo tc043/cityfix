@@ -115,10 +115,10 @@ class _ReportListState extends State<ReportList> {
     final reports = _pager.items ?? const [];
     // One can be both: the server has it, but its answer got lost.
     final arrived = {for (final report in reports) report.id};
+    final outbox = widget.mine ? context.watch<Outbox>() : null;
     final waiting = [
-      if (widget.mine)
-        for (final report in context.watch<Outbox>().waiting)
-          if (!arrived.contains(report.id)) report,
+      for (final report in outbox?.waiting ?? const <NewReport>[])
+        if (!arrived.contains(report.id)) report,
     ];
     final above = [
       ?widget.header,
@@ -126,7 +126,8 @@ class _ReportListState extends State<ReportList> {
         OutOfDate(_pager.error!, onRetry: _pager.loading ? null : _pulled)
       else if (_old)
         const LinearProgressIndicator(),
-      for (final report in waiting) WaitingCard(report, key: ValueKey(report.id)),
+      for (final report in waiting)
+        WaitingCard(report, key: ValueKey(report.id), refused: outbox!.refused[report.id]),
     ];
     return SafeArea(
       top: false,

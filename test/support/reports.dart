@@ -4,15 +4,6 @@ import 'package:material_ui/material_ui.dart';
 
 import 'harness.dart';
 
-/// The screens that everything has to fit on, with letters of twice the size on some.
-const screens = [
-  (size: Size(360, 640), text: 1.0, theme: ThemeMode.light),
-  (size: Size(360, 640), text: 2.0, theme: ThemeMode.dark),
-  (size: Size(640, 360), text: 1.0, theme: ThemeMode.dark),
-  (size: Size(640, 360), text: 2.0, theme: ThemeMode.light),
-  (size: Size(1280, 800), text: 1.0, theme: ThemeMode.light),
-];
-
 final longName = 'Maximiliana Konstantinopolitanopoulou ' * 2;
 final longText = 'There is a very deep hole in the road, right behind the crossing. ' * 25;
 
@@ -39,17 +30,11 @@ extension Reporting on CityFixClient {
 
 extension Looking on Harness {
   /// Opens a page above the others.
-  Future<void> show(Widget page) async {
+  Future<void> openPage(Widget page) async {
     tester
         .state<NavigatorState>(find.byType(Navigator).first)
         .push(MaterialPageRoute<void>(builder: (_) => page));
     await settle();
-  }
-
-  /// Makes all letters larger, as the user can in the settings of the phone.
-  void enlargeText(double factor) {
-    tester.platformDispatcher.textScaleFactorTestValue = factor;
-    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
   }
 
   /// Scrolls down the page or list that can be seen until [what] shows up.

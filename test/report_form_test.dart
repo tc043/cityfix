@@ -2,8 +2,10 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:cityfix/data/device.dart';
+import 'package:cityfix/data/no_store.dart';
 import 'package:cityfix/data/outbox.dart';
 import 'package:cityfix/data/photo.dart';
+import 'package:cityfix/data/report_events.dart';
 import 'package:cityfix/screens/home_screen.dart';
 import 'package:cityfix/screens/report_form_screen.dart';
 import 'package:flutter_map/flutter_map.dart';
@@ -14,23 +16,17 @@ import 'package:provider/provider.dart';
 
 import 'support/harness.dart';
 import 'support/reports.dart';
+import 'support/sizes.dart';
 import 'support/unsteady_server.dart';
 
 /// A phone that takes its time.
 class SlowDevice extends FakeDevice {
   /// What the next answers wait for.
-  Completer<void>? locating;
   Completer<void>? findingAddress;
   Completer<void>? picking;
 
   /// The places whose address was asked for.
   final asked = <LatLng>[];
-
-  @override
-  Future<LatLng> locate() async {
-    await locating?.future;
-    return super.locate();
-  }
 
   @override
   Future<String?> addressOf(LatLng place) async {
@@ -80,39 +76,36 @@ extension on Harness {
 }
 
 void main() {
-  for (final (:size, :text, :theme) in screens) {
-    testWidgets('fits on $size with letters of $text', (tester) async {
-      final device = SlowDevice()
-        ..place = null
-        ..address = longText;
-      final harness = await Harness.start(
-        tester,
-        name: 'Ann',
-        size: size,
-        theme: theme,
-        device: device,
-      );
-      harness.enlargeText(text);
-      await harness.openForm();
-      device.photoProblem = const PhotoException('CityFix may not use the camera.');
-      await harness.tap('Take a photo');
-      expect(find.text('CityFix may not use the camera.'), findsOneWidget);
-      await harness.tap(sendButton);
-      device.photoProblem = null;
-      await harness.tap('Choose a photo');
-      await harness.tapMap();
-      expect(find.text(longText), findsOneWidget);
-      // With the keyboard, all of it can still be reached.
-      tester.view.viewInsets = FakeViewPadding(bottom: size.height * 0.45);
-      await harness.type('What is the problem?', longText * 2);
-      await harness.tap(sendButton);
-      expect(find.text('Please use at most 2000 characters'), findsOneWidget);
-      await harness.type('What is the problem?', longText);
-      await harness.tap(sendButton);
-      expect(find.byType(ReportFormScreen), findsNothing);
-      expect((await harness.reports).single.description, longText.trim());
-    });
-  }
+  testAllSizes('fits', (tester, size, theme) async {
+    final device = SlowDevice()
+      ..place = null
+      ..address = longText;
+    final harness = await Harness.start(
+      tester,
+      name: 'Ann',
+      size: size,
+      theme: theme,
+      device: device,
+    );
+    await harness.openForm();
+    device.photoProblem = const PhotoException('CityFix may not use the camera.');
+    await harness.tap('Take a photo');
+    expect(find.text('CityFix may not use the camera.'), findsOneWidget);
+    await harness.tap(sendButton);
+    device.photoProblem = null;
+    await harness.tap('Choose a photo');
+    await harness.tapMap();
+    expect(find.text(longText), findsOneWidget);
+    // With the keyboard, all of it can still be reached.
+    tester.view.viewInsets = FakeViewPadding(bottom: size.height * 0.45);
+    await harness.type('What is the problem?', longText * 2);
+    await harness.tap(sendButton);
+    expect(find.text('Please use at most 2000 characters'), findsOneWidget);
+    await harness.type('What is the problem?', longText);
+    await harness.tap(sendButton);
+    expect(find.byType(ReportFormScreen), findsNothing);
+    expect((await harness.reports).single.description, longText.trim());
+  });
 
   group('The place', () {
     testWidgets('is where the phone is, and is kept for the next time', (tester) async {
@@ -139,13 +132,14 @@ void main() {
     });
 
     testWidgets('has a map at once, while the phone still looks', (tester) async {
-      final device = SlowDevice()..locating = Completer();
+      final finding = Completer<void>();
+      final device = FakeDevice()..finding = finding.future;
       final harness = await Harness.start(tester, name: 'Ann', device: device);
       await harness.openForm();
       expect(harness.center, const LatLng(3.139, 101.6869));
       expect(find.textContaining('Looking for your location'), findsOneWidget);
       device.place = penang;
-      device.locating!.complete();
+      finding.complete();
       await harness.wait();
       expect(harness.center, penang);
     });
@@ -178,8 +172,9 @@ void main() {
     }
 
     testWidgets('that was tapped stays when the phone is found later', (tester) async {
-      final device = SlowDevice()
-        ..locating = Completer()
+      final finding = Completer<void>();
+      final device = FakeDevice()
+        ..finding = finding.future
         ..address = null;
       final harness = await Harness.start(tester, name: 'Ann', device: device);
       await harness.openForm();
@@ -187,7 +182,7 @@ void main() {
       final before = harness.center;
       final pinBefore = tester.getCenter(pin);
       device.place = penang;
-      device.locating!.complete();
+      finding.complete();
       await harness.wait();
       expect(harness.center, before);
       expect(tester.getCenter(pin), pinBefore);
@@ -198,14 +193,15 @@ void main() {
     });
 
     testWidgets('does not jump there while the user looks around', (tester) async {
-      final device = SlowDevice()..locating = Completer();
+      final finding = Completer<void>();
+      final device = FakeDevice()..finding = finding.future;
       final harness = await Harness.start(tester, name: 'Ann', device: device);
       await harness.openForm();
       await tester.drag(map, const Offset(60, 40));
       await harness.wait();
       final before = harness.center;
       device.place = penang;
-      device.locating!.complete();
+      finding.complete();
       await harness.wait();
       expect(harness.center, before);
       expect(pin, findsNothing);
@@ -379,15 +375,27 @@ void main() {
     testWidgets('again after a lost answer reports it once', (tester) async {
       final server = UnsteadyServer();
       final harness = await Harness.start(tester, name: 'Ann', server: server);
-      await harness.openForm();
+      // In a browser, where nothing can wait.
+      await harness.openPage(
+        ChangeNotifierProvider(
+          create: (context) => Outbox(harness.session, NoStore(), context.read<ReportEvents>()),
+          child: const ReportFormScreen(),
+        ),
+      );
       await harness.type('What is the problem?', 'Hole');
+      await harness.tap('Choose a photo');
       server.lost = 'PUT';
       await harness.tap(sendButton);
+      expect(find.byType(ReportFormScreen), findsOneWidget);
+      expect(find.widgetWithText(SnackBar, '${const OfflineException()}'), findsOneWidget);
+      expect(find.text('Hole'), findsOneWidget);
+      expect(find.bySemanticsLabel('Your photo'), findsOneWidget);
       server.lost = null;
-      await harness.outbox.sendWaiting();
+      await tester.pump(const Duration(seconds: 5));
       await harness.settle();
+      await harness.tap(sendButton);
+      expect(find.byType(ReportFormScreen), findsNothing);
       expect(await harness.reports, hasLength(1));
-      expect(harness.outbox.waiting, isEmpty);
     });
 
     testWidgets('keeps everything when the server says no', (tester) async {
