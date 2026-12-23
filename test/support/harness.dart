@@ -38,8 +38,15 @@ class FakeDevice implements Device {
   @override
   bool hasCamera = true;
 
+  /// What [locate] waits for, if the phone takes its time.
+  Future<void>? finding;
+
   @override
-  Future<LatLng> locate() async => place ?? (throw NoPlaceException(reason));
+  Future<LatLng> locate() async {
+    await finding;
+    return place ?? (throw NoPlaceException(reason));
+  }
+
   @override
   Future<String?> addressOf(LatLng place) async => address;
   @override
