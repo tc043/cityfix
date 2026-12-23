@@ -59,12 +59,13 @@ class Harness {
     Size size = const Size(390, 844),
     ThemeMode theme = ThemeMode.light,
     TestServer? server,
+    FakeDevice? device,
     bool offline = false,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    final harness = Harness._(tester, server ?? TestServer(), FakeDevice());
+    final harness = Harness._(tester, server ?? TestServer(), device ?? FakeDevice());
     addTearDown(harness.server.close);
     addTearDown(harness.store.close);
     final saved = <String, Object>{'theme': theme.name, 'server': '${TestServer.address}'};
