@@ -37,8 +37,9 @@ class Device {
     Future<LatLng> look() async {
       if (!await Geolocator.isLocationServiceEnabled()) throw const NoPlaceException(NoPlace.off);
       var permission = await Geolocator.checkPermission();
-      if (permission == LocationPermission.denied)
+      if (permission == LocationPermission.denied) {
         permission = await Geolocator.requestPermission();
+      }
       if (permission == LocationPermission.denied ||
           permission == LocationPermission.deniedForever) {
         throw const NoPlaceException(NoPlace.denied);
