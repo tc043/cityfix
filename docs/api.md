@@ -1,0 +1,77 @@
+# What the app and the server say to each other
+
+JSON over HTTP. `shared/lib/src/client.dart` asks, `server/lib/src/api.dart` answers, and
+`shared/lib/src/models.dart` holds what goes over. Change all of them and this page together.
+
+## Rules for all of it
+
+- Everything but `register`, `login`, `health` and the photos needs `Authorization: Bearer TOKEN`.
+- An error is `{"error": WORDS, "field": NAME}`. The words are for the user. `field` is there if one
+  field of a form is wrong.
+
+  | Status | Means |
+  | --- | --- |
+  | 400 | Something in the request is wrong |
+  | 401 | The token is not valid any more: log in again |
+  | 403 | This user can't do that, or the password is wrong at the login |
+  | 404 | It is not there, or this user may not see it |
+  | 409 | It is taken: the email, or the ID of the report |
+  | 413 | Too large |
+  | 429 | Too many tries: wait |
+
+- Times are ISO 8601 in UTC. Photos are sent as base64 and come back as a path, such as `/photos/ID`.
+- A list gives `next` if there is more. Send it as `after` to get the next page.
+- Whoever changes something gets the whole new state of it back.
+
+## Accounts
+
+| Request | Body | Answer |
+| --- | --- | --- |
+| `POST /api/register` | `name`, `email`, `password` | `token`, `account` |
+| `POST /api/login` | `email`, `password` | `token`, `account` |
+| `POST /api/logout` | | |
+| `GET /api/me` | | account |
+| `PATCH /api/me` | `name` | account |
+| `PUT /api/me/avatar` | `photo` | account |
+| `DELETE /api/me/avatar` | | account |
+| `POST /api/me/password` | `current`, `password` | Logs out the user's other devices |
+
+Nobody can change a role here: only the command line of the server does.
+
+## Reports
+
+A report is `pending`, `in_progress`, `resolved` or `rejected`. Only who reported it and the staff
+(moderators and admins) see a rejected one.
+
+| Request | Answer |
+| --- | --- |
+| `GET /api/reports?status=&sort=newest\|votes&mine=1&after=` | `reports`, `next`. Without `status`, the rejected ones are left out, unless they are asked for with `mine` |
+| `GET /api/pins?south=&west=&north=&east=` | `pins` for the map: the newest 1000 in this area, without the rejected ones |
+| `GET /api/reports/ID` | report |
+| `PUT /api/reports/ID` with `description`, `latitude`, `longitude`, `address`, `createdAt`, `photo` | report. The app makes up the ID, so sending it twice adds it once |
+| `DELETE /api/reports/ID` | Its author and staff can do this |
+| `PUT /api/reports/ID/status` with `status` | report. Only for staff |
+| `PUT` or `DELETE /api/reports/ID/vote` | report. A user has one vote |
+| `GET /api/reports/ID/comments?after=` | `comments`, `next`, newest first |
+| `POST /api/reports/ID/comments` with `text` | comment |
+| `DELETE /api/comments/ID` | Its author and staff can do this |
+
+A report may have waited on a phone without a network, so `createdAt` can be up to 30 days ago. One that
+is older or in the future counts from when it arrives.
+
+## Notices
+
+The author of a report gets one when somebody else changes its status or comments on it.
+
+| Request | Answer |
+| --- | --- |
+| `GET /api/notices` | `notices`, the newest 50, and how many are `unread` |
+| `POST /api/notices/read` with `upTo`, the ID of a notice | Marks it and all before it as read |
+
+## The rest
+
+| Request | Answer |
+| --- | --- |
+| `GET /api/stats?days=&offset=` | `byStatus`; `reportedLastDay` and `resolvedLastDay` (24 hours); `days` with the reports of each. `offset` is the user's time zone in minutes from UTC and says when a day starts |
+| `GET /api/health` | `ok`, for whoever watches the server |
+| `GET /photos/ID` | The photo. Its name can't be guessed, and it never changes |

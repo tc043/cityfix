@@ -1,13 +1,13 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
-import 'package:firebase_messaging/firebase_messaging.dart';
-import 'package:flutter/material.dart';
-import 'package:fluttertoast/fluttertoast.dart';
-import 'tabs/home_tab.dart';
-import 'tabs/report_tab.dart';
-import 'tabs/map_tab.dart';
-import 'tabs/profile_tab.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 
+import '../data/notices.dart';
+import 'map_tab.dart';
+import 'overview_tab.dart';
+import 'profile_tab.dart';
+import 'reports_tab.dart';
+
+/// The four tabs. One that was open keeps its place.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
 
@@ -16,105 +16,46 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  int _selectedIndex = 0;
-  DateTime? _lastBackPressed;
-  final PageController _pageController = PageController();
+  static const _tabs = <Widget>[OverviewTab(), ReportsTab(), MapTab(), ProfileTab()];
 
-  @override
-  void initState() {
-    super.initState();
-    _updateFcmToken();
-  }
+  int _tab = 0;
+  final _opened = {0};
 
-  Future<void> _updateFcmToken() async {
-    final user = FirebaseAuth.instance.currentUser;
-    if (user == null) return;
-
-    final token = await FirebaseMessaging.instance.getToken();
-    if (token == null) return;
-
-    final doc = FirebaseFirestore.instance.collection('profiles').doc(user.uid);
-    await doc.update({'fcmToken': token});
-  }
-
-
-
-  final List<Widget> _screens = [
-    const HomeTab(),
-    const ReportIssueTab(),
-    const MapTab(),
-    const ProfileTab(),
-  ];
-
-  void _onItemTapped(int index) {
-    setState(() {
-      _selectedIndex = index;
-    });
-    _pageController.jumpToPage(index);
-  }
-
-  Future<void> _showExitToast() async {
-    final now = DateTime.now();
-    if (_lastBackPressed == null || now.difference(_lastBackPressed!) > const Duration(seconds: 2)) {
-      _lastBackPressed = now;
-      Fluttertoast.showToast(
-        msg: 'Press back again to exit',
-        toastLength: Toast.LENGTH_SHORT,
-        gravity: ToastGravity.BOTTOM,
-      );
-    } else {
-      // exit app
-      Navigator.of(context).maybePop();
-    }
-  }
+  void _open(int tab) => setState(() {
+    _tab = tab;
+    _opened.add(tab);
+  });
 
   @override
   Widget build(BuildContext context) {
+    final unread = context.select((Notices notices) => notices.unread);
     return PopScope(
-      canPop: true,
-      onPopInvokedWithResult: (didPop, result) {
-        if (!didPop && _selectedIndex != 0) {
-          setState(() => _selectedIndex = 0);
-        }
+      // Back goes to the first tab, and only from there out of the app.
+      canPop: _tab == 0,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped) _open(0);
       },
       child: Scaffold(
-        body: PageView(
-          controller: _pageController,
-          onPageChanged: (index) {
-            setState(() => _selectedIndex = index);
-          },
-          children: _screens,
+        body: IndexedStack(
+          index: _tab,
+          children: [
+            for (final (index, tab) in _tabs.indexed)
+              _opened.contains(index) ? tab : const SizedBox.shrink(),
+          ],
         ),
-        floatingActionButton: _selectedIndex == 1
-            ? FloatingActionButton(
-          onPressed: () {
-            Navigator.pushNamed(context, '/report');
-          },
-          tooltip: 'Report New Issue',
-          child: const Icon(Icons.add),
-        )
-            : null,
-        bottomNavigationBar: BottomNavigationBar(
-          backgroundColor: Colors.white,
-          selectedItemColor: Colors.blue,
-          unselectedItemColor: Colors.grey,
-          currentIndex: _selectedIndex,
-          onTap: _onItemTapped,
-          items: const [
-            BottomNavigationBarItem(
-              icon: Icon(Icons.home),
-              label: 'Home',
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(Icons.report),
-              label: 'Report',
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(Icons.map),
-              label: 'Map',
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(Icons.person),
+        bottomNavigationBar: NavigationBar(
+          selectedIndex: _tab,
+          onDestinationSelected: _open,
+          destinations: [
+            const NavigationDestination(icon: Icon(Icons.home), label: 'Home'),
+            const NavigationDestination(icon: Icon(Icons.report), label: 'Reports'),
+            const NavigationDestination(icon: Icon(Icons.map), label: 'Map'),
+            NavigationDestination(
+              icon: Badge.count(
+                count: unread,
+                isLabelVisible: unread > 0,
+                child: const Icon(Icons.person),
+              ),
               label: 'Profile',
             ),
           ],
