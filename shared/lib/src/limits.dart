@@ -53,8 +53,8 @@ final _something = RegExp(r'[^\s\p{Cc}\p{Cf}]', unicode: true);
 String? _checkText(String text, String ifEmpty, int max) {
   final trimmed = text.trim();
   if (!trimmed.contains(_something)) return ifEmpty;
-  // One character can be put together from any number of parts, so those have a limit as well.
-  return trimmed.length > max * 10 || trimmed.characters.length > max
+  // One character can be made of any number of parts, but no emoji needs more than 16.
+  return trimmed.length > max * 16 || trimmed.characters.length > max
       ? 'Please use at most $max characters'
       : null;
 }
