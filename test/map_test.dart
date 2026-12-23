@@ -283,8 +283,10 @@ void main() {
     final map = tester.getRect(find.byType(FlutterMap));
     expect(tester.getRect(problem).height, lessThan(map.height / 4));
     app.server.offline = false;
+    final tiles = tester.state(find.byType(TileLayer));
     await app.tap('Try again');
     expect(problem, findsNothing);
+    expect(tester.state(find.byType(TileLayer)), isNot(tiles), reason: 'it loads them again');
     expect(pin('Report, Pending'), findsOneWidget);
 
     // The pins that are known stay too.

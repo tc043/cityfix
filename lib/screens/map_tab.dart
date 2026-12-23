@@ -56,6 +56,9 @@ class _MapTabState extends State<MapTab> {
   bool _loading = false;
   int _asked = 0;
 
+  /// Counts how often the network came back. The pictures that failed meanwhile load again then.
+  int _back = 0;
+
   LatLng? _me;
   bool _locating = false;
   bool _touched = false;
@@ -128,6 +131,7 @@ class _MapTabState extends State<MapTab> {
       setState(() {
         // In an order that stays, or the groups would change with every new report.
         _pins = pins..sort((a, b) => a.id.compareTo(b.id));
+        if (_error is OfflineException) _back++;
         _error = null;
         _loading = false;
         _group();
@@ -213,7 +217,7 @@ class _MapTabState extends State<MapTab> {
                     onMapEvent: _moved,
                   ),
                   children: [
-                    const MapTiles(),
+                    MapTiles(key: ValueKey(_back)),
                     if (_me case final me?)
                       MarkerLayer(
                         markers: [Marker(point: me, width: 24, height: 24, child: const _Me())],

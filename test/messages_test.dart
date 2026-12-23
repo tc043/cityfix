@@ -94,4 +94,16 @@ void main() {
       expect(find.text(letter), findsOneWidget);
     }
   });
+
+  testWidgets('an avatar whose picture does not load shows it too', (tester) async {
+    final app = await Harness.start(tester, name: 'Ann');
+    Navigator.push(
+      tester.element(find.byType(NavigationBar)),
+      MaterialPageRoute<void>(
+        builder: (_) => const Avatar(Person(id: '1', name: 'Zoe', avatar: '/photos/gone')),
+      ),
+    ).ignore();
+    await app.settle();
+    expect(find.text('Z'), findsOneWidget);
+  });
 }
