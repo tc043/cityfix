@@ -11,6 +11,9 @@ class MapTiles extends StatelessWidget {
     urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
     userAgentPackageName: 'my.edu.tarc.cityfix',
     tileProvider: context.read<TileProvider?>(),
+    tileBuilder: Theme.of(context).brightness == Brightness.dark ? darkModeTileBuilder : null,
+    // One that failed without a network is asked for again when the user comes back to it.
+    evictErrorTileStrategy: EvictErrorTileStrategy.notVisibleRespectMargin,
   );
 }
 
@@ -19,10 +22,12 @@ class MapCredit extends StatelessWidget {
   const MapCredit({super.key});
 
   @override
-  Widget build(BuildContext context) => SimpleAttributionLayer(
-    builder: (_) => const Padding(
-      padding: EdgeInsets.symmetric(horizontal: 4),
-      child: Text('© OpenStreetMap contributors', style: TextStyle(fontSize: 11)),
-    ),
-  );
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return SimpleAttributionLayer(
+      backgroundColor: colors.surface.withValues(alpha: 0.8),
+      foregroundColor: colors.onSurface,
+      builder: (_) => const Text('© OpenStreetMap contributors', style: TextStyle(fontSize: 11)),
+    );
+  }
 }
