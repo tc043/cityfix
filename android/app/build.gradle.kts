@@ -27,6 +27,8 @@ android {
         // Never change it: to a phone, another ID is another app.
         applicationId = "my.edu.tarc.cityfix"
         minSdk = flutter.minSdkVersion
+        // From 37 on, the app has to ask before it reaches a server in the local network.
+        // docs/decisions.md, D-14.
         targetSdk = flutter.targetSdkVersion
         // Both come from pubspec.yaml.
         versionCode = flutter.versionCode
