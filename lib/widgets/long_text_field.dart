@@ -28,7 +28,7 @@ class LongTextField extends StatelessWidget {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: controller,
     builder: (context, _) {
-      final length = controller.text.trim().length;
+      final length = controller.text.trim().characters.length;
       return TextFormField(
         controller: controller,
         enabled: enabled,

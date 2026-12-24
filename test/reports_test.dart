@@ -149,6 +149,24 @@ void main() {
       expect(find.text('No reports are rejected.'), findsOneWidget);
     });
 
+    testWidgets('has a report once that lost a vote between two pages', (tester) async {
+      final harness = await Harness.start(tester, name: 'Ann');
+      final ben = await harness.server.join('Ben');
+      final reports = await addReports(ben, 25);
+      await ben.vote(reports[0].id, on: true);
+      await harness.tap('Reports');
+      await harness.tap(find.byTooltip('Sort'));
+      await harness.tap(find.widgetWithText(CheckedPopupMenuItem<ReportSort>, 'Most votes first'));
+      expect(shown(tester).first, 'Problem 1');
+      harness.server.requests.clear();
+      await ben.vote(reports[0].id, on: false);
+      await harness.scrollTo(find.text('Problem 2'));
+      await tester.drag(find.byType(ReportList), const Offset(0, -600));
+      await harness.settle();
+      expect(harness.server.requests['GET /api/reports'], 1);
+      expect(shown(tester).last, 'Problem 2');
+    });
+
     testWidgets('shows staff the rejected reports of others', (tester) async {
       final harness = await Harness.start(tester, name: 'Mo', role: Role.moderator);
       final reports = await addReports(await harness.server.join('Ben'), 2);

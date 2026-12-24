@@ -55,6 +55,16 @@ void main() {
     await harness.scrollTo(find.text('Comment 2'));
   });
 
+  testWidgets('are as long as they look, also with emoji', (tester) async {
+    final harness = await Harness.start(tester, name: 'Ann');
+    final report = await (await harness.server.join('Ben')).reportProblem('Hole');
+    await harness.openPage(ReportScreen(id: report.id));
+    await harness.type('Write a comment', '👩‍👩‍👧‍👦' * 1000);
+    expect(find.text('1000 of 1000'), findsOneWidget);
+    await harness.tap(sendButton);
+    expect(find.text('Comments (1)'), findsOneWidget);
+  });
+
   testWidgets('come newest first, each once, to the first of 45', (tester) async {
     final harness = await Harness.start(tester, name: 'Ann');
     final ben = await harness.server.join('Ben');

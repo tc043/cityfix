@@ -363,6 +363,7 @@ void main() {
       final wait = server.late['PUT'] = Completer();
       await tester.tap(sendButton);
       await tester.pump();
+      expect(find.text('Sending…').hitTestable(), findsNothing);
       await tester.tap(find.text('Sending…'), warnIfMissed: false);
       await tester.pump();
       wait.complete();
