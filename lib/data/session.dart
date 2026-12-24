@@ -44,8 +44,10 @@ class Session extends Notifier {
   Account? get account => _account;
 
   /// The user and the server, for what is kept on the device: nobody else may see it, and it goes
-  /// to no other server. Users have other IDs on another server, unless it is a copy.
-  String? get owner => _account == null ? null : '${_account!.id} ${server.origin}';
+  /// to no other server. The email says who it is, as at the login, where small and capital letters
+  /// are the same. The ID of a user is another one once the server was set up again.
+  String? get owner =>
+      _account == null ? null : '${_account!.email.toLowerCase()} ${server.origin}';
 
   /// Whether it was the server that ended the last session, and not the user.
   bool get expired => _expired;

@@ -298,7 +298,7 @@ void main() {
     phone.server.offline = true;
     await phone.outbox.send(report('Pothole'));
     phone.server.offline = false;
-    // Even if it is a copy, where Ann has the same ID.
+    // Even if it is a copy, where Ann has an account too.
     await phone.session.changeServer(Uri.parse('https://copy.test'));
     await phone.login('Ann');
     expect(phone.waiting, isEmpty);
@@ -327,6 +327,18 @@ void main() {
     answer.complete();
     await round;
     expect(phone.arrived, ['One']);
+  });
+
+  outboxTest('sends what waited to a server that was set up again', (tester, phone) async {
+    phone.server.offline = true;
+    await phone.outbox.send(report('Pothole'));
+    phone.server.offline = false;
+    phone.server.db.execute('DELETE FROM users');
+    await phone.session.refresh();
+    expect(phone.waiting, isEmpty);
+    await phone.session.register(name: 'Ann', email: 'Ann@example.org', password: 'new password');
+    await tester.pump();
+    expect(phone.arrived, ['Pothole']);
   });
 
   group('A report that is removed while it is sent', () {
