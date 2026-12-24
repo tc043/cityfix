@@ -7,16 +7,17 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'notifier.dart';
+import 'preferences.dart';
 
 /// Who is logged in, and the [client] that talks to the server for them. It is kept on the device,
 /// so the app opens without a network.
 class Session extends Notifier {
   Session(this.preferences, {this.httpClient}) {
     _connect(CityFixClient(_keptServer ?? defaultServer, client: httpClient));
-    final token = _text(_tokenKey);
+    final token = _keptToken = preferences.text(_tokenKey);
     if (token == null) return;
     try {
-      _account = Account.fromJson(jsonDecode(_text(_accountKey) ?? '') as Json);
+      _account = Account.fromJson(jsonDecode(preferences.text(_accountKey) ?? '') as Json);
     } on Object {
       // Broken, or written by an app that kept it in another way: the user has to log in again.
       return;
@@ -40,6 +41,9 @@ class Session extends Notifier {
   Account? _account;
   int _entries = 0;
   Future<void> _saved = Future.value();
+
+  /// The token that this app has kept, or found when it opened.
+  String? _keptToken;
 
   Account? get account => _account;
 
@@ -105,7 +109,7 @@ class Session extends Notifier {
     _account = account;
     _expired = false;
     notifyListeners();
-    await _save();
+    await _save(isNew: true);
     return client;
   }
 
@@ -169,11 +173,18 @@ class Session extends Notifier {
 
   /// Keeps what is true at the end, however many changes come at once. If the device can't keep it,
   /// the app works on, and the user has to log in again next time.
-  Future<void> _save() => _saved = _saved.then((_) async {
+  ///
+  /// All tabs of a browser keep it in the same place. So if there is a login of another tab by now,
+  /// only one that [isNew] replaces it.
+  Future<void> _save({bool isNew = false}) => _saved = _saved.then((_) async {
     try {
+      await preferences.reload();
+      if (!isNew && preferences.text(_tokenKey) != _keptToken) return;
       final account = _account;
+      final token = account == null ? null : client.token;
       await _put(_serverKey, server == defaultServer ? null : '$server');
-      await _put(_tokenKey, account == null ? null : client.token);
+      await _put(_tokenKey, token);
+      _keptToken = token;
       await _put(_accountKey, account == null ? null : jsonEncode(account.toJson()));
     } on Object catch (error) {
       debugPrint('The session could not be kept: $error');
@@ -184,17 +195,12 @@ class Session extends Notifier {
       value == null ? preferences.remove(key) : preferences.setString(key, value);
 
   Uri? get _keptServer {
-    final server = Uri.tryParse(_text(_serverKey) ?? '');
+    final server = Uri.tryParse(preferences.text(_serverKey) ?? '');
     return server != null && _isServer(server) ? server : null;
   }
 
   static bool _isServer(Uri uri) =>
       (uri.isScheme('http') || uri.isScheme('https')) && uri.host.isNotEmpty;
-
-  String? _text(String key) => switch (preferences.get(key)) {
-    final String text => text,
-    _ => null,
-  };
 
   @override
   void dispose() {
