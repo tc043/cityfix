@@ -9,6 +9,7 @@ class Settings extends ChangeNotifier {
 
   static const _themeKey = 'theme';
   static const _placeKey = 'place';
+  static const _photoKey = 'photo';
 
   /// Where a map starts if the phone was never found: Kuala Lumpur.
   static const startPlace = LatLng(3.139, 101.6869);
@@ -35,6 +36,12 @@ class Settings extends ChangeNotifier {
   set lastPlace(LatLng? place) => place == null
       ? _preferences.remove(_placeKey)
       : _preferences.setString(_placeKey, '${place.latitude},${place.longitude}');
+
+  /// What the last photo was for, if the app is closed before it has it.
+  String? get photoFor => _text(_photoKey);
+
+  set photoFor(String? purpose) =>
+      purpose == null ? _preferences.remove(_photoKey) : _preferences.setString(_photoKey, purpose);
 
   /// Null too if something else was kept there: that must not stop the app.
   String? _text(String key) => switch (_preferences.get(key)) {

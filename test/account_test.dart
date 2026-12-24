@@ -663,7 +663,7 @@ void main() {
       final app = await start(tester);
       await app.type('Name', 'Ann Lee');
       await app.tap(find.byTooltip('Back'));
-      expect(find.text('Leave without saving?'), findsOneWidget);
+      expect(find.text('Leave this page?'), findsOneWidget);
       await app.tap('Cancel');
       expect(_field(tester, 'Name').controller.text, 'Ann Lee');
       await tester.binding.handlePopRoute();
@@ -708,7 +708,7 @@ void main() {
       await tester.pump();
       await tester.tap(find.byTooltip('Back'));
       await tester.pump(const Duration(seconds: 1));
-      expect(find.text('Leave without saving?'), findsOneWidget);
+      expect(find.text('Leave this page?'), findsOneWidget);
       server.gate!.complete();
       await app.settle();
       expect(find.byType(AlertDialog), findsNothing);

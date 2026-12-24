@@ -9,6 +9,7 @@ class LongTextField extends StatelessWidget {
     required this.label,
     required this.maxLength,
     this.error,
+    this.validator,
     this.enabled = true,
     this.minLines = 1,
     this.maxLines = 4,
@@ -19,6 +20,9 @@ class LongTextField extends StatelessWidget {
   final String label;
   final int maxLength;
   final String? error;
+
+  /// For a field of a form, in place of [error].
+  final FormFieldValidator<String>? validator;
   final bool enabled;
   final int minLines;
   final int maxLines;
@@ -36,6 +40,8 @@ class LongTextField extends StatelessWidget {
         maxLines: maxLines,
         keyboardType: TextInputType.multiline,
         textCapitalization: TextCapitalization.sentences,
+        autovalidateMode: AutovalidateMode.onUserInteractionIfError,
+        validator: validator,
         onChanged: onChanged,
         decoration: InputDecoration(
           labelText: label,

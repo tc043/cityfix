@@ -135,11 +135,12 @@ class Device {
 
   /// Android may close the app to have enough memory for the camera. This is the photo that was
   /// taken then, once, or null. Ask for it when a page that can use a photo opens.
-  Future<Uint8List?> lostPhoto() async {
+  Future<Uint8List?> lostPhoto({int longestSide = 1600}) async {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return null;
     try {
       final file = (await ImagePicker().retrieveLostData()).file;
-      return file == null ? null : await shrinkPhoto(await file.readAsBytes());
+      if (file == null) return null;
+      return await shrinkPhoto(await file.readAsBytes(), longestSide: longestSide);
     } on Object {
       return null;
     }

@@ -51,12 +51,13 @@ class Outbox extends Notifier {
 
   /// Sends a report and gives true, or keeps it for later and gives false. If the server refuses
   /// it, this throws the [ApiException] and keeps nothing. Where nothing can be kept, it also
-  /// throws if the server can't be reached.
-  Future<bool> send(NewReport report) async {
+  /// throws if the server can't be reached. It calls [onKept] at once if it is kept meanwhile.
+  Future<bool> send(NewReport report, {void Function()? onKept}) async {
     final owner = _session.owner;
     if (owner == null) throw const ApiException(401, 'Please log in again');
     // Before it is sent: the system may close the app while it waits for the answer.
     final kept = _keep(owner, report);
+    if (kept) onKept?.call();
     try {
       await _send(_session.client, report);
     } on Object catch (error) {
