@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../data/report_events.dart';
 import '../data/session.dart';
 import 'messages.dart';
+import 'place.dart';
 import 'problem.dart';
 import 'report_photo.dart';
 import 'status_chip.dart';
@@ -116,8 +117,7 @@ class _PinCardState extends State<_PinCard> {
           overflow: TextOverflow.ellipsis,
           style: theme.textTheme.titleMedium,
         ),
-        if (report.address case final address?)
-          Text(address, maxLines: 2, overflow: TextOverflow.ellipsis),
+        PlaceLine.of(report, maxLines: 2),
         if (report.photo case final photo?) ReportPhoto(photo, height: 120),
         FilledButton(
           onPressed: () => Navigator.pop(context, report),

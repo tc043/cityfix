@@ -229,6 +229,14 @@ void main() {
     expect(find.byType(FlutterMap), findsOneWidget);
   });
 
+  testWidgets('a pin without an address shows its coordinates', (tester) async {
+    final app = await Harness.start(tester, name: 'Ann');
+    addReport(app.server, address: null);
+    await app.openMap();
+    await app.tap(pin('Report, Pending'));
+    expect(find.text('3.13900, 101.68690'), findsOneWidget);
+  });
+
   testWidgets('a pin whose report was removed goes away', (tester) async {
     final app = await Harness.start(tester, name: 'Ann');
     app.device.place = null;
