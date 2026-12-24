@@ -140,17 +140,7 @@ class _Api {
       ..get('/api/reports', _user(_list))
       ..get('/api/pins', _user(_pins))
       ..get('/api/stats', _user(_stats))
-      ..get(
-        '/api/notices',
-        _user((_, user, _) {
-          final (:notices, :unread) = reports.notices(user);
-          return _json({
-            'notices': [for (final n in notices) n.toJson()],
-            'unread': unread,
-            if (user.role.isStaff) 'flagged': moderation.countFlagged(),
-          });
-        }),
-      )
+      ..get('/api/notices', _user(_notices))
       ..post(
         '/api/notices/read',
         _user((_, user, body) {
@@ -337,7 +327,7 @@ class _Api {
     try {
       // Whoever watches the server is no app.
       if (request.url.path case final path when path.startsWith('api/') && path != 'api/health') {
-        if ((int.tryParse(request.headers[apiHeader] ?? '') ?? 0) < oldest) {
+        if (_version(request) < oldest) {
           await _bytes(request, 0);
           throw Refused(426, (t) => t.appTooOld);
         }
@@ -532,6 +522,29 @@ class _Api {
     return _json(report.toJson());
   }
 
+  Response _notices(Request request, Account user, Json _) {
+    final (:notices, :unread) = reports.notices(user);
+    // An app from before the versions can only read these two kinds, and calls the text something
+    // else. This can go when [oldestApi] is no longer 0.
+    if (_version(request) == 0) {
+      final known = [
+        for (final n in notices)
+          if (n.kind == NoticeKind.status || n.kind == NoticeKind.comment) n,
+      ];
+      return _json({
+        'notices': [
+          for (final n in known) {...n.toJson(), 'description': n.text},
+        ],
+        'unread': known.where((n) => !n.read).length,
+      });
+    }
+    return _json({
+      'notices': [for (final n in notices) n.toJson()],
+      'unread': unread,
+      if (user.role.isStaff) 'flagged': moderation.countFlagged(),
+    });
+  }
+
   Response _flag(Request request, Account user, Json body) {
     _today.count({'flag ${user.id}': 50});
     final reason = FlagReason.values.asNameMap()[_string(body, 'reason')];
@@ -600,6 +613,9 @@ class _Api {
   };
 
   static String _id(Request request) => request.params['id']!;
+
+  /// The `apiVersion` of the app that asks.
+  static int _version(Request request) => int.tryParse(request.headers[apiHeader] ?? '') ?? 0;
 
   static String? _token(Request request) {
     final header = request.headers['authorization'];

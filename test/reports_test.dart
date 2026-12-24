@@ -59,7 +59,7 @@ void main() {
       expect(find.text('Nothing has been reported yet.'), findsOneWidget);
       await other.reportProblem(longText, address: longText, photo: onePixel);
       final report = await other.reportProblem('Short', photo: onePixel);
-      await other.vote(report.id, on: true);
+      await (await server.join('Cleo')).vote(report.id, on: true);
       await harness.pull();
       await harness.scrollTo(find.textContaining('very deep hole'));
       expect(find.textContaining('very deep hole'), findsWidgets);
@@ -158,8 +158,8 @@ void main() {
       final reports = await addReports(ben, 5);
       await staff.setStatus(reports[0].id, ReportStatus.inProgress);
       await staff.setStatus(reports[1].id, ReportStatus.resolved);
-      await staff.setStatus(reports[2].id, ReportStatus.rejected);
-      await ben.vote(reports[3].id, on: true);
+      await staff.setStatus(reports[2].id, ReportStatus.rejected, note: 'No');
+      await staff.vote(reports[3].id, on: true);
       await harness.tap('Reports');
       expect(shown(tester), ['Problem 5', 'Problem 4', 'Problem 2', 'Problem 1']);
       await harness.tap(find.byTooltip('Sort'));
@@ -213,8 +213,9 @@ void main() {
       final harness = await Harness.start(tester, name: 'Ann');
       final ben = await harness.server.join('Ben');
       final reports = await addReports(ben, 2);
-      await ben.vote(reports[1].id, on: true);
-      await (await harness.server.join('Cleo')).vote(reports[0].id, on: true);
+      final cleo = await harness.server.join('Cleo');
+      await cleo.vote(reports[1].id, on: true);
+      await cleo.vote(reports[0].id, on: true);
       await harness.tap('Reports');
       await harness.tap(find.byTooltip('Sort'));
       await harness.tap(find.widgetWithText(CheckedPopupMenuItem<ReportSort>, 'Most votes first'));
@@ -230,13 +231,14 @@ void main() {
       final harness = await Harness.start(tester, name: 'Ann');
       final ben = await harness.server.join('Ben');
       final reports = await addReports(ben, 25);
-      await ben.vote(reports[0].id, on: true);
+      final cleo = await harness.server.join('Cleo');
+      await cleo.vote(reports[0].id, on: true);
       await harness.tap('Reports');
       await harness.tap(find.byTooltip('Sort'));
       await harness.tap(find.widgetWithText(CheckedPopupMenuItem<ReportSort>, 'Most votes first'));
       expect(shown(tester).first, 'Problem 1');
       harness.server.requests.clear();
-      await ben.vote(reports[0].id, on: false);
+      await cleo.vote(reports[0].id, on: false);
       await harness.scrollTo(find.text('Problem 2'));
       await tester.drag(find.byType(ReportList), const Offset(0, -600));
       await harness.settle();
@@ -247,7 +249,7 @@ void main() {
     testWidgets('shows staff the rejected reports of others', (tester) async {
       final harness = await Harness.start(tester, name: 'Mo', role: Role.moderator);
       final reports = await addReports(await harness.server.join('Ben'), 2);
-      await harness.session.client.setStatus(reports[0].id, ReportStatus.rejected);
+      await harness.session.client.setStatus(reports[0].id, ReportStatus.rejected, note: 'No');
       await harness.tap('Reports');
       await harness.tap(find.widgetWithText(ChoiceChip, 'Rejected'));
       expect(shown(tester), ['Problem 1']);
@@ -321,7 +323,7 @@ void main() {
       final mine = await addReports(harness.session.client, 2);
       await (await harness.server.join('Ben')).reportProblem('Not mine');
       final staff = await harness.server.join('Mo', role: Role.moderator);
-      await staff.setStatus(mine[0].id, ReportStatus.rejected);
+      await staff.setStatus(mine[0].id, ReportStatus.rejected, note: 'No');
       await harness.openPage(page);
       expect(find.text('About me'), findsOneWidget);
       expect(shown(tester), ['Problem 2', 'Problem 1']);
@@ -590,11 +592,11 @@ void main() {
 
     testWidgets('adds to those of others', (tester) async {
       final harness = await Harness.start(tester, name: 'Ann');
-      final ben = await harness.server.join('Ben');
-      final [report] = await addReports(ben, 1);
+      final [report] = await addReports(await harness.server.join('Ben'), 1);
       await harness.tap('Reports');
-      await ben.vote(report.id, on: true);
-      await (await harness.server.join('Cleo')).vote(report.id, on: true);
+      for (final name in ['Cleo', 'Dan']) {
+        await (await harness.server.join(name)).vote(report.id, on: true);
+      }
       await harness.tap(find.byTooltip('Vote for this'));
       expect(voteButton('3'), findsOneWidget);
     });
@@ -629,7 +631,7 @@ void main() {
       final ben = await harness.server.join('Ben');
       final report = await ben.reportProblem(longText, address: 'Jalan Ampang', photo: onePixel);
       await harness.tap('Reports');
-      await ben.vote(report.id, on: true);
+      await (await harness.server.join('Cleo')).vote(report.id, on: true);
       await harness.tap(find.textContaining('very deep hole'));
       expect(find.text(longText.trim()), findsOneWidget);
       expect(find.text('Jalan Ampang'), findsOneWidget);

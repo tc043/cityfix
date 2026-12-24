@@ -68,6 +68,27 @@ void main() {
     expect((await now.ask('GET', '/api/about')).statusCode, 200);
   });
 
+  test('an app from before there was a number can still read its notices', () async {
+    final server = TestServer();
+    addTearDown(server.close);
+    final ann = await server.join('Ann');
+    final mod = await server.join('Mod', role: Role.moderator);
+    await ann.send(pothole('1'));
+    await ann.send(pothole('2'));
+    await mod.setStatus(reportId('1'), ReportStatus.rejected, note: 'No');
+    await mod.addComment(reportId('1'), 'Sorry');
+    await mod.removeReport(reportId('2'), reason: 'No');
+    final answer = await server.ask('GET', '/api/notices', token: ann.token);
+    final json = jsonDecode(answer.body) as Json;
+    final notices = (json['notices']! as List<Object?>).cast<Json>();
+    expect(json['unread'], 2);
+    expect(notices.map((n) => (n['reportId'], n['description'], n['status'], n['commentBy'])), [
+      (reportId('1'), 'Pothole 1', null, 'Mod'),
+      (reportId('1'), 'Pothole 1', 'rejected', null),
+    ]);
+    expect((await ann.notices()).unread, 3);
+  });
+
   test('people are answered in their language, and in English if there is no other', () async {
     final server = TestServer();
     addTearDown(server.close);

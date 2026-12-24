@@ -219,6 +219,7 @@ void main() {
 
   testWidgets('a change asks only for what it changed', (tester) async {
     final app = await Harness.start(tester, name: 'Mo', role: Role.moderator);
+    await app.server.join('Ben');
     for (var i = 0; i < 60; i++) {
       addReport(
         app.server,
@@ -257,7 +258,8 @@ void main() {
   testWidgets('a tab loads again when it is old, and keeps its place', (tester) async {
     addTearDown(() => HomeScreen.oldAfter = const Duration(minutes: 1));
     final app = await Harness.start(tester, name: 'Ann');
-    final ben = await app.server.join('Ben');
+    final cleo = await app.server.join('Cleo');
+    await app.server.join('Ben');
     late String id;
     for (var i = 0; i < 45; i++) {
       final last = addReport(
@@ -271,7 +273,7 @@ void main() {
     final report = find.text('No. 30.');
     await app.scrollTo(report);
     final place = tester.getTopLeft(report);
-    await ben.vote(id, on: true);
+    await cleo.vote(id, on: true);
     final votes = find.descendant(
       of: find.ancestor(of: report, matching: find.byType(ReportCard)),
       matching: find.descendant(of: find.byType(VoteButton), matching: find.text('1')),

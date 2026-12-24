@@ -193,7 +193,7 @@ Future<(List<PersonDetails>, String password)> addSample(
   });
   at(5.5, () => moderation.flag(others[0], advertisement, reason: FlagReason.spam));
   at(5.4, () {
-    const note = 'He writes this everywhere';
+    const note = 'The same is everywhere in town';
     moderation.flag(others[1], advertisement, reason: FlagReason.spam, note: note);
   });
   at(5.3, () => moderation.flag(others[2], advertisement, reason: FlagReason.wrong));

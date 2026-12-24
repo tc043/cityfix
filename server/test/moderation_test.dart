@@ -55,7 +55,8 @@ void main() {
       await bob.flag(id, reason: FlagReason.spam);
       await expectLater(ann.flagged(), refused(403));
       await expectLater(ann.dismissFlags(id), refused(403));
-      final answer = await server.ask('GET', '/api/notices', token: ann.token);
+      const app = {apiHeader: '$apiVersion'};
+      final answer = await server.ask('GET', '/api/notices', token: ann.token, headers: app);
       expect(answer.body, isNot(contains('flagged')));
       expect((await mod.notices()).flagged, 1);
     });
