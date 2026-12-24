@@ -16,7 +16,8 @@ class TestServer {
     String? web,
     bool behindProxy = false,
     Database? db,
-  }) : db = db ?? openDatabase() {
+  }) : db = db ?? openDatabase(),
+       _now = now ?? DateTime.now {
     final accounts = Accounts(this.db, passwords: passwords, now: now);
     handler = cityFixHandler(
       this.db,
@@ -30,6 +31,7 @@ class TestServer {
   static final address = Uri.parse('http://cityfix.test');
 
   final Database db;
+  final DateTime Function() _now;
 
   /// What answers.
   late final shelf.Handler handler;
@@ -43,7 +45,7 @@ class TestServer {
   /// What talks to this server instead of the network.
   late final http.Client httpClient = _HandlerClient(this);
 
-  CityFixClient client() => CityFixClient(address, client: httpClient);
+  CityFixClient client() => CityFixClient(address, client: httpClient, now: _now);
 
   /// A new user who is logged in, with an email such as `ann@example.org`.
   Future<CityFixClient> join(String name, {Role role = Role.user}) async {

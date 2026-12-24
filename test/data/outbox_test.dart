@@ -104,7 +104,7 @@ void main() {
     final arrived = await phone.session.client.report(pothole.id);
     expect(arrived.photo, isNotNull);
     expect(arrived.address, 'Jalan Ampang');
-    expect(arrived.createdAt.difference(pothole.createdAt).inMilliseconds, 0);
+    expect(arrived.createdAt.difference(pothole.createdAt).inSeconds.abs(), lessThan(5));
 
     final requests = phone.network.requests.length;
     await tester.pump(Outbox.interval * 5);

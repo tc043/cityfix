@@ -312,6 +312,8 @@ class _Api {
   }
 
   Response _add(Request request, Account user, Json body) {
+    final waited = body['waited'] ?? 0;
+    if (waited is! int) throw const Refused.invalid('waited has to be a number', field: 'waited');
     if ((body['latitude'], body['longitude']) case (final num latitude, final num longitude)) {
       _today.count('report ${user.id}', 200);
       final report = reports.add(
@@ -321,7 +323,7 @@ class _Api {
         latitude: latitude.toDouble(),
         longitude: longitude.toDouble(),
         address: _optional(body, 'address'),
-        createdAt: DateTime.tryParse(_optional(body, 'createdAt') ?? ''),
+        waited: Duration(milliseconds: waited),
         photo: _optional(body, 'photo'),
       );
       return _json(report.toJson());

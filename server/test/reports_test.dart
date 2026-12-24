@@ -85,6 +85,22 @@ void main() {
       expect(await kept('3', const Duration(hours: -1)), clock.time);
     });
 
+    test('has the right time from a phone with a wrong clock', () async {
+      final phone = CityFixClient(
+        TestServer.address,
+        client: server.httpClient,
+        now: () => clock.time.subtract(const Duration(days: 5)),
+      )..token = ann.token;
+      Future<DateTime> sent(String name, Duration ago) async => (await phone.send(
+        report(name, at: clock.time.subtract(const Duration(days: 5) + ago)),
+      )).createdAt.toUtc();
+      expect(await sent('1', Duration.zero), clock.time);
+      expect(
+        await sent('2', const Duration(hours: 2)),
+        clock.time.subtract(const Duration(hours: 2)),
+      );
+    });
+
     test('has an address that is not too long, and no half characters', () async {
       final sent = await ann.send(
         NewReport(

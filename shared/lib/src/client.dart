@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:http/http.dart' as http;
 
@@ -36,13 +37,19 @@ class OfflineException implements Exception {
 /// Talks to the CityFix server. Every call ends in time, with the answer, an [ApiException] or
 /// an [OfflineException].
 class CityFixClient {
-  CityFixClient(this.server, {http.Client? client, this.timeout = const Duration(seconds: 15)})
-    : _http = client ?? http.Client();
+  CityFixClient(
+    this.server, {
+    http.Client? client,
+    this.timeout = const Duration(seconds: 15),
+    DateTime Function() now = DateTime.now,
+  }) : _http = client ?? http.Client(),
+       _now = now;
 
   /// Where the server is, such as `https://cityfix.example.org`.
   final Uri server;
   final Duration timeout;
   final http.Client _http;
+  final DateTime Function() _now;
 
   /// What says who the user is, or null if nobody is logged in.
   String? token;
@@ -135,7 +142,8 @@ class CityFixClient {
       'latitude': report.latitude,
       'longitude': report.longitude,
       'address': report.address,
-      'createdAt': report.createdAt.toUtc().toIso8601String(),
+      // Not the time itself: the clock of a phone can be wrong.
+      'waited': max(0, _now().difference(report.createdAt).inMilliseconds),
       'photo': report.photo == null ? null : base64Encode(report.photo!),
     },
   );

@@ -180,6 +180,8 @@ class NewReport {
   final double latitude;
   final double longitude;
   final String? address;
+
+  /// By the clock of the phone.
   final DateTime createdAt;
 
   /// A JPEG, PNG or WebP picture.

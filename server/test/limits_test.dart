@@ -92,7 +92,7 @@ void main() {
         ('PUT', '/api/reports/$id', report({'latitude': 90.001}), 'place'),
         ('PUT', '/api/reports/$id', report({'longitude': -180.001}), 'place'),
         ('PUT', '/api/reports/$id', report({'address': 1}), 'address'),
-        ('PUT', '/api/reports/$id', report({'createdAt': 1}), 'createdAt'),
+        ('PUT', '/api/reports/$id', report({'waited': 'long'}), 'waited'),
         ('PUT', '/api/reports/$id', report({'photo': <Object>[]}), 'photo'),
       ]) {
         final (status, answer) = await ask(method, path, body);

@@ -66,7 +66,7 @@ A report is `pending`, `in_progress`, `resolved` or `rejected`. Only who reporte
 | `GET /api/reports?status=&sort=newest\|votes&mine=1&after=` | `reports`, `next`. Without `status`, the rejected ones are left out, unless they are asked for with `mine` |
 | `GET /api/pins?south=&west=&north=&east=` | `pins` for the map: the newest 1000 in this area, without the rejected ones |
 | `GET /api/reports/ID` | report |
-| `PUT /api/reports/ID` with `description`, `latitude`, `longitude`, `address`, `createdAt`, `photo` | report. The app makes up the ID, so sending it twice adds it once |
+| `PUT /api/reports/ID` with `description`, `latitude`, `longitude`, `address`, `waited`, `photo` | report. The app makes up the ID, so sending it twice adds it once |
 | `DELETE /api/reports/ID` | Its author and staff can do this |
 | `PUT /api/reports/ID/status` with `status` | report. Only for staff |
 | `PUT` or `DELETE /api/reports/ID/vote` | report. A user has one vote |
@@ -77,8 +77,9 @@ A report is `pending`, `in_progress`, `resolved` or `rejected`. Only who reporte
 The pages of a list fit together while others report. Only by votes, a report that gets or loses one
 meanwhile can come twice or not at all.
 
-A report may have waited on a phone without a network, so `createdAt` can be up to 30 days ago. One that
-is older or in the future counts from when it arrives.
+A report may have waited on a phone without a network: `waited` says for how many milliseconds. It is not
+a time, because the clock of a phone can be wrong. After more than 30 days, a report counts from when it
+arrives.
 
 ## Notices
 

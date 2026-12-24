@@ -120,7 +120,7 @@ class Reports {
     required double latitude,
     required double longitude,
     String? address,
-    DateTime? createdAt,
+    Duration waited = Duration.zero,
     String? photo,
   }) {
     if (!_id.hasMatch(id)) throw const Refused.invalid('No such report');
@@ -131,10 +131,7 @@ class Reports {
       throw Refused.invalid(message, field: 'place');
     }
     final now = _now();
-    final time =
-        createdAt == null || createdAt.isAfter(now) || now.difference(createdAt) > longestWait
-        ? now
-        : createdAt;
+    final time = waited.isNegative || waited > longestWait ? now : now.subtract(waited);
     // Nobody typed the address, so one that is too long is cut.
     final place = String.fromCharCodes((address?.trim() ?? '').runes.take(maxAddressLength));
     db.transaction(() {
