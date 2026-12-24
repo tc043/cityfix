@@ -3,7 +3,6 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../texts/texts.dart';
-
 import 'messages.dart';
 
 /// What every form does: it checks the fields, sends one thing at a time, and shows what is wrong
@@ -40,7 +39,8 @@ mixin FormSender<T extends StatefulWidget> on State<T> {
         problem = error.message;
       }
     } on Exception catch (error) {
-      problem = describeError(error);
+      if (!mounted) return;
+      problem = describeError(context.texts, error);
     }
     if (!mounted) return;
     setState(() => busy = false);
@@ -171,15 +171,12 @@ class SubmitButton extends StatelessWidget {
 
 /// Asks before the user leaves a page with something that would be lost.
 class UnsavedGuard extends StatelessWidget {
-  const UnsavedGuard({
-    super.key,
-    required this.unsaved,
-    this.text = 'What you entered here will be lost.',
-    required this.child,
-  });
+  const UnsavedGuard({super.key, required this.unsaved, this.text, required this.child});
 
   final bool unsaved;
-  final String text;
+
+  /// In place of [AppTexts.entriesLost].
+  final String? text;
   final Widget child;
 
   @override
@@ -187,7 +184,12 @@ class UnsavedGuard extends StatelessWidget {
     canPop: !unsaved,
     onPopInvokedWithResult: (popped, _) async {
       if (popped) return;
-      final leave = await confirm(context, title: 'Leave this page?', text: text, action: 'Leave');
+      final leave = await confirm(
+        context,
+        title: context.texts.leaveThisPage,
+        text: text ?? context.texts.entriesLost,
+        action: context.texts.leave,
+      );
       if (leave && context.mounted) Navigator.pop(context);
     },
     child: child,
@@ -224,9 +226,9 @@ class NameField extends StatelessWidget {
     validator: (text) => checkName(text!)?.call(context.texts) ?? refused(),
     onChanged: onChanged,
     onFieldSubmitted: (_) => onSubmitted?.call(),
-    decoration: const InputDecoration(
-      labelText: 'Name',
-      helperText: 'Everyone can see it.',
+    decoration: InputDecoration(
+      labelText: context.texts.name,
+      helperText: context.texts.nameHint,
       helperMaxLines: 3,
       errorMaxLines: 6,
     ),

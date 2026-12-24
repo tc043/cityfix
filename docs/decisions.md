@@ -187,3 +187,14 @@ staff stays, without their name.
 
 It costs: the city loses reports that it may still need, and the numbers of the past change. Older backups
 still have all of it. Whoever is suspended can't log in, so they have to ask whoever runs the server.
+
+## D-23. What the app says is in Dart classes, one for each language
+
+Flutter's way is ARB files, from which a tool writes the code. Here a language is a class in `lib/texts` and
+one in `shared/lib/src/texts`. The server uses the same as the app. The analyzer names every text that a
+language lacks, and no code is generated. A text can count in its own way: Malay has no plural forms.
+
+The app follows the phone until the user chooses, and is in English on a phone in any other language.
+
+It costs: whoever translates has to edit Dart. A browser also loads what Flutter itself says in all of its
+languages, not only in ours: 83 kB, compressed.

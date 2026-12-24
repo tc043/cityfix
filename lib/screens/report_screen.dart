@@ -94,7 +94,7 @@ class _ReportScreenState extends State<ReportScreen> {
       failure = error;
     }
     if (!mounted || _gone || question != _question) return;
-    if (_isGone(failure)) return _leave(describeError(failure!));
+    if (_isGone(failure)) return _leave(describeError(context.texts, failure!));
     final before = _report;
     setState(() {
       _loading = false;
@@ -133,10 +133,10 @@ class _ReportScreenState extends State<ReportScreen> {
       await change();
     } on Exception catch (error) {
       if (!mounted || _gone) return;
-      if (_isGone(error)) return _leave(describeError(error));
+      if (_isGone(error)) return _leave(describeError(context.texts, error));
       // The user is no longer one of the staff, and has to see that.
       if (error is ApiException && error.statusCode == 403) unawaited(_session.refresh());
-      showMessage(context, describeError(error), isError: true);
+      showMessage(context, describeError(context.texts, error), isError: true);
     }
     if (mounted) setState(() => _busy = false);
   }
@@ -151,15 +151,15 @@ class _ReportScreenState extends State<ReportScreen> {
   Future<void> _delete() async {
     final sure = await confirm(
       context,
-      title: 'Delete this report?',
-      text: "Its comments and votes go with it. This can't be undone.",
-      action: 'Delete',
+      title: context.texts.askDeleteReport,
+      text: context.texts.deletesCommentsToo,
+      action: context.texts.delete,
     );
     if (!sure || !mounted) return;
     await _change(() async {
       await _client.removeReport(widget.id);
       if (mounted) {
-        _leave('Report deleted');
+        _leave(context.texts.reportDeleted);
       } else {
         _events.changed();
       }
@@ -172,12 +172,12 @@ class _ReportScreenState extends State<ReportScreen> {
     final report = _report;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Report'),
+        title: Text(context.texts.report),
         actions: [
           RefreshButton(onPressed: _loading ? null : _loadAll),
           if (report != null && (report.mine || isStaff))
             IconButton(
-              tooltip: 'Delete this report',
+              tooltip: context.texts.deleteReport,
               onPressed: _busy ? null : _delete,
               icon: const Icon(Icons.delete_outline),
             ),
@@ -215,7 +215,7 @@ class _ReportScreenState extends State<ReportScreen> {
             children: [
               StatusChip(report.status),
               if (report.resolvedAt case final time?)
-                Text('Resolved on ${_fullTime(time)}', style: gray),
+                Text(context.texts.resolvedOn(_fullTime(time)), style: gray),
               if (isStaff) _StatusMenu(report.status, onChosen: _busy ? null : _setStatus),
             ],
           ),
@@ -249,7 +249,7 @@ class _ReportScreenState extends State<ReportScreen> {
       Positioned.fill(
         child: Semantics(
           button: true,
-          label: 'Open the photo',
+          label: context.texts.openPhoto,
           child: Material(
             type: MaterialType.transparency,
             child: InkWell(
@@ -267,7 +267,8 @@ class _ReportScreenState extends State<ReportScreen> {
     ],
   );
 
-  static String _fullTime(DateTime time) => DateFormat('d MMM y, HH:mm').format(time);
+  String _fullTime(DateTime time) =>
+      DateFormat('d MMM y, HH:mm', context.texts.language).format(time);
 }
 
 /// Lets staff choose another status.
@@ -294,7 +295,7 @@ class _StatusMenu extends StatelessWidget {
     builder: (context, menu, _) => OutlinedButton.icon(
       onPressed: onChosen == null ? null : () => menu.isOpen ? menu.close() : menu.open(),
       icon: const Icon(Icons.edit_outlined),
-      label: const Text('Change status'),
+      label: Text(context.texts.changeStatus),
     ),
   );
 }

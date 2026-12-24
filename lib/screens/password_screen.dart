@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../data/session.dart';
+import '../texts/texts.dart';
 import '../widgets/forms.dart';
 import '../widgets/messages.dart';
 import '../widgets/password_field.dart';
@@ -39,7 +40,7 @@ class _PasswordScreenState extends State<PasswordScreen> with FormSender {
       await client.changePassword(current: _current.text, password: _password.text);
       if (!mounted) return;
       keepPassword();
-      showMessage(context, 'Your password is changed. Your other devices are logged out.');
+      showMessage(context, context.texts.passwordChanged);
       close();
     });
   }
@@ -50,29 +51,33 @@ class _PasswordScreenState extends State<PasswordScreen> with FormSender {
     builder: (context, _) => UnsavedGuard(
       unsaved: _unsaved,
       child: Scaffold(
-        appBar: AppBar(title: const Text('Change password')),
+        appBar: AppBar(title: Text(context.texts.changePassword)),
         body: FormBody(
           form: form,
           children: [
             PasswordField(
               controller: _current,
-              label: 'Current password',
+              label: context.texts.currentPassword,
               validator: (text) =>
-                  text!.isEmpty ? 'Please enter your current password' : refused('current'),
+                  text!.isEmpty ? context.texts.enterCurrentPassword : refused('current'),
               onChanged: (_) => changed('current'),
               next: _passwordNode,
             ),
             NewPasswordFields(
               controller: _password,
-              label: 'New password',
+              label: context.texts.newPassword,
               focusNode: _passwordNode,
               refused: () => refused('password'),
               onChanged: (_) => changed('password'),
               onSubmitted: _save,
             ),
-            const Text('All your other devices will be logged out.'),
+            Text(context.texts.othersWillLogOut),
             if (problem case final problem?) FormProblem(problem),
-            SubmitButton('Change password', busy: busy, onPressed: _unsaved ? _save : null),
+            SubmitButton(
+              context.texts.changePassword,
+              busy: busy,
+              onPressed: _unsaved ? _save : null,
+            ),
           ],
         ),
       ),

@@ -35,9 +35,195 @@ abstract interface class AppTexts implements Texts {
   String get name;
 
   // What the pages in lib/screens say.
+  String get home;
+  String get reports;
+  String get map;
+  String get profile;
+  String get notices;
+  String get reportProblem;
+
+  String get logIn;
+  String get register;
+  String get enterPassword;
+  String get forgotPassword;
+  String get askForNewPassword;
+
+  /// After registering.
+  String get photoNotStored;
+
+  String get unresolved;
+  String get reportedLastDay;
+  String get resolvedLastDay;
+  String get nothingReportedYet;
+  String get beTheFirst;
+  String get byStatus;
+  String get newReports;
+
+  /// [perDay] is null if it is less than 0.1.
+  String reportsInDays(String count, int days, {required String? perDay});
+  String get monthsNotWhole;
+
+  String get sort;
+  String get newestFirst;
+  String get mostVotesFirst;
+  String get allReports;
+  String get myRejected;
+
+  String get nothingReportedHere;
+  String onlyNewestOnMap(int count);
+
+  /// What a screen reader says of a pin.
+  String reportOnMap(ReportStatus status);
+
+  /// The same of a group of them, at least two.
+  String reportsOnMap(int count);
+  String get youAreHere;
+  String get myLocation;
+  String get openSettings;
+
+  String get report;
+  String resolvedOn(String time);
+  String get openPhoto;
+  String get changeStatus;
+  String get deleteReport;
+  String get askDeleteReport;
+  String get deletesCommentsToo;
+  String get reportDeleted;
+
+  String get whatIsTheProblem;
+  String get tapThePlace;
+  String get sendReport;
+  String get reportSent;
+  String get reportKept;
+  String get stillSending;
+
+  /// The mark of a notice that was not read yet.
+  String get newNotice;
+  String newNotices(int count);
+  String get noticesOnlyWhileOpen;
+  String get noNoticesYet;
+
+  /// [name] is null if the person is gone.
+  String commentedOnYourReport(String? name);
+  String yourReportIsNow(ReportStatus status);
+
+  String get yourReports;
+  String get editProfile;
+  String get appearance;
+  String get light;
+  String get dark;
+  String get appLanguage;
+
+  /// For the appearance and the language.
+  String get asThePhone;
+  String get logOut;
+  String get askLogOut;
+  String get canLogInAgain;
+
+  /// The user logs out, and [count] reports are not sent yet.
+  String reportsStayOnPhone(int count);
+  String get changePassword;
+  String get currentPassword;
+  String get enterCurrentPassword;
+  String get newPassword;
+  String get othersWillLogOut;
+  String get passwordChanged;
   // (end)
 
   // What lib/widgets and lib/data say.
+  /// How long ago something was, from a minute to an hour and from an hour to a day.
+  String get justNow;
+  String minutesAgo(int minutes);
+  String hoursAgo(int hours);
+  String get somethingFailed;
+  String get mayBeOutOfDate;
+
+  /// Such as "980 of 1000", below a text that is nearly too long.
+  String lengthOf(int length, int most);
+  String get leaveThisPage;
+  String get leave;
+  String get entriesLost;
+  String get nameHint;
+  String get showPassword;
+  String get hidePassword;
+  String get repeatPassword;
+  String get passwordsDiffer;
+
+  String get yourPhoto;
+  String get choosePhoto;
+  String get takePhoto;
+  String get removePhoto;
+  String get photoNotReady;
+  String get noCamera;
+  String get cameraDenied;
+  String get photosDenied;
+  String get otherPhotoFirst;
+  String get photoNotOpened;
+  String get photoUnreadable;
+
+  String get locationOff;
+  String get locationDenied;
+  String get locationNotFound;
+  String get locating;
+  String get tapWhereProblemIs;
+  String get tapIfElsewhere;
+  String get thisIsWhereYouAre;
+  String get tapToMovePin;
+  String get pinInTheMiddle;
+  String get place;
+  String get placeOfProblem;
+  String get openMap;
+  String get mapCredit;
+
+  String get enterAddress;
+  String get serverNotSafe;
+  String serverNotReached(Uri server);
+  String serverNotCityFix(Uri server);
+  String serverIs(Uri server);
+  String get change;
+  String get server;
+  String get address;
+  String get addressHint;
+  String get useThisServer;
+
+  String get nothingReported;
+  String get nothingReportedByYou;
+  String noReportsWith(ReportStatus status);
+  String get photo;
+  String get photoOfProblem;
+  String get photoNotLoaded;
+  String votes(int count);
+  String get voteForThis;
+  String get takeBackVote;
+
+  /// Which one is shown of the reports at one place.
+  String numberHere(int number, int count);
+  String get previousReport;
+  String get nextReport;
+  String get openReport;
+
+  String get beingSent;
+  String get waitingToBeSent;
+  String notAccepted(String reason);
+  String get remove;
+  String get removeWaiting;
+  String get removeWaitingQuestion;
+  String get removeWaitingText;
+  String get notRemoved;
+
+  String get comments;
+  String commentsTitle(int count);
+  String get noComments;
+  String get writeComment;
+  String get commentBeingSent;
+  String get deleteComment;
+  String get deleteCommentQuestion;
+  String get cantBeUndone;
+
+  String get week;
+  String get month;
+  String get year;
+  String get nothingInThisTime;
   // (end)
 
   // What keeps order: staff, flags, blocks and the rules.

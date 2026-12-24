@@ -39,6 +39,7 @@ class Session extends Notifier {
   /// their name, or fails, but never becomes something that the next user did.
   late CityFixClient client;
   Account? _account;
+  String? _language;
   int _entries = 0;
   Future<void> _saved = Future.value();
 
@@ -56,6 +57,9 @@ class Session extends Notifier {
   /// Whether it was the server that ended the last session, and not the user.
   bool get expired => _expired;
   bool _expired = false;
+
+  /// The language that the server answers in, such as `ms`.
+  set language(String language) => client.language = _language = language;
 
   /// Set it when building the app: `--dart-define=CITYFIX_SERVER=https://cityfix.example.org`.
   static Uri get defaultServer {
@@ -91,7 +95,7 @@ class Session extends Notifier {
 
   Future<CityFixClient?> _enter(Future<Account> Function(CityFixClient) ask) async {
     final entry = ++_entries;
-    final client = CityFixClient(server, client: httpClient);
+    final client = CityFixClient(server, client: httpClient)..language = _language;
     final Account account;
     try {
       account = await ask(client);
@@ -141,13 +145,14 @@ class Session extends Notifier {
   }
 
   void _connect(CityFixClient client) {
-    this.client = client;
-    client.onLoggedOut = () {
-      client.token = null;
-      if (!identical(client, this.client) || _account == null) return;
-      _leave(server, expired: true);
-      unawaited(_save());
-    };
+    this.client = client
+      ..language = _language
+      ..onLoggedOut = () {
+        client.token = null;
+        if (!identical(client, this.client) || _account == null) return;
+        _leave(server, expired: true);
+        unawaited(_save());
+      };
   }
 
   void _leave(Uri server, {bool expired = false}) {

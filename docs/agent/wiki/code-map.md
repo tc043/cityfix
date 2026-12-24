@@ -55,7 +55,7 @@ What it knows and does, in `lib/data`:
 | [`lib/data/report_events.dart`](../../../lib/data/report_events.dart) | Tells the lists, the map and the numbers that a report changed, and which one |
 | [`lib/data/pager.dart`](../../../lib/data/pager.dart) | A long list that comes page after page |
 | [`lib/data/notices.dart`](../../../lib/data/notices.dart) | Asks every minute what happened to the user's reports |
-| [`lib/data/settings.dart`](../../../lib/data/settings.dart) | What is kept about this device: light or dark, where it was found last, and what the last photo was for |
+| [`lib/data/settings.dart`](../../../lib/data/settings.dart) | What is kept about this device: light or dark, the language, where it was found last, and what the last photo was for |
 | [`lib/data/device.dart`](../../../lib/data/device.dart) | The place, its address and the camera. Tests put another one here |
 | [`lib/data/photo.dart`](../../../lib/data/photo.dart) | Makes a photo small and upright, and takes out where it was made |
 
@@ -63,7 +63,7 @@ The pages, in `lib/screens`:
 
 | File | What it is |
 | --- | --- |
-| [`lib/screens/login_screen.dart`](../../../lib/screens/login_screen.dart) | Logs in, and leads to registering and to another server |
+| [`lib/screens/login_screen.dart`](../../../lib/screens/login_screen.dart) | Logs in, and leads to registering, to another server and to another language |
 | [`lib/screens/register_screen.dart`](../../../lib/screens/register_screen.dart) | Makes an account |
 | [`lib/screens/home_screen.dart`](../../../lib/screens/home_screen.dart) | The four tabs, and the bell with the notices |
 | [`lib/screens/overview_tab.dart`](../../../lib/screens/overview_tab.dart) | The numbers and the trend |
@@ -151,7 +151,9 @@ Of the app, against the real server in memory:
 | [`test/map_test.dart`](../../../test/map_test.dart) | The map and its pins |
 | [`test/notices_test.dart`](../../../test/notices_test.dart) | The page with the notices |
 | [`test/messages_test.dart`](../../../test/messages_test.dart) | Messages, times, problems and pictures of people |
+| [`test/newer_server_test.dart`](../../../test/newer_server_test.dart) | A server with a status that the app does not know |
 | [`test/theme_test.dart`](../../../test/theme_test.dart) | Whether the colors can be read and told apart |
+| [`test/texts_test.dart`](../../../test/texts_test.dart) | No text outside of `lib/texts`, every page in Malay, and the choice of the language |
 | [`test/settings_test.dart`](../../../test/settings_test.dart) | What is kept about this device, also if it is broken |
 | [`test/harness_test.dart`](../../../test/harness_test.dart) | The harness itself |
 | [`test/data/device_test.dart`](../../../test/data/device_test.dart) | The place and its address, with a phone that fails in every way |

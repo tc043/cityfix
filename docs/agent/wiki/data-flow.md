@@ -36,9 +36,9 @@ status: draft
 ## Without a network
 
 - `CityFixClient` ends every call in time, with an `OfflineException` if nobody answered. The report then
-  stays in the phone's file, as it does when the server is in trouble, and is on top of the user's own
-  reports. The outbox tries again every minute, when the app starts or comes back to the front, and after a
-  login.
+  stays in the phone's file, as it does when the server is in trouble or the app is too old for it, and is on
+  top of the user's own reports. The outbox tries again every minute, when the app starts or comes back to the
+  front, and after a login.
 - The ID is that of the first try, so a report whose answer got lost is not there twice. The app says how long
   it waited, and not at what time it was made: the clock of a phone can be wrong. So it counts from when it was
   made, up to 30 days back.

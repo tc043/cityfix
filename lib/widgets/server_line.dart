@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../data/server_address.dart';
 import '../data/session.dart';
+import '../texts/texts.dart';
 import 'forms.dart';
 
 /// Which server the app talks to, and a way to another one.
@@ -27,8 +28,11 @@ class ServerLine extends StatelessWidget {
       alignment: WrapAlignment.center,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        Text('Server: $server', style: Theme.of(context).textTheme.bodySmall),
-        TextButton(onPressed: enabled ? () => _change(context) : null, child: const Text('Change')),
+        Text(context.texts.serverIs(server), style: Theme.of(context).textTheme.bodySmall),
+        TextButton(
+          onPressed: enabled ? () => _change(context) : null,
+          child: Text(context.texts.change),
+        ),
       ],
     );
   }
@@ -60,13 +64,13 @@ class _ServerDialogState extends State<_ServerDialog> with FormSender {
 
   Future<void> _find() => submit(() async {
     final server = parseServer(_address.text)!;
-    close(await findServer(server, client: widget.session.httpClient));
+    close(await findServer(context.texts, server, client: widget.session.httpClient));
   });
 
   @override
   Widget build(BuildContext context) => AlertDialog(
     scrollable: true,
-    title: const Text('Server'),
+    title: Text(context.texts.server),
     content: Form(
       key: form,
       child: TextFormField(
@@ -76,20 +80,20 @@ class _ServerDialogState extends State<_ServerDialog> with FormSender {
         keyboardType: TextInputType.url,
         textInputAction: TextInputAction.done,
         autovalidateMode: AutovalidateMode.onUserInteractionIfError,
-        validator: (text) => checkServer(text!) ?? refused('address'),
+        validator: (text) => checkServer(text!)?.call(context.texts) ?? refused('address'),
         onChanged: (_) => changed('address'),
         onFieldSubmitted: (_) => _find(),
-        decoration: const InputDecoration(
-          labelText: 'Address',
-          helperText: 'Whoever runs the server knows it.',
+        decoration: InputDecoration(
+          labelText: context.texts.address,
+          helperText: context.texts.addressHint,
           helperMaxLines: 3,
-          errorMaxLines: 6,
+          errorMaxLines: 10,
         ),
       ),
     ),
     actions: [
-      TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-      SubmitButton('Use this server', busy: busy, onPressed: _find),
+      TextButton(onPressed: () => Navigator.pop(context), child: Text(context.texts.cancel)),
+      SubmitButton(context.texts.useThisServer, busy: busy, onPressed: _find),
     ],
   );
 }

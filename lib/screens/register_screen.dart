@@ -55,12 +55,9 @@ class _RegisterScreenState extends State<RegisterScreen> with FormSender {
     } on Exception {
       if (session.client != client) return;
       messenger.showSnackBar(
-        const SnackBar(
-          duration: Duration(seconds: 8),
-          content: Text(
-            'Your account is ready, but your photo could not be stored. You can add it in your '
-            'profile.',
-          ),
+        SnackBar(
+          duration: const Duration(seconds: 8),
+          content: Text(messenger.context.texts.photoNotStored),
         ),
       );
     }
@@ -68,7 +65,7 @@ class _RegisterScreenState extends State<RegisterScreen> with FormSender {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Register')),
+    appBar: AppBar(title: Text(context.texts.register)),
     body: FormBody(
       form: form,
       children: [
@@ -96,7 +93,7 @@ class _RegisterScreenState extends State<RegisterScreen> with FormSender {
           validator: (text) => checkEmail(text!)?.call(context.texts) ?? refused('email'),
           onChanged: (_) => changed('email'),
           onFieldSubmitted: (_) => _passwordNode.requestFocus(),
-          decoration: const InputDecoration(labelText: 'Email', errorMaxLines: 6),
+          decoration: InputDecoration(labelText: context.texts.email, errorMaxLines: 6),
         ),
         NewPasswordFields(
           controller: _password,
@@ -106,7 +103,7 @@ class _RegisterScreenState extends State<RegisterScreen> with FormSender {
           onSubmitted: _register,
         ),
         if (problem case final problem?) FormProblem(problem),
-        SubmitButton('Register', busy: busy, onPressed: _register),
+        SubmitButton(context.texts.register, busy: busy, onPressed: _register),
       ],
     ),
   );
