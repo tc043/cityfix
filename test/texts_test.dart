@@ -6,7 +6,9 @@ import 'package:cityfix/screens/notices_screen.dart';
 import 'package:cityfix/screens/report_form_screen.dart';
 import 'package:cityfix/screens/report_screen.dart';
 import 'package:cityfix/widgets/place.dart';
+import 'package:cityfix/widgets/problem.dart';
 import 'package:cityfix/widgets/trend_chart.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -98,6 +100,7 @@ void main() {
       await app.tap(find.byType(CheckedPopupMenuItem<ReportSort>).last);
       await app.tap(_tab('Peta'));
       _expectMalay(app);
+      await app.tap(find.widgetWithText(FilterChip, 'Selesai'));
       // Where they all are.
       await app.tap(find.bySemanticsLabel('3 laporan'));
       _expectMalay(app);
@@ -194,6 +197,47 @@ void main() {
       await app.type('Kata laluan semasa', 'salah');
       await app.type('Kata laluan baharu', 'pendek');
       await app.tap(find.widgetWithText(FilledButton, 'Tukar kata laluan'));
+      _expectMalay(app);
+    });
+
+    _inMalay('a map with nothing on it', name: 'Siti', (app) async {
+      await app.tap(_tab('Peta'));
+      await app.tester.pump(const Duration(milliseconds: 400));
+      await app.settle();
+      expect(
+        find.text('Tiada laporan di sini dengan status “Menunggu” atau “Dalam tindakan”.'),
+        findsOneWidget,
+      );
+      _expectMalay(app);
+      await app.tap(find.widgetWithText(FilterChip, 'Selesai'));
+      expect(find.text('Tiada laporan di sini.'), findsOneWidget);
+      _expectMalay(app);
+    });
+
+    _inMalay('the link of a report', name: 'Siti', (app) async {
+      final report = await app.session.client.reportProblem('Lubang di jalan');
+      final messenger = app.tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (_) async => null);
+      addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
+      await app.openPage(ReportScreen(id: report.id));
+      await app.tap(find.byTooltip('Salin pautan'));
+      expect(find.text('Pautan sudah disalin'), findsOneWidget);
+      _expectMalay(app);
+    });
+
+    _inMalay('an old app', name: 'Siti', device: FakeDevice()..loadNewVersion = () {}, (app) async {
+      const old = MismatchException(appIsOlder: true);
+      await app.openPage(
+        const Scaffold(
+          body: Column(
+            children: [
+              ProblemLine(old, onRetry: null),
+              Expanded(child: Problem(old, onRetry: null)),
+            ],
+          ),
+        ),
+      );
+      expect(find.widgetWithText(FilledButton, 'Muatkan versi baharu'), findsOneWidget);
       _expectMalay(app);
     });
   });

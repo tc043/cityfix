@@ -76,17 +76,27 @@ Future<void> _endSession(Harness app) async {
   await app.settle();
 }
 
-void main() {
-  /// A server with a report of Ben.
-  Future<(TestServer, String)> withReport() async {
-    final server = TestServer();
-    await server.join('Ben');
-    return (server, addReport(server, description: 'Broken lamp'));
-  }
+/// A server with a report of Ben.
+Future<(TestServer, String)> _withReport() async {
+  final server = TestServer();
+  await server.join('Ben');
+  return (server, addReport(server, description: 'Broken lamp'));
+}
 
+/// What to do when the app copies a text.
+void _onCopy(WidgetTester tester, void Function(String text) copy) {
+  final messenger = tester.binding.defaultBinaryMessenger;
+  messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+    if (call.method == 'Clipboard.setData') copy((call.arguments as Map)['text'] as String);
+    return null;
+  });
+  addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
+}
+
+void main() {
   testWidgets('the address of a report shows it, with the first page below', (tester) async {
     final browser = _Browser(tester);
-    final (server, id) = await withReport();
+    final (server, id) = await _withReport();
     final app = await browser.start('/report/$id', name: 'Ann', server: server);
     expect(find.byType(ReportScreen), findsOneWidget);
     expect(find.text('Broken lamp'), findsOneWidget);
@@ -102,7 +112,7 @@ void main() {
 
   testWidgets('whoever is not logged in comes there after the login', (tester) async {
     final browser = _Browser(tester);
-    final (server, id) = await withReport();
+    final (server, id) = await _withReport();
     await server.join('Ann');
     final app = await browser.start('/report/$id', server: server);
     expect(find.byType(LoginScreen), findsOneWidget);
@@ -130,7 +140,7 @@ void main() {
 
   testWidgets('the next user does not come to the page of the last one', (tester) async {
     final browser = _Browser(tester);
-    final (server, id) = await withReport();
+    final (server, id) = await _withReport();
     final app = await browser.start('/report/$id', name: 'Ann', server: server);
     await app.session.logout();
     await app.settle();
@@ -151,7 +161,7 @@ void main() {
 
   testWidgets('nor when the server ended the session, but the same user does', (tester) async {
     final browser = _Browser(tester);
-    final (server, id) = await withReport();
+    final (server, id) = await _withReport();
     final app = await browser.start('/report/$id', name: 'Ann', server: server);
     await _endSession(app);
     expect(find.byType(LoginScreen), findsOneWidget);
@@ -169,7 +179,7 @@ void main() {
 
   testWidgets('the address changes with the page', (tester) async {
     final browser = _Browser(tester);
-    final (server, id) = await withReport();
+    final (server, id) = await _withReport();
     final app = await browser.start('/', name: 'Ann', server: server);
     expect(browser.address, '/');
     await app.tap(_tab('Reports'));
@@ -257,7 +267,7 @@ void main() {
 
   testWidgets('without a network, a report says so and waits', (tester) async {
     final browser = _Browser(tester);
-    final (server, id) = await withReport();
+    final (server, id) = await _withReport();
     final app = await browser.start('/report/$id', name: 'Ann', server: server);
     app.goOffline();
     await browser.reload(app);
@@ -271,7 +281,7 @@ void main() {
   group('another address in the open app', () {
     testWidgets('opens a report above a form, and the form stays', (tester) async {
       final browser = _Browser(tester);
-      final (server, id) = await withReport();
+      final (server, id) = await _withReport();
       final app = await browser.start('/', name: 'Ann', server: server);
       await app.tap('Report a problem');
       await app.type('What is the problem?', 'A hole');
@@ -286,7 +296,7 @@ void main() {
 
     testWidgets('closes what is above the tabs, but asks before a form is lost', (tester) async {
       final browser = _Browser(tester);
-      final (server, id) = await withReport();
+      final (server, id) = await _withReport();
       final app = await browser.start('/report/$id', name: 'Ann', server: server);
       await app.tap(find.bySemanticsLabel('Open the map'));
       await browser.go(app, '/profile');
@@ -312,7 +322,7 @@ void main() {
 
     testWidgets('waits for the login', (tester) async {
       final browser = _Browser(tester);
-      final (server, id) = await withReport();
+      final (server, id) = await _withReport();
       await server.join('Ann');
       final app = await browser.start('/', server: server);
       await browser.go(app, '/report/$id');
@@ -326,7 +336,7 @@ void main() {
       'waits for the login above the pages, and is the only one that the next user sees',
       (tester) async {
         final browser = _Browser(tester);
-        final (server, id) = await withReport();
+        final (server, id) = await _withReport();
         final app = await browser.start('/', name: 'Ann', server: server);
         await app.tap('Report a problem');
         await app.type('What is the problem?', 'A hole');
@@ -380,15 +390,10 @@ void main() {
   group('the link of a report', () {
     testWidgets('is copied, and leads to it', (tester) async {
       final browser = _Browser(tester);
-      final (server, id) = await withReport();
+      final (server, id) = await _withReport();
       final app = await browser.start('/reports', name: 'Ann', server: server);
       String? copied;
-      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (
-        call,
-      ) async {
-        if (call.method == 'Clipboard.setData') copied = (call.arguments as Map)['text'] as String;
-        return null;
-      });
+      _onCopy(tester, (text) => copied = text);
       await app.tap('Broken lamp');
       await app.tap(find.byTooltip('Copy link'));
       expect(find.text('Link copied'), findsOneWidget);
@@ -399,7 +404,7 @@ void main() {
     });
 
     testAllSizes('is shown if the browser copies nothing', (tester, size, theme) async {
-      final (server, id) = await withReport();
+      final (server, id) = await _withReport();
       final app = await Harness.start(
         tester,
         name: 'Mo',

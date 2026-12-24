@@ -164,8 +164,8 @@ class _ReportScreenState extends State<ReportScreen> {
     try {
       await Clipboard.setData(ClipboardData(text: link));
       if (mounted) showMessage(context, context.texts.linkCopied);
-    } on PlatformException {
-      // Browsers only let pages do this that came with https.
+    } on Exception {
+      // A browser only lets pages do this that came with https.
       if (!mounted) return;
       await showDialog<void>(
         context: context,
