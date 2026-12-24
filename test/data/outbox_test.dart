@@ -6,6 +6,7 @@ import 'package:cityfix/data/outbox.dart';
 import 'package:cityfix/data/report_events.dart';
 import 'package:cityfix/data/session.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/harness.dart';
@@ -178,7 +179,7 @@ void main() {
       expect(phone.sent, sent);
       expect(phone.outbox.refused, {bad.id: reason});
 
-      phone.outbox.remove(bad.id);
+      await phone.outbox.remove(bad.id);
       expect(phone.waiting, isEmpty);
       expect(phone.outbox.refused, isEmpty);
       phone.close();
@@ -322,10 +323,79 @@ void main() {
       return null;
     };
     final round = phone.outbox.sendWaiting();
-    phone.outbox.remove(two.id);
+    await phone.outbox.remove(two.id);
     answer.complete();
     await round;
     expect(phone.arrived, ['One']);
+  });
+
+  group('A report that is removed while it is sent', () {
+    late Completer<void> answer;
+    late NewReport pothole;
+
+    /// Whether the server gets it, but nobody hears of that.
+    late bool lost;
+
+    /// Lets one wait, and then sends it until [answer] is there.
+    Future<void> startSending(Phone phone) async {
+      answer = Completer();
+      pothole = report('Pothole');
+      lost = false;
+      phone.server.offline = true;
+      await phone.outbox.send(pothole);
+      phone.server.offline = false;
+      phone.network.before = (request) async {
+        await answer.future;
+        if (!lost || request.method != 'PUT') return null;
+        await phone.server.httpClient.send(request);
+        throw http.ClientException('Lost');
+      };
+      unawaited(phone.outbox.sendWaiting());
+      expect(phone.outbox.isBeingSent(pothole.id), isTrue);
+    }
+
+    for (final seemsLost in [false, true]) {
+      outboxTest('is removed on the server, ${seemsLost ? 'also without' : 'after'} an answer', (
+        tester,
+        phone,
+      ) async {
+        await startSending(phone);
+        lost = seemsLost;
+        final removed = phone.outbox.remove(pothole.id);
+        expect(phone.waiting, isEmpty);
+        answer.complete();
+        await removed;
+        expect(phone.outbox.isBeingSent(pothole.id), isFalse);
+        expect(phone.arrived, isEmpty);
+        expect(phone.network.requests.last, 'DELETE /api/reports/${pothole.id}');
+        expect(phone.changes, 1, reason: 'The lists never show it');
+        await tester.pump(Outbox.interval * 2);
+        expect(phone.arrived, isEmpty);
+      });
+    }
+
+    outboxTest('is also removed if it arrived before the user had decided', (tester, phone) async {
+      await startSending(phone);
+      answer.complete();
+      await tester.pump();
+      expect(phone.arrived, ['Pothole']);
+      await phone.outbox.remove(pothole.id);
+      expect(phone.arrived, isEmpty);
+    });
+
+    outboxTest('says so if it can not be removed any more', (tester, phone) async {
+      await startSending(phone);
+      final removed = expectLater(
+        phone.outbox.remove(pothole.id),
+        throwsA(isA<OfflineException>()),
+      );
+      phone.network.before = (_) => throw http.ClientException('No network');
+      answer.complete();
+      await removed;
+      expect(phone.arrived, ['Pothole']);
+      expect(phone.waiting, isEmpty);
+      expect(phone.changes, greaterThan(0));
+    });
   });
 
   outboxTest('gives the same report every time', (tester, phone) async {
@@ -376,7 +446,7 @@ void main() {
     expect(phone.outbox.refused, {bad.id: 'Not in this city'});
     expect(phone.arrived, ['Pothole']);
     expect(phone.waiting, ['Bad']);
-    phone.outbox.remove(bad.id);
+    await phone.outbox.remove(bad.id);
     expect(phone.waiting, isEmpty);
   });
 }

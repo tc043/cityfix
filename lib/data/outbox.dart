@@ -43,6 +43,9 @@ class Outbox extends Notifier {
   /// the user can [remove] them.
   Map<String, String> get refused => UnmodifiableMapView(_refused);
 
+  /// Whether a report is on its way to the server right now.
+  bool isBeingSent(String id) => _underWay.containsKey(id);
+
   static String newId() =>
       base64Url.encode([for (var i = 0; i < 16; i++) _random.nextInt(256)]).replaceAll('=', '');
 
@@ -83,8 +86,9 @@ class Outbox extends Notifier {
       if (!_waiting.contains(report) || _refused.containsKey(report.id)) continue;
       try {
         await _send(client, report);
+        // If the user has removed it meanwhile, [remove] says so when it is gone.
+        sent = sent || _waiting.contains(report);
         _forget(report.id);
-        sent = true;
       } on Object catch (error) {
         // Without a refusal, it waits on. The next one may be smaller, or have more luck.
         if (_refusal(error) case final reason?) _refuse(report.id, reason);
@@ -96,14 +100,40 @@ class Outbox extends Notifier {
     _later();
   }
 
-  /// Removes a report that waits, so that it is never sent.
-  void remove(String id) => _forget(id);
+  /// Removes a report that waits, so that it is never sent. If it was sent before the user had
+  /// decided, or is on its way, this removes it on the server too, and throws if it can't.
+  Future<void> remove(String id) async {
+    final client = _session.client;
+    final waits = _waiting.any((report) => report.id == id);
+    final sending = _underWay[id];
+    _forget(id);
+    if (waits && sending == null) return;
+    try {
+      await sending;
+    } on ApiException {
+      return; // It did not get there.
+    } on OfflineException {
+      // Perhaps only the answer got lost.
+    }
+    try {
+      await client.removeReport(id);
+    } on ApiException catch (error) {
+      if (error.statusCode != 404) rethrow;
+    } finally {
+      _events.changed();
+    }
+  }
 
   /// If the same report is on its way already, this waits for that.
-  Future<void> _send(CityFixClient client, NewReport report) =>
-      _underWay[report.id] ??= client.send(report).whenComplete(() {
-        _underWay.remove(report.id);
-      });
+  Future<void> _send(CityFixClient client, NewReport report) {
+    if (_underWay[report.id] case final sending?) return sending;
+    final sending = _underWay[report.id] = client.send(report).whenComplete(() {
+      _underWay.remove(report.id);
+      notifyListeners();
+    });
+    notifyListeners();
+    return sending;
+  }
 
   /// What the server says is wrong with the report itself, so that it is no use to send it again.
   /// Anything else is about the login, the address or the server, and may be over in a while.

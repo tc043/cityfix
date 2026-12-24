@@ -296,6 +296,39 @@ void main() {
       expect(find.text('Hole'), findsNothing);
     });
 
+    testWidgets('that are being sent say so, and can not be removed then', (tester) async {
+      final server = UnsteadyServer();
+      final harness = await Harness.start(tester, name: 'Ann', server: server, offline: true);
+      final outbox = harness.read<Outbox>();
+      await outbox.send(
+        NewReport(
+          id: '0123456789abcdef',
+          description: 'Hole',
+          latitude: 3.1,
+          longitude: 101.6,
+          createdAt: DateTime.now(),
+        ),
+      );
+      await harness.openPage(page);
+      final remove = find.widgetWithIcon(IconButton, Icons.delete_outline);
+      await harness.tap(remove);
+      // The user is still thinking when it is sent, and nobody may see it after that.
+      server.offline = false;
+      final late = server.late['PUT'] = Completer<void>();
+      unawaited(outbox.sendWaiting());
+      await tester.pump();
+      expect(find.text('Being sent…'), findsOneWidget);
+      expect(tester.widget<IconButton>(remove).onPressed, isNull);
+      await harness.tap('Remove');
+      expect(find.text('Hole'), findsNothing);
+      server.refused = 'DELETE';
+      late.complete();
+      await harness.settle();
+      expect(find.textContaining('could not be removed'), findsOneWidget);
+      // It is in the list like any other.
+      expect(shown(tester), ['Hole']);
+    });
+
     testWidgets('are there once when only the answer got lost', (tester) async {
       final server = UnsteadyServer();
       final harness = await Harness.start(tester, name: 'Ann', server: server);

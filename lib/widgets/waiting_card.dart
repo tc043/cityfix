@@ -20,13 +20,26 @@ class WaitingCard extends StatelessWidget {
 
   Future<void> _remove(BuildContext context) async {
     final outbox = context.read<Outbox>();
+    final navigator = Navigator.of(context);
     final sure = await confirm(
       context,
       title: 'Remove this report?',
       text: 'It has not been sent yet, and nobody will see it.',
       action: 'Remove',
     );
-    if (sure) outbox.remove(report.id);
+    if (!sure) return;
+    try {
+      await outbox.remove(report.id);
+    } on Exception {
+      // This card is gone by now.
+      if (!navigator.mounted) return;
+      showMessage(
+        navigator.context,
+        'Your report was on its way already, and could not be removed. If it is in the list, '
+        'please delete it there.',
+        isError: true,
+      );
+    }
   }
 
   @override
@@ -34,6 +47,7 @@ class WaitingCard extends StatelessWidget {
     final theme = Theme.of(context);
     final gray = theme.colorScheme.onSurfaceVariant;
     final color = refused == null ? theme.colorScheme.primary : theme.colorScheme.error;
+    final sending = context.select((Outbox outbox) => outbox.isBeingSent(report.id));
     return Card.outlined(
       margin: theme.cardTheme.margin,
       child: Padding(
@@ -68,7 +82,11 @@ class WaitingCard extends StatelessWidget {
                       ),
                       Expanded(
                         child: Text(
-                          refused == null ? 'Waiting to be sent' : 'Not accepted: $refused',
+                          sending
+                              ? 'Being sent…'
+                              : refused == null
+                              ? 'Waiting to be sent'
+                              : 'Not accepted: $refused',
                           style: TextStyle(color: color),
                         ),
                       ),
@@ -92,7 +110,8 @@ class WaitingCard extends StatelessWidget {
             ),
             IconButton(
               tooltip: 'Remove this report',
-              onPressed: () => _remove(context),
+              // Once it is there, it can be deleted there.
+              onPressed: sending ? null : () => _remove(context),
               icon: const Icon(Icons.delete_outline),
             ),
           ],
