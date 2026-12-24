@@ -45,8 +45,8 @@ status: draft
   nobody sees or sends it.
 - If the server refuses a new report, the form says why, and nothing is kept. If it refuses one that waited,
   the report stays on the phone with the reason, until the user removes it.
-- The app opens with the account that [`Session`](../../../lib/data/session.dart) keeps, and shows the reports
-  that the list showed last.
+- The app opens with the account that [`Session`](../../../lib/data/session.dart) keeps, and shows the first
+  page of the reports that the list showed last.
 - Votes, comments and a new status are not kept for later: they need a network.
 - In a browser there is no such file ([`no_store.dart`](../../../lib/data/no_store.dart)). Without a network,
   the form says so and keeps what is in it.
