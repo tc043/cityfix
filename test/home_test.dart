@@ -1,0 +1,176 @@
+import 'package:cityfix/screens/home_screen.dart';
+import 'package:cityfix/screens/map_tab.dart';
+import 'package:cityfix/screens/overview_tab.dart';
+import 'package:cityfix/screens/report_form_screen.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'support/harness.dart';
+import 'support/rows.dart';
+import 'support/sizes.dart';
+
+Finder tab(String name) => find
+    .descendant(
+      of: find.byWidgetPredicate((widget) => widget is NavigationBar || widget is NavigationRail),
+      matching: find.text(name),
+    )
+    .hitTestable();
+
+double scrolled(WidgetTester tester) => tester
+    .state<ScrollableState>(
+      find.descendant(of: find.byType(OverviewTab), matching: find.byType(Scrollable)).first,
+    )
+    .position
+    .pixels;
+
+Future<void> scrollDown(WidgetTester tester) async {
+  await tester.drag(
+    find.descendant(of: find.byType(OverviewTab), matching: find.byType(Scrollable)).first,
+    const Offset(0, -150),
+  );
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  testWidgets('the tabs keep their place', (tester) async {
+    final app = await Harness.start(tester, name: 'Ann');
+    addReport(app.server);
+    await app.open();
+    await app.tap('Year');
+    await scrollDown(tester);
+    final place = scrolled(tester);
+    expect(place, greaterThan(100));
+    for (final name in ['Reports', 'Map', 'Profile', 'Home']) {
+      await app.tap(tab(name));
+    }
+    expect(scrolled(tester), place);
+    expect(find.textContaining('365 days'), findsOneWidget);
+  });
+
+  testWidgets('back goes to the first tab, and then out', (tester) async {
+    var left = false;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (
+      call,
+    ) async {
+      if (call.method == 'SystemNavigator.pop') left = true;
+      return null;
+    });
+    final app = await Harness.start(tester, name: 'Ann');
+    await app.tap(tab('Map'));
+    expect(find.byType(OverviewTab), findsNothing);
+    await tester.binding.handlePopRoute();
+    await app.settle();
+    expect(find.byType(OverviewTab), findsOneWidget);
+    expect(left, isFalse);
+    await tester.binding.handlePopRoute();
+    expect(left, isTrue);
+  });
+
+  testWidgets('a wide screen has the tabs at the side, and keeps them when turned', (tester) async {
+    final app = await Harness.start(tester, name: 'Ann', size: const Size(360, 640));
+    addReport(app.server);
+    await app.open();
+    expect(find.byType(NavigationRail), findsNothing);
+    await app.tap('Month');
+    final place = scrolled(tester);
+    expect(place, greaterThan(100));
+    tester.view.physicalSize = const Size(640, 360);
+    await app.settle();
+    expect(find.byType(NavigationRail), findsOneWidget);
+    expect(find.byType(NavigationBar), findsNothing);
+    expect(scrolled(tester), place);
+    await app.tap(tab('Map'));
+    expect(find.byType(MapTab), findsOneWidget);
+    tester.view.physicalSize = const Size(360, 640);
+    await app.settle();
+    expect(find.byType(MapTab), findsOneWidget);
+    await app.tap(tab('Home'));
+    expect(find.textContaining('30 days'), findsOneWidget);
+  });
+
+  testWidgets('leaves room for the keyboard and the edges once, not twice', (tester) async {
+    final app = await Harness.start(tester, name: 'Ann', size: const Size(360, 640));
+    addTearDown(tester.view.reset);
+    tester.view.padding = const FakeViewPadding(left: 30, bottom: 20);
+    MediaQueryData inside() => MediaQuery.of(tester.element(find.byType(OverviewTab)));
+    await app.settle();
+    expect(inside().padding.bottom, 0, reason: 'the bar is there');
+    tester.view.viewInsets = const FakeViewPadding(bottom: 200);
+    await app.settle();
+    expect(inside().viewInsets.bottom, 0);
+    expect(tester.getRect(find.byType(OverviewTab)).bottom, lessThanOrEqualTo(640 - 200));
+
+    tester.view.physicalSize = const Size(640, 360);
+    await app.settle();
+    expect(inside().viewInsets.bottom, 0);
+    expect(inside().padding.left, 0, reason: 'the rail is there');
+    final tab = tester.getRect(find.byType(OverviewTab));
+    expect(tab.bottom, 360 - 200);
+    expect(tab.left, tester.getRect(find.byType(NavigationRail)).right);
+  });
+
+  testWidgets('opens the form for a new report', (tester) async {
+    final app = await Harness.start(tester, name: 'Ann');
+    await app.tap('Report a problem');
+    expect(find.byType(ReportFormScreen), findsOneWidget);
+  });
+
+  testWidgets('a look around the tabs asks the server a handful of times', (tester) async {
+    final server = TestServer();
+    await server.join('Ben');
+    for (var i = 0; i < 100; i++) {
+      addReport(server, latitude: 3.1 + i / 1000);
+    }
+    server.requests.clear();
+    final app = await Harness.start(tester, name: 'Ann', server: server);
+    for (final name in ['Reports', 'Map', 'Profile', 'Home', 'Reports', 'Map', 'Home']) {
+      await app.tap(tab(name));
+      await tester.pump(const Duration(seconds: 1));
+      await app.settle();
+    }
+    expect(server.requests['GET /api/stats'], 1);
+    expect(server.requests['GET /api/pins'], 1);
+    final photos = server.requests.keys.where((request) => request.startsWith('GET /photos'));
+    final all = server.requests.values.fold(0, (sum, n) => sum + n) - photos.length;
+    expect(all, lessThanOrEqualTo(12), reason: '${server.requests}');
+  });
+
+  testWidgets('loads again after it was out of sight for long', (tester) async {
+    addTearDown(() => HomeScreen.longAway = const Duration(minutes: 5));
+    final app = await Harness.start(tester, name: 'Ann');
+    Future<void> leaveAndComeBack() async {
+      for (final state in [
+        AppLifecycleState.inactive,
+        AppLifecycleState.hidden,
+        AppLifecycleState.paused,
+        AppLifecycleState.hidden,
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+      await app.settle();
+    }
+
+    await leaveAndComeBack();
+    expect(app.server.requests['GET /api/stats'], 1);
+    HomeScreen.longAway = Duration.zero;
+    await leaveAndComeBack();
+    expect(app.server.requests['GET /api/stats'], 2);
+  });
+
+  testAllSizes('every tab fits', (tester, size, theme) async {
+    final app = await Harness.start(tester, name: 'Ann', size: size, theme: theme);
+    for (final name in ['Reports', 'Map', 'Profile', 'Home']) {
+      final button = find.descendant(
+        of: find.byWidgetPredicate((widget) => widget is NavigationBar || widget is NavigationRail),
+        matching: find.text(name),
+      );
+      await tester.ensureVisible(button);
+      await app.settle();
+      await app.tap(button);
+    }
+    expect(find.byType(OverviewTab), findsOneWidget);
+  });
+}

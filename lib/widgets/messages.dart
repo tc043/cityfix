@@ -2,6 +2,9 @@ import 'package:cityfix_shared/cityfix_shared.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../data/device.dart';
+import '../data/photo.dart';
+
 void showMessage(BuildContext context, String message, {bool isError = false}) {
   final colors = Theme.of(context).colorScheme;
   ScaffoldMessenger.of(context)
@@ -17,17 +20,21 @@ void showMessage(BuildContext context, String message, {bool isError = false}) {
 /// What to tell the user about something that went wrong.
 String describeError(Object error) => switch (error) {
   ApiException(:final message) => message,
-  OfflineException() => '$error',
+  OfflineException() || PhotoException() || NoPlaceException() => '$error',
   _ => 'Something went wrong. Please try again.',
 };
 
 /// Such as "just now", "5 min ago" or "3 May 2026, 14:05".
 String describeTime(DateTime time, {DateTime? now}) {
   final past = (now ?? DateTime.now()).difference(time);
+  // The clock of a phone may be a little behind that of the server. If it is far behind, only the
+  // date is right.
+  if (past < const Duration(minutes: -5) || past >= const Duration(days: 1)) {
+    return DateFormat('d MMM y, HH:mm').format(time.toLocal());
+  }
   if (past < const Duration(minutes: 1)) return 'just now';
   if (past < const Duration(hours: 1)) return '${past.inMinutes} min ago';
-  if (past < const Duration(days: 1)) return '${past.inHours} h ago';
-  return DateFormat('d MMM y, HH:mm').format(time);
+  return '${past.inHours} h ago';
 }
 
 /// Asks before something that can't be undone.
@@ -42,6 +49,7 @@ Future<bool> confirm(
       builder: (context) => AlertDialog(
         title: Text(title),
         content: Text(text),
+        scrollable: true,
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
           FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(action)),
