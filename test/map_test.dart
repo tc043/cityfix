@@ -148,15 +148,35 @@ void main() {
     expect(app.camera.center, kualaLumpur);
   });
 
-  testWidgets('says why it does not know the place', (tester) async {
+  testWidgets('says why it does not know the place, and opens the settings', (tester) async {
     final app = await Harness.start(tester, name: 'Ann');
     app.device.place = null;
     await app.openMap();
-    for (final reason in NoPlace.values) {
+    Future<void> ask(NoPlace reason) async {
       app.device.reason = reason;
       await app.tap(find.byTooltip('My location'));
       expect(find.text(reason.message), findsOneWidget);
     }
+
+    for (final reason in [NoPlace.off, NoPlace.denied]) {
+      await ask(reason);
+      await app.tap('Open settings');
+      expect(app.device.settingsFor, reason);
+      expect(find.byType(SnackBar), findsNothing);
+    }
+    // It goes away by itself too.
+    await ask(NoPlace.denied);
+    await tester.pump(const Duration(seconds: 10));
+    await app.settle();
+    expect(find.byType(SnackBar), findsNothing);
+
+    await ask(NoPlace.notFound);
+    expect(find.text('Open settings'), findsNothing);
+    app.device.hasSettings = false;
+    await tester.pump(const Duration(seconds: 4));
+    await app.settle();
+    await ask(NoPlace.denied);
+    expect(find.text('Open settings'), findsNothing);
   });
 
   testWidgets('asks a moment after the map stops moving, for what is in view', (tester) async {

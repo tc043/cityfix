@@ -160,9 +160,24 @@ class _MapTabState extends State<MapTab> {
       context.read<Settings>().lastPlace = place;
       setState(() => _me = place);
       if (asked || !_touched) _map.move(place, max(_map.camera.zoom, 15));
-    } on Exception catch (error) {
+    } on TimeoutException {
+      // Nobody asked.
+    } on NoPlaceException catch (error) {
       if (!asked || !mounted) return;
-      showMessage(context, describeError(error), isError: true);
+      final NoPlaceException(:reason) = error;
+      final device = context.read<Device>();
+      showMessage(
+        context,
+        reason.message,
+        isError: true,
+        action: reason != NoPlace.notFound && device.hasSettings
+            ? SnackBarAction(
+                label: 'Open settings',
+                textColor: Theme.of(context).colorScheme.onErrorContainer,
+                onPressed: () => device.openSettings(reason),
+              )
+            : null,
+      );
     } finally {
       if (mounted) setState(() => _locating = false);
     }

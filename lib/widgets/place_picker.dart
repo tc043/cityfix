@@ -96,6 +96,7 @@ class _PlacePickerState extends State<PlacePicker> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final device = context.read<Device>();
     final settings = context.read<Settings>();
     final place = _place;
     final hint = [
@@ -154,10 +155,22 @@ class _PlacePickerState extends State<PlacePicker> {
             longitude: place.point.longitude,
           ),
         Text(hint, style: TextStyle(color: theme.colorScheme.onSurfaceVariant)),
-        OutlinedButton.icon(
-          onPressed: _locating ? null : () => _locate(asked: true),
-          icon: const Icon(Icons.my_location),
-          label: const Text('My location'),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            OutlinedButton.icon(
+              onPressed: _locating ? null : () => _locate(asked: true),
+              icon: const Icon(Icons.my_location),
+              label: const Text('My location'),
+            ),
+            if (_notFound case final reason? when reason != NoPlace.notFound && device.hasSettings)
+              OutlinedButton.icon(
+                onPressed: () => device.openSettings(reason),
+                icon: const Icon(Icons.settings_outlined),
+                label: const Text('Open settings'),
+              ),
+          ],
         ),
       ],
     );

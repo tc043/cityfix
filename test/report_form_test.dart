@@ -218,6 +218,26 @@ void main() {
       expect(find.textContaining(NoPlace.off.message), findsNothing);
     });
 
+    testWidgets('opens the settings if they are the reason', (tester) async {
+      final harness = await Harness.start(tester, name: 'Ann');
+      final device = harness.device..place = null;
+      await harness.openForm();
+      for (final reason in [NoPlace.off, NoPlace.denied]) {
+        device.reason = reason;
+        await harness.tap('My location');
+        await harness.tap('Open settings');
+        expect(device.settingsFor, reason);
+      }
+      device.reason = NoPlace.notFound;
+      await harness.tap('My location');
+      expect(find.text('Open settings'), findsNothing);
+      device
+        ..reason = NoPlace.denied
+        ..hasSettings = false;
+      await harness.tap('My location');
+      expect(find.text('Open settings'), findsNothing);
+    });
+
     testWidgets('has its address asked for at once, and does not wait for it', (tester) async {
       final device = SlowDevice()..place = null;
       final harness = await Harness.start(tester, name: 'Ann', device: device);

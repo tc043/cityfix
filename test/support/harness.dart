@@ -39,8 +39,13 @@ class FakeDevice implements Device {
   /// The photo from before the system closed the app.
   Uint8List? lost;
 
+  /// Why the user went to the settings.
+  NoPlace? settingsFor;
+
   @override
   bool hasCamera = true;
+  @override
+  bool hasSettings = true;
 
   /// What [locate] waits for, if the phone takes its time.
   Future<void>? finding;
@@ -50,6 +55,9 @@ class FakeDevice implements Device {
     await finding;
     return place ?? (throw NoPlaceException(reason));
   }
+
+  @override
+  Future<void> openSettings(NoPlace reason) async => settingsFor = reason;
 
   @override
   Future<String?> addressOf(LatLng place) async => address;
