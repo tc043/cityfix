@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:cityfix/app.dart';
 import 'package:cityfix/data/local_store.dart';
+import 'package:cityfix/data/notices.dart';
 import 'package:cityfix/data/outbox.dart';
 import 'package:cityfix/data/report_events.dart';
 import 'package:cityfix/data/session.dart';
@@ -288,6 +289,18 @@ void main() {
     expect(harness.session.account!.role, Role.admin);
     expect(harness.read<Outbox>().waiting, isEmpty);
     expect(harness.server.db.select('SELECT * FROM reports'), hasLength(1));
+  });
+
+  testWidgets('loads again by itself when the network is back', (tester) async {
+    final server = TestServer();
+    await (await server.join('Bob')).send(_report());
+    final harness = await Harness.start(tester, name: 'Ann', server: server, offline: true);
+    await harness.tap('Reports');
+    expect(find.text('Pothole'), findsNothing);
+    harness.goOnline();
+    await tester.pump(Notices.interval);
+    await harness.settle();
+    expect(find.text('Pothole'), findsOneWidget);
   });
 
   testWidgets('sends what waits at the start, also if no page asks for it', (tester) async {

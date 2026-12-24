@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:cityfix/data/notices.dart';
+import 'package:cityfix/data/report_events.dart';
 import 'package:cityfix/data/session.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -14,6 +15,11 @@ void main() {
   late Network network;
   late Session session;
   late Notices notices;
+  late CityFixClient bob;
+  const id = '0123456789abcdef';
+
+  /// How often the lists were told to load again.
+  var changes = 0;
 
   int asked() => network.requests.where((request) => request == 'GET /api/notices').length;
 
@@ -27,8 +33,7 @@ void main() {
         network = Network(server.httpClient);
         SharedPreferences.setMockInitialValues({'server': '${TestServer.address}'});
         final ann = await server.join('Ann');
-        final bob = await server.join('Bob', role: Role.moderator);
-        const id = '0123456789abcdef';
+        bob = await server.join('Bob', role: Role.moderator);
         await ann.send(
           NewReport(
             id: id,
@@ -41,11 +46,14 @@ void main() {
         await bob.setStatus(id, ReportStatus.inProgress);
         await bob.addComment(id, 'On our way');
         session = Session(await SharedPreferences.getInstance(), httpClient: network);
-        notices = Notices(session);
+        changes = 0;
+        final events = ReportEvents()..addListener(() => changes++);
+        notices = Notices(session, events);
         await login('Ann');
         await tester.pump();
         await body(tester);
         notices.dispose();
+        events.dispose();
         session.dispose();
         await tester.pump();
         server.close();
@@ -116,6 +124,48 @@ void main() {
     final before = asked();
     await tester.pump(Notices.interval * 3);
     expect(asked(), before, reason: 'Nobody is logged in');
+  });
+
+  noticesTest('tells the lists about news, but not at the start', (tester) async {
+    await tester.pump(Notices.interval);
+    expect(changes, 0);
+    await bob.setStatus(id, ReportStatus.resolved);
+    await tester.pump(Notices.interval);
+    expect(notices.unread, 3);
+    expect(changes, 1);
+    await notices.markRead();
+    await tester.pump(Notices.interval * 3);
+    expect(changes, 1);
+    // Another user starts from the beginning.
+    await session.logout();
+    await login('Bob');
+    await tester.pump();
+    await session.logout();
+    await login('Ann');
+    await tester.pump(Notices.interval);
+    expect(changes, 1);
+  });
+
+  noticesTest('tells the lists once when the network is back', (tester) async {
+    server.offline = true;
+    await tester.pump(Notices.interval * 2);
+    expect(changes, 0);
+    server.offline = false;
+    await tester.pump(Notices.interval);
+    expect(changes, 1);
+    await tester.pump(Notices.interval);
+    expect(changes, 1);
+  });
+
+  noticesTest('takes a failure for one user as nothing about the next', (tester) async {
+    network.before = (_) => throw const OfflineException();
+    await tester.pump(Notices.interval);
+    await session.logout();
+    network.before = null;
+    await login('Bob');
+    await tester.pump(Notices.interval);
+    expect(notices.notices, isEmpty);
+    expect(changes, 0);
   });
 
   noticesTest('never asks twice at once', (tester) async {

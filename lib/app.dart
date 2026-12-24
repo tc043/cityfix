@@ -62,7 +62,7 @@ class _CityFixAppState extends State<CityFixApp> {
     _lifecycle = AppLifecycleListener(onShow: _shown);
     _settings = Settings(session.preferences);
     _events = ReportEvents();
-    _notices = Notices(session);
+    _notices = Notices(session, _events);
     _outbox = Outbox(session, store, _events);
   }
 
