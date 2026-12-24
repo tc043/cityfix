@@ -47,6 +47,11 @@ extension on Harness {
     LatLngBounds.fromPoints(const [penang, johorBahru, sandakan]),
   );
 
+  Future<void> press(LogicalKeyboardKey key, {String? character}) async {
+    await tester.sendKeyEvent(key, character: character);
+    await still();
+  }
+
   Future<void> drag(Offset by) async {
     // Next to the pins, which are in the middle.
     await tester.dragFrom(tester.getTopLeft(find.byType(FlutterMap)) + const Offset(60, 200), by);
@@ -207,6 +212,64 @@ void main() {
     await app.settle();
     await ask(NoPlace.denied);
     expect(find.text('Open settings'), findsNothing);
+  });
+
+  testWidgets('works with the keyboard alone', (tester) async {
+    final app = await Harness.start(tester, name: 'Ann');
+    addReport(app.server, latitude: kualaLumpur.latitude + 0.001, description: 'Broken lamp');
+    addReport(app.server, latitude: kualaLumpur.latitude + 0.004);
+    await app.openMap();
+    final node = Focus.of(tester.element(find.byType(MapCredit)));
+    for (var i = 0; i < 20 && !node.hasPrimaryFocus; i++) {
+      await app.press(LogicalKeyboardKey.tab);
+    }
+    final frame = find.descendant(
+      of: find.byType(MapCredit),
+      matching: find.byWidgetPredicate(
+        (w) => w is DecoratedBox && (w.decoration as BoxDecoration).border != null,
+      ),
+    );
+    expect(frame, findsOneWidget);
+    await app.press(LogicalKeyboardKey.arrowLeft);
+    expect(app.camera.center.longitude, lessThan(kualaLumpur.longitude));
+    await app.press(LogicalKeyboardKey.minus, character: '-');
+    expect(app.camera.zoom, 14);
+    await app.press(LogicalKeyboardKey.equal, character: '+');
+    expect(app.camera.zoom, 15);
+
+    // From one pin to the next, and into the report.
+    final pins = {for (final pin in pin('Report, Pending').evaluate()) pin.widget};
+    expect(pins, hasLength(2));
+    final seen = <Widget>{};
+    for (var i = 0; i < 2; i++) {
+      await app.press(LogicalKeyboardKey.tab);
+      expect(node.hasFocus && !node.hasPrimaryFocus, isTrue);
+      FocusManager.instance.primaryFocus!.context!.visitAncestorElements((above) {
+        if (pins.contains(above.widget)) seen.add(above.widget);
+        return true;
+      });
+    }
+    expect(seen, pins);
+    expect(frame, findsNothing);
+    await app.press(LogicalKeyboardKey.enter);
+    expect(find.text('Broken lamp'), findsOneWidget);
+  });
+
+  testWidgets('has a name and pins for a screen reader', (tester) async {
+    final semantics = tester.ensureSemantics();
+    final app = await Harness.start(tester, name: 'Ann');
+    addReport(app.server);
+    addReport(app.server);
+    addReport(app.server, latitude: kualaLumpur.latitude + 0.003);
+    await app.openMap();
+    expect(find.semantics.byLabel('Map\n© OpenStreetMap contributors'), findsOne);
+    for (final label in ['Report, Pending', '2 reports']) {
+      expect(
+        tester.getSemantics(pin(label)),
+        isSemantics(label: label, isButton: true, hasTapAction: true, isFocusable: true),
+      );
+    }
+    semantics.dispose();
   });
 
   testWidgets('asks a moment after the map stops moving, for what is in view', (tester) async {
@@ -470,6 +533,23 @@ void main() {
       }
     });
   }
+
+  testWidgets('a small map is one stop for the keyboard, and opens a large one', (tester) async {
+    await tester.pumpWidget(
+      Provider<TileProvider?>.value(
+        value: _Tiles(onePixel),
+        child: const MaterialApp(home: Scaffold(body: SmallMap(penang))),
+      ),
+    );
+    for (var i = 0; i < 3; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      expect(Focus.of(tester.element(find.byType(MapCredit))).hasFocus, isFalse);
+    }
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(find.text('Place'), findsOneWidget);
+  });
 
   group('groupPins', () {
     ReportPin at(double latitude, double longitude) => ReportPin(

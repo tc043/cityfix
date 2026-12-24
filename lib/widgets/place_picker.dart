@@ -121,33 +121,42 @@ class _PlacePickerState extends State<PlacePicker> {
           child: SizedBox(
             // The map catches the finger, so there has to be room beside it to scroll the page.
             height: (MediaQuery.sizeOf(context).height * 0.45).clamp(140, 320),
-            child: FlutterMap(
-              mapController: _map,
-              options: MapOptions(
-                initialCenter: settings.lastPlace ?? Settings.startPlace,
-                initialZoom: settings.lastPlace == null ? 12 : 16,
-                minZoom: 2,
-                maxZoom: 19,
-                cameraConstraint: const CameraConstraint.containLatitude(),
-                interactionOptions: const InteractionOptions(
-                  flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
-                  // The description is what the keyboard is for.
-                  keyboardOptions: KeyboardOptions(autofocus: false),
+            child: ZoomKeys(
+              onZoom: (steps) {
+                _isMoved = true;
+                _map.move(_map.camera.center, _map.camera.zoom + steps);
+              },
+              child: FlutterMap(
+                mapController: _map,
+                options: MapOptions(
+                  initialCenter: settings.lastPlace ?? Settings.startPlace,
+                  initialZoom: settings.lastPlace == null ? 12 : 16,
+                  minZoom: 2,
+                  maxZoom: 19,
+                  cameraConstraint: const CameraConstraint.containLatitude(),
+                  interactionOptions: const InteractionOptions(
+                    flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
+                    // The description is what the keyboard is for.
+                    keyboardOptions: KeyboardOptions(autofocus: false),
+                  ),
+                  onMapReady: () => _locate(asked: false),
+                  onTap: (_, point) => _tapped(point),
+                  onPositionChanged: (_, byUser) => _isMoved = _isMoved || byUser,
                 ),
-                onMapReady: () => _locate(asked: false),
-                onTap: (_, point) => _tapped(point),
-                onPositionChanged: (_, byUser) => _isMoved = _isMoved || byUser,
+                children: [
+                  const MapTiles(),
+                  if (place != null) MarkerLayer(markers: [placePin(context, place.point)]),
+                  const MapCredit(),
+                ],
               ),
-              children: [
-                const MapTiles(),
-                if (place != null) MarkerLayer(markers: [placePin(context, place.point)]),
-                const MapCredit(),
-              ],
             ),
           ),
         ),
         if (widget.error case final error?)
-          Text(error, style: TextStyle(color: theme.colorScheme.error)),
+          Semantics(
+            liveRegion: true,
+            child: Text(error, style: TextStyle(color: theme.colorScheme.error)),
+          ),
         if (place != null)
           PlaceLine(
             address: place.address,
@@ -170,6 +179,12 @@ class _PlacePickerState extends State<PlacePicker> {
                 icon: const Icon(Icons.settings_outlined),
                 label: const Text('Open settings'),
               ),
+            // For who can't tap the map, but can move it with the arrow keys.
+            OutlinedButton.icon(
+              onPressed: () => _tapped(_map.camera.center),
+              icon: const Icon(Icons.filter_center_focus),
+              label: const Text('Put the pin in the middle'),
+            ),
           ],
         ),
       ],

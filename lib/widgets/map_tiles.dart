@@ -3,35 +3,69 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 /// The pictures of the map. OpenStreetMap wants to know which app asks, and to be named. Put this
-/// below the other layers: it also colors what is missing.
+/// below the other layers: it also names the map for who can't see it, and colors what is missing.
 class MapTiles extends StatelessWidget {
   const MapTiles({super.key});
 
   @override
-  Widget build(BuildContext context) => ColoredBox(
-    color: Theme.of(context).colorScheme.surfaceContainerHighest,
-    child: TileLayer(
-      urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-      userAgentPackageName: 'my.edu.tarc.cityfix',
-      tileProvider: context.read<TileProvider?>(),
-      tileBuilder: Theme.of(context).brightness == Brightness.dark ? darkModeTileBuilder : null,
-      // One that failed without a network is asked for again when the user comes back to it.
-      evictErrorTileStrategy: EvictErrorTileStrategy.notVisibleRespectMargin,
+  Widget build(BuildContext context) => Semantics(
+    label: 'Map',
+    child: ColoredBox(
+      color: Theme.of(context).colorScheme.surfaceContainerHighest,
+      child: TileLayer(
+        urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+        userAgentPackageName: 'my.edu.tarc.cityfix',
+        tileProvider: context.read<TileProvider?>(),
+        tileBuilder: Theme.of(context).brightness == Brightness.dark ? darkModeTileBuilder : null,
+        // One that failed without a network is asked for again when the user comes back to it.
+        evictErrorTileStrategy: EvictErrorTileStrategy.notVisibleRespectMargin,
+      ),
     ),
   );
 }
 
-/// Put this above the other layers of a map.
+/// Put this above the other layers of a map. It also shows when the keyboard is on the map.
 class MapCredit extends StatelessWidget {
   const MapCredit({super.key});
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    return SimpleAttributionLayer(
-      backgroundColor: colors.surface.withValues(alpha: 0.8),
-      foregroundColor: colors.onSurface,
-      builder: (_) => const Text('© OpenStreetMap contributors', style: TextStyle(fontSize: 11)),
+    final hasKeyboard =
+        Focus.of(context).hasPrimaryFocus &&
+        FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
+    return IgnorePointer(
+      child: DecoratedBox(
+        position: DecorationPosition.foreground,
+        decoration: BoxDecoration(
+          border: hasKeyboard ? Border.all(color: colors.primary, width: 4) : null,
+        ),
+        child: SimpleAttributionLayer(
+          backgroundColor: colors.surface.withValues(alpha: 0.8),
+          foregroundColor: colors.onSurface,
+          builder: (_) =>
+              const Text('© OpenStreetMap contributors', style: TextStyle(fontSize: 11)),
+        ),
+      ),
     );
   }
+}
+
+/// Lets + and - zoom a map that has the keyboard. The arrow keys move it already.
+class ZoomKeys extends StatelessWidget {
+  const ZoomKeys({super.key, required this.onZoom, required this.child});
+
+  /// Called with the number of steps to go closer.
+  final ValueChanged<double> onZoom;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => CallbackShortcuts(
+    bindings: {
+      // On many keyboards, + is above =.
+      for (final key in const ['+', '=']) CharacterActivator(key): () => onZoom(1),
+      const CharacterActivator('-'): () => onZoom(-1),
+    },
+    child: child,
+  );
 }

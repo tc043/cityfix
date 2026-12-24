@@ -82,7 +82,8 @@ class SmallMap extends StatelessWidget {
       height: 180,
       child: Stack(
         children: [
-          _Map(point, moves: false),
+          // The button above it says what there is to do.
+          ExcludeFocus(child: ExcludeSemantics(child: _Map(point, moves: false))),
           Positioned.fill(
             child: Semantics(
               button: true,
@@ -134,7 +135,7 @@ class _Map extends StatelessWidget {
       cameraConstraint: const CameraConstraint.containLatitude(),
       interactionOptions: InteractionOptions(
         flags: moves ? InteractiveFlag.all & ~InteractiveFlag.rotate : InteractiveFlag.none,
-        keyboardOptions: moves ? const KeyboardOptions() : const KeyboardOptions.disabled(),
+        keyboardOptions: const KeyboardOptions(autofocus: false),
       ),
     ),
     children: [

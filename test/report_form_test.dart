@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:cityfix/data/device.dart';
 import 'package:cityfix/data/no_store.dart';
@@ -7,6 +6,8 @@ import 'package:cityfix/data/outbox.dart';
 import 'package:cityfix/data/photo.dart';
 import 'package:cityfix/data/report_events.dart';
 import 'package:cityfix/screens/report_form_screen.dart';
+import 'package:cityfix/widgets/map_tiles.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
@@ -236,6 +237,64 @@ void main() {
         ..hasSettings = false;
       await harness.tap('My location');
       expect(find.text('Open settings'), findsNothing);
+    });
+
+    testWidgets('can be chosen with the keyboard alone', (tester) async {
+      final harness = await Harness.start(tester, name: 'Ann');
+      harness.device.place = null;
+      await harness.openForm();
+      await harness.type('What is the problem?', 'Hole');
+      Future<void> press(LogicalKeyboardKey key, {String? character}) async {
+        await tester.sendKeyEvent(key, character: character);
+        await harness.settle();
+      }
+
+      Future<void> tabTo(Finder what) async {
+        for (var i = 0; i < 20 && !Focus.of(tester.element(what)).hasPrimaryFocus; i++) {
+          await press(LogicalKeyboardKey.tab);
+        }
+        expect(Focus.of(tester.element(what)).hasPrimaryFocus, isTrue);
+      }
+
+      final start = harness.center;
+      await tabTo(find.byType(MapCredit));
+      await press(LogicalKeyboardKey.arrowUp);
+      expect(harness.center.latitude, greaterThan(start.latitude));
+      final zoom = MapCamera.of(tester.element(find.byType(MapCredit))).zoom;
+      await press(LogicalKeyboardKey.equal, character: '+');
+      expect(MapCamera.of(tester.element(find.byType(MapCredit))).zoom, zoom + 1);
+      final chosen = harness.center;
+      await tabTo(find.text('Put the pin in the middle'));
+      await press(LogicalKeyboardKey.enter);
+      expect(pin, findsOneWidget);
+      await tabTo(sendButton);
+      await press(LogicalKeyboardKey.enter);
+      final report = (await harness.reports).single;
+      expect(report.latitude, closeTo(chosen.latitude, 1e-9));
+      expect(report.longitude, closeTo(chosen.longitude, 1e-9));
+    });
+
+    testWidgets('is on a map with a name, and a screen reader says what is wrong', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final harness = await Harness.start(tester, name: 'Ann');
+      harness.device.place = null;
+      await harness.openForm();
+      final named = find.semantics.byLabel('Map\n© OpenStreetMap contributors');
+      expect(named, findsOne);
+      await harness.type('What is the problem?', 'Hole');
+      await harness.tap(sendButton);
+      expect(
+        tester.getSemantics(find.text('Please tap the map where the problem is.')),
+        isSemantics(isLiveRegion: true),
+      );
+      // To tap the map without saying where is to tap its middle.
+      tester.semantics.tap(named);
+      await harness.wait();
+      await harness.tap(sendButton);
+      final report = (await harness.reports).single;
+      expect(report.latitude, closeTo(3.139, 1e-3));
+      expect(report.longitude, closeTo(101.6869, 1e-3));
+      semantics.dispose();
     });
 
     testWidgets('has its address asked for at once, and does not wait for it', (tester) async {
