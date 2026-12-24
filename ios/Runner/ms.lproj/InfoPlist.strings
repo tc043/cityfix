@@ -1,0 +1,5 @@
+/* The questions of the system in Malay. The English ones are in Info.plist. */
+NSCameraUsageDescription = "CityFix mengambil foto untuk laporan dan profil anda.";
+NSLocalNetworkUsageDescription = "CityFix hanya memerlukannya jika pelayannya berada dalam rangkaian anda sendiri.";
+NSLocationWhenInUseUsageDescription = "CityFix meletakkan laporan anda pada peta di tempat anda berada, dan menunjukkan apa yang dilaporkan di sekitar anda.";
+NSPhotoLibraryUsageDescription = "CityFix mengambil foto yang anda pilih untuk laporan dan profil anda.";
