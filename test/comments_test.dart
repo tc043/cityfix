@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:cityfix/data/report_events.dart';
 import 'package:cityfix/screens/report_screen.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -229,6 +230,26 @@ void main() {
     await harness.tap(deleteButton('Mine'));
     await harness.tap('Delete');
     expect(find.text('Mine'), findsNothing);
+  });
+
+  testWidgets('come before the field for a new one with the keyboard too', (tester) async {
+    final harness = await Harness.start(tester, name: 'Mo', role: Role.moderator);
+    final ben = await harness.server.join('Ben');
+    final report = await ben.reportProblem('Hole');
+    for (var i = 1; i <= 6; i++) {
+      await ben.addComment(report.id, 'Comment $i');
+    }
+    await harness.openPage(ReportScreen(id: report.id));
+    final field = find.byType(EditableText);
+    var buttons = 0;
+    for (var i = 0; i < 20 && !tester.widget<EditableText>(field).focusNode.hasFocus; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await harness.settle();
+      final at = FocusManager.instance.primaryFocus!.context!;
+      if (at.findAncestorWidgetOfExactType<Tooltip>()?.message == 'Delete comment') buttons++;
+    }
+    expect(buttons, 6);
+    expect(tester.widget<EditableText>(field).focusNode.hasFocus, isTrue);
   });
 
   testWidgets('open from the number on the card', (tester) async {

@@ -45,6 +45,18 @@ void changed(WidgetTester tester) =>
     tester.element(find.byType(OverviewTab)).read<ReportEvents>().changed();
 
 void main() {
+  testWidgets('has headings that say no more than what is below them', (tester) async {
+    final semantics = tester.ensureSemantics();
+    final app = await Harness.start(tester, name: 'Ann');
+    addReport(app.server);
+    changed(tester);
+    await app.settle();
+    for (final title in ['By status', 'New reports']) {
+      expect(tester.getSemantics(find.text(title)), isSemantics(label: title, isHeader: true));
+    }
+    semantics.dispose();
+  });
+
   testWidgets('counts what there is', (tester) async {
     final server = TestServer(now: () => now);
     await server.join('Ben');

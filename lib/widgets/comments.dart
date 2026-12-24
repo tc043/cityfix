@@ -172,59 +172,63 @@ class _CommentsState extends State<Comments> {
           return Column(
             children: [
               Expanded(
-                child: RefreshIndicator(
-                  onRefresh: widget.onRefresh,
-                  child: CustomScrollView(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    slivers: [
-                      SliverPadding(
-                        padding: sides,
-                        sliver: SliverToBoxAdapter(child: widget.header),
-                      ),
-                      SliverPadding(
-                        padding: sides,
-                        sliver: SliverToBoxAdapter(
-                          child: Padding(
-                            key: _title,
-                            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                            child: Text(
-                              'Comments (${widget.report.comments})',
-                              style: Theme.of(context).textTheme.titleMedium,
-                            ),
-                          ),
-                        ),
-                      ),
-                      if (_pager.items != null && _pager.error != null)
+                // The keyboard goes through all of it, also what is out of view, before the field.
+                child: FocusTraversalGroup(
+                  child: RefreshIndicator(
+                    onRefresh: widget.onRefresh,
+                    child: CustomScrollView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      slivers: [
                         SliverPadding(
-                          padding: sides + const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                          padding: sides,
+                          sliver: SliverToBoxAdapter(child: widget.header),
+                        ),
+                        SliverPadding(
+                          padding: sides,
                           sliver: SliverToBoxAdapter(
-                            child: ProblemLine(
-                              _pager.error!,
-                              onRetry: _pager.loading ? null : _pager.load,
+                            child: Padding(
+                              key: _title,
+                              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                              child: Text(
+                                'Comments (${widget.report.comments})',
+                                style: Theme.of(context).textTheme.titleMedium,
+                              ),
                             ),
                           ),
                         ),
-                      SliverPadding(
-                        padding: sides,
-                        sliver: SliverList.builder(
-                          itemCount: comments.length + 1,
-                          itemBuilder: (context, index) {
-                            if (index == comments.length) {
-                              return PagerEnd(_pager, empty: 'No comments yet.');
-                            }
-                            final comment = comments[index];
-                            return _CommentLine(
-                              comment,
-                              key: ValueKey(comment.id),
-                              mayRemove: comment.mine || isStaff,
-                              onRemove: _leaving.contains(comment.id)
-                                  ? null
-                                  : () => _remove(comment),
-                            );
-                          },
+                        if (_pager.items != null && _pager.error != null)
+                          SliverPadding(
+                            padding:
+                                sides + const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                            sliver: SliverToBoxAdapter(
+                              child: ProblemLine(
+                                _pager.error!,
+                                onRetry: _pager.loading ? null : _pager.load,
+                              ),
+                            ),
+                          ),
+                        SliverPadding(
+                          padding: sides,
+                          sliver: SliverList.builder(
+                            itemCount: comments.length + 1,
+                            itemBuilder: (context, index) {
+                              if (index == comments.length) {
+                                return PagerEnd(_pager, empty: 'No comments yet.');
+                              }
+                              final comment = comments[index];
+                              return _CommentLine(
+                                comment,
+                                key: ValueKey(comment.id),
+                                mayRemove: comment.mine || isStaff,
+                                onRemove: _leaving.contains(comment.id)
+                                    ? null
+                                    : () => _remove(comment),
+                              );
+                            },
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),

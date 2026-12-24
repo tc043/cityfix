@@ -87,15 +87,18 @@ class _HomeScreenState extends State<HomeScreen> {
         body: Row(
           children: [
             if (wide)
-              NavigationRail(
-                scrollable: true,
-                labelType: NavigationRailLabelType.all,
-                selectedIndex: _tab,
-                onDestinationSelected: _open,
-                destinations: [
-                  for (final (index, tab) in _tabs.indexed)
-                    NavigationRailDestination(icon: icon(index), label: Text(tab.name)),
-                ],
+              // Or the keyboard goes back and forth between it and the buttons at the top.
+              FocusTraversalGroup(
+                child: NavigationRail(
+                  scrollable: true,
+                  labelType: NavigationRailLabelType.all,
+                  selectedIndex: _tab,
+                  onDestinationSelected: _open,
+                  destinations: [
+                    for (final (index, tab) in _tabs.indexed)
+                      NavigationRailDestination(icon: icon(index), label: Text(tab.name)),
+                  ],
+                ),
               ),
             Expanded(
               // Not the context of the whole page: the Scaffold has taken off the keyboard and the
