@@ -10,6 +10,7 @@ import 'package:cityfix/widgets/report_photo.dart';
 import 'package:cityfix/widgets/status_chip.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as image;
 import 'package:material_ui/material_ui.dart';
 
 import 'support/harness.dart';
@@ -543,6 +544,54 @@ void main() {
       await harness.settle();
       await harness.tap(find.bySemanticsLabel('Open the map'));
       expect(tester.getSize(find.byType(FlutterMap)).height, greaterThan(600));
+    });
+
+    testWidgets('shows its photo as soon as there is a network again', (tester) async {
+      final harness = await Harness.start(tester, name: 'Ann');
+      final report = await harness.session.client.reportProblem('Hole', photo: onePixel);
+      final broken = find.byIcon(Icons.broken_image);
+      await harness.tap('Reports');
+      harness.goOffline();
+      imageCache.clear();
+      await harness.open();
+      await harness.tap('Reports');
+      expect(broken, findsOneWidget);
+      harness.goOnline();
+      await harness.pull();
+      expect(broken, findsNothing);
+
+      harness.goOffline();
+      imageCache
+        ..clear()
+        ..clearLiveImages();
+      await harness.openPage(ReportScreen(id: report.id, report: report));
+      expect(broken, findsOneWidget);
+      harness.goOnline();
+      await harness.pull();
+      expect(broken, findsNothing);
+    });
+
+    testWidgets('has a small photo in the list, and a sharp one on its page', (tester) async {
+      final harness = await Harness.start(tester, name: 'Ann');
+      final photo = image.encodePng(image.Image(width: 1600, height: 1200));
+      await harness.session.client.reportProblem('Hole', photo: photo);
+      await harness.tap('Reports');
+      List<int> widths() => [
+        for (final photo in tester.widgetList<RawImage>(find.byType(RawImage))) ?photo.image?.width,
+      ];
+      expect(widths(), [360]);
+      await harness.show(size: const Size(844, 390));
+      expect(widths(), [360], reason: 'it need not come again when the phone is turned');
+
+      await harness.tap('Hole');
+      harness.goOffline();
+      await harness.tap(find.bySemanticsLabel('Open the photo'));
+      expect(widths(), [360], reason: 'without a network, it is better than none');
+      await tester.pageBack();
+      harness.goOnline();
+      await harness.settle();
+      await harness.tap(find.bySemanticsLabel('Open the photo'));
+      expect(widths(), [1600]);
     });
 
     testWidgets('gets another status from staff, everywhere', (tester) async {
