@@ -46,15 +46,25 @@ void main() {
       openDatabase(path)
         ..userVersion = 99
         ..close();
+      final newer = File(path).readAsBytesSync();
       expect(() => openDatabase(path), problem('A newer CityFix'));
       // It can still be copied.
       openAsItIs(path).close();
+      expect(File(path).readAsBytesSync(), newer);
 
-      final other = '${folder.path}/other.db';
-      sqlite3.open(other)
-        ..execute('CREATE TABLE users (id)')
-        ..close();
-      expect(() => openDatabase(other), problem('belongs to another program'));
+      // Many programs count their versions from 1 too.
+      for (final version in [0, 1, 7]) {
+        final other = File('${folder.path}/other$version.db');
+        sqlite3.open(other.path)
+          ..execute('CREATE TABLE users (id)')
+          ..userVersion = version
+          ..close();
+        final before = other.readAsBytesSync();
+        for (final open in <Database Function(String)>[openDatabase, openAsItIs]) {
+          expect(() => open(other.path), problem('belongs to another program'));
+          expect(other.readAsBytesSync(), before);
+        }
+      }
 
       File('${folder.path}/text').writeAsStringSync('This is a letter.\n' * 100);
       expect(() => openDatabase('${folder.path}/text'), problem('is not a database'));
@@ -118,7 +128,7 @@ void main() {
         expect(error.statusCode, anyOf(403, 404, 409));
         refusals++;
       }
-      // Nobody can do this in the app, but it has to work by hand.
+      // What the command "remove" does.
       if (i == 1200) server.db.execute("DELETE FROM users WHERE name = 'Dee'");
       if (i == 1200) users.removeAt(3);
     }

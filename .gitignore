@@ -49,6 +49,7 @@ app.*.map.json
 *.db-shm
 *.db-wal
 /shared/pubspec.lock
+/server/out/
 
 # What holds secrets
 .env

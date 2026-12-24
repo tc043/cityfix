@@ -16,6 +16,7 @@ Future<void> main(List<String> arguments) async {
     ..addCommand(_Serve())
     ..addCommand(_Role())
     ..addCommand(_ResetPassword())
+    ..addCommand(_Remove())
     ..addCommand(_Backup())
     ..addCommand(_Sample());
   try {
@@ -36,7 +37,23 @@ Future<void> main(List<String> arguments) async {
 }
 
 abstract class _Command extends Command<void> {
-  String get file => globalResults!.option('data')!;
+  String get file {
+    final file = globalResults!.option('data')!;
+    // SQLite would keep everything in a file without a name, and remove that at the end.
+    if (file.trim().isEmpty) {
+      throw const Problem(
+        'The place of the data is blank. Say where it is, such as --data /var/cityfix.db',
+      );
+    }
+    return file;
+  }
+
+  /// What was typed after the command. If that is not [count] words, [help] says what they are.
+  List<String> words(int count, String help) {
+    final words = argResults!.rest;
+    if (words.length != count || words.any((word) => word.trim().isEmpty)) usageException(help);
+    return words;
+  }
 
   /// Does [work] with the database that is there. A wrong path would make a new one.
   Future<void> withData(
@@ -54,16 +71,19 @@ abstract class _Command extends Command<void> {
     }
   }
 
-  /// Does [work] for the user whose email is the first argument.
-  Future<void> forUser(FutureOr<void> Function(Database db, String id) work) {
-    if (argResults!.rest.isEmpty) usageException('Whose? Give an email address.');
-    final email = argResults!.rest.first;
-    return withData((db) async {
-      final row = db.first('SELECT id FROM users WHERE email = ?', [email]);
-      if (row == null) throw Problem('Nobody has registered with $email.');
-      await work(db, row['id'] as String);
-    });
-  }
+  /// Does [work] for the user with this [email]. Nobody has checked whose it is, so `who` says more
+  /// about them.
+  Future<void> forUser(
+    String email,
+    FutureOr<void> Function(Database db, String id, String who) work,
+  ) => withData((db) async {
+    final row = db.first('SELECT * FROM users WHERE email = ?', [email]);
+    if (row == null) throw Problem('Nobody has registered with $email.');
+    final day = '${DateTime.fromMillisecondsSinceEpoch(row['created_at'] as int)}'.split(' ').first;
+    final who = '${row['name']} (${row['email']}), registered on $day';
+    // A name can have characters in it that tell a terminal what to do.
+    await work(db, row['id'] as String, who.replaceAll(RegExp(r'\p{C}', unicode: true), '?'));
+  });
 }
 
 class _Serve extends _Command {
@@ -94,6 +114,7 @@ class _Serve extends _Command {
 
   @override
   Future<void> run() async {
+    words(0, 'Only options come after "serve", such as --port 8080.');
     final options = argResults!;
     final host = options.option('host')!;
     final port = int.tryParse(options.option('port')!);
@@ -150,11 +171,12 @@ class _Role extends _Command {
 
   @override
   Future<void> run() {
-    final role = argResults!.rest.length == 2 ? argResults!.rest.last : null;
-    if (!Role.values.any((known) => known.name == role)) usageException('Who, and which role?');
-    return forUser((db, id) {
+    const help = 'Who, and which role?';
+    final [email, role] = words(2, help);
+    if (!Role.values.any((known) => known.name == role)) usageException(help);
+    return forUser(email, (db, id, who) {
       db.execute('UPDATE users SET role = ? WHERE id = ?', [role, id]);
-      stdout.writeln('${argResults!.rest.first} is now: $role');
+      stdout.writeln('$who, is now: $role');
     });
   }
 }
@@ -168,10 +190,46 @@ class _ResetPassword extends _Command {
   String get invocation => 'cityfix_server reset-password EMAIL';
 
   @override
-  Future<void> run() => forUser((db, id) async {
+  Future<void> run() => forUser(words(1, 'Whose? Give an email address.').single, (
+    db,
+    id,
+    who,
+  ) async {
     final password = randomId(9);
     await Accounts(db).setPassword(id, password);
-    stdout.writeln('The new password is $password. They can change it in the app.');
+    stdout.writeln(
+      'The new password of $who:\n\n    $password\n\n'
+      'They can change it in the app. After too many wrong ones, a right one counts only a quarter '
+      'of an hour later.',
+    );
+  });
+}
+
+class _Remove extends _Command {
+  _Remove() {
+    argParser.addFlag('yes', negatable: false, help: 'Without it, this only says who that is.');
+  }
+
+  @override
+  String get name => 'remove';
+  @override
+  String get description => 'Removes an account, with all that this person has written.';
+  @override
+  String get invocation => 'cityfix_server remove EMAIL [--yes]';
+
+  @override
+  Future<void> run() => forUser(words(1, 'Whom? Give an email address.').single, (db, id, who) {
+    final has = db.first(
+      'SELECT (SELECT count(*) FROM reports WHERE user_id = ?1) AS reports, '
+      '(SELECT count(*) FROM comments WHERE user_id = ?1) AS comments',
+      [id],
+    )!;
+    final all = '$who. Reports: ${has['reports']}, comments: ${has['comments']}.';
+    if (!argResults!.flag('yes')) {
+      throw Problem('This is $all\nWith --yes, all of it is removed for good.');
+    }
+    db.execute('DELETE FROM users WHERE id = ?', [id]);
+    stdout.writeln('Removed $all');
   });
 }
 
@@ -185,8 +243,7 @@ class _Backup extends _Command {
 
   @override
   Future<void> run() {
-    if (argResults!.rest.length != 1) usageException('Where to?');
-    final target = argResults!.rest.single;
+    final target = words(1, 'Where to?').single;
     if (FileSystemEntity.typeSync(target) != FileSystemEntityType.notFound) {
       throw Problem('$target is there already.');
     }
@@ -197,6 +254,7 @@ class _Backup extends _Command {
       // If this is stopped half way, there is nothing that looks like a backup.
       final part = File('$target.part');
       if (part.existsSync()) part.deleteSync();
+      makePrivateFile(part.path);
       db.execute('VACUUM INTO ?', [part.path]);
       part.renameSync(target);
       stdout.writeln('Copied to $target');
@@ -212,6 +270,7 @@ class _Sample extends _Command {
 
   @override
   Future<void> run() async {
+    words(0, 'Nothing comes after "sample".');
     final db = openDatabase(file);
     try {
       final (people, password) = await addSample(db);
