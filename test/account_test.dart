@@ -437,6 +437,30 @@ void main() {
       expect(app.session.account!.name, 'Ann Lee');
     });
 
+    testWidgets('gives the photo to nobody else who logs in meanwhile', (tester) async {
+      final server = _Server();
+      final bob = await server.join('Bob');
+      final app = await start(tester, server: server);
+      await fill(app);
+      await app.tap('Choose a photo');
+      final gate = server.gate = Completer();
+      await tester.ensureVisible(_button('Register'));
+      await tester.tap(_button('Register'));
+      await tester.pump();
+      server.gate = null;
+      await tester.pageBack();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await app.type('Email', 'bob@example.org');
+      await app.type('Password', 'password of Bob');
+      await app.tap('Log in');
+      gate.complete();
+      await app.settle();
+      expect(app.session.account!.name, 'Bob');
+      expect((await bob.me()).avatar, isNull);
+      expect(find.textContaining('your photo'), findsNothing);
+    });
+
     testWidgets('sends once, also while the page goes away', (tester) async {
       final server = _Server();
       final app = await start(tester, server: server);
@@ -639,7 +663,7 @@ void main() {
       final app = await start(tester);
       await app.type('Name', 'Ann Lee');
       await app.tap(find.byTooltip('Back'));
-      expect(find.text('Leave without saving?'), findsOneWidget);
+      expect(find.text('Leave this page?'), findsOneWidget);
       await app.tap('Cancel');
       expect(_field(tester, 'Name').controller.text, 'Ann Lee');
       await tester.binding.handlePopRoute();
@@ -684,7 +708,7 @@ void main() {
       await tester.pump();
       await tester.tap(find.byTooltip('Back'));
       await tester.pump(const Duration(seconds: 1));
-      expect(find.text('Leave without saving?'), findsOneWidget);
+      expect(find.text('Leave this page?'), findsOneWidget);
       server.gate!.complete();
       await app.settle();
       expect(find.byType(AlertDialog), findsNothing);

@@ -57,7 +57,7 @@ class FakeDevice implements Device {
   Future<Uint8List?> pickPhoto({required bool camera, int longestSide = 1600}) async =>
       photoProblem == null ? photo : throw photoProblem!;
   @override
-  Future<Uint8List?> lostPhoto() async {
+  Future<Uint8List?> lostPhoto({int longestSide = 1600}) async {
     final photo = lost;
     lost = null;
     return photo;

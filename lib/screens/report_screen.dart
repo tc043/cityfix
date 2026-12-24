@@ -110,6 +110,8 @@ class _ReportScreenState extends State<ReportScreen> {
 
   /// Goes back, since there is no such report any more.
   void _leave(String message) {
+    // Then the login is above this page. After it, the page loads again, and gets here once more.
+    if (_session.account == null) return;
     _gone = true;
     showMessage(context, message);
     final route = ModalRoute.of(context)!;

@@ -33,7 +33,8 @@ mixin FormSender<T extends StatefulWidget> on State<T> {
     } on ApiException catch (error) {
       if (fields.contains(error.field)) {
         _refused[error.field!] = error.message;
-      } else {
+      } else if (!error.isLoggedOut) {
+        // Or the login is above this page now, and says it.
         problem = error.message;
       }
     } on Exception catch (error) {
@@ -56,14 +57,15 @@ mixin FormSender<T extends StatefulWidget> on State<T> {
     return false;
   }
 
-  /// Closes this page and any question above it, unless the user has left it already.
+  /// Closes this page and any question above it, but not the login that may be there. Does nothing
+  /// if the user has left the page already.
   void close([Object? result]) {
     if (!mounted) return;
     final route = ModalRoute.of(context);
     if (route == null || !route.isActive) return;
-    Navigator.of(context)
-      ..popUntil((other) => other == route)
-      ..pop(result);
+    final navigator = Navigator.of(context)
+      ..popUntil((above) => above == route || above is PageRoute);
+    route.isCurrent ? navigator.pop(result) : navigator.removeRoute(route);
   }
 }
 
@@ -73,11 +75,17 @@ class FormBody extends StatelessWidget {
     super.key,
     required this.form,
     this.alignment = Alignment.topCenter,
+    this.maxWidth = 400,
+    this.busy = false,
     required this.children,
   });
 
   final GlobalKey<FormState> form;
   final Alignment alignment;
+  final double maxWidth;
+
+  /// Whether nothing in it can be changed.
+  final bool busy;
   final List<Widget> children;
 
   @override
@@ -88,16 +96,19 @@ class FormBody extends StatelessWidget {
         padding: const EdgeInsets.all(16),
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 400),
+            constraints: BoxConstraints(maxWidth: maxWidth),
             child: Form(
               key: form,
               child: AutofillGroup(
                 // Only what the server took is worth keeping: see [keepPassword].
                 onDisposeAction: AutofillContextAction.cancel,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: 16,
-                  children: children,
+                child: IgnorePointer(
+                  ignoring: busy,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: 16,
+                    children: children,
+                  ),
                 ),
               ),
             ),
@@ -156,11 +167,17 @@ class SubmitButton extends StatelessWidget {
   );
 }
 
-/// Asks before the user leaves a page with something that is not saved.
+/// Asks before the user leaves a page with something that would be lost.
 class UnsavedGuard extends StatelessWidget {
-  const UnsavedGuard({super.key, required this.unsaved, required this.child});
+  const UnsavedGuard({
+    super.key,
+    required this.unsaved,
+    this.text = 'What you entered here will be lost.',
+    required this.child,
+  });
 
   final bool unsaved;
+  final String text;
   final Widget child;
 
   @override
@@ -168,12 +185,7 @@ class UnsavedGuard extends StatelessWidget {
     canPop: !unsaved,
     onPopInvokedWithResult: (popped, _) async {
       if (popped) return;
-      final leave = await confirm(
-        context,
-        title: 'Leave without saving?',
-        text: 'What you changed here will be lost.',
-        action: 'Leave',
-      );
+      final leave = await confirm(context, title: 'Leave this page?', text: text, action: 'Leave');
       if (leave && context.mounted) Navigator.pop(context);
     },
     child: child,

@@ -1,16 +1,15 @@
-import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:cityfix_shared/cityfix_shared.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
-import '../data/device.dart';
 import '../data/outbox.dart';
-import '../data/photo.dart';
 import '../widgets/content_width.dart';
+import '../widgets/forms.dart';
 import '../widgets/long_text_field.dart';
 import '../widgets/messages.dart';
+import '../widgets/photo_field.dart';
 import '../widgets/place_picker.dart';
 
 /// Reports a problem.
@@ -21,29 +20,23 @@ class ReportFormScreen extends StatefulWidget {
   State<ReportFormScreen> createState() => _ReportFormScreenState();
 }
 
-/// The parts of the form, as the server calls them when one is wrong.
-enum _Field { description, photo, place }
-
-class _ReportFormScreenState extends State<ReportFormScreen> {
+class _ReportFormScreenState extends State<ReportFormScreen> with FormSender {
   /// One for the whole form: sending again after an answer got lost does not report it twice.
   final _id = Outbox.newId();
   final _description = TextEditingController();
-  final _keys = {for (final field in _Field.values) field: GlobalKey()};
-  final _errors = <_Field, String>{};
   Uint8List? _photo;
   Place? _place;
-  bool _picking = false;
-  bool _sending = false;
 
-  /// Whether something would be lost. Where the phone was found is no work of the user.
-  bool get _hasInput =>
-      _description.text.trim().isNotEmpty || _photo != null || (_place?.isTapped ?? false);
+  /// Whether the phone has the report while it is being sent. If not, it is only here.
+  bool _kept = false;
 
   @override
-  void initState() {
-    super.initState();
-    unawaited(_findLostPhoto());
-  }
+  Set<String> get fields => const {'description', 'photo', 'place'};
+
+  /// Whether something would be lost. Where the phone was found is no work of the user.
+  bool get _unsaved =>
+      !(busy && _kept) &&
+      (_description.text.trim().isNotEmpty || _photo != null || (_place?.isTapped ?? false));
 
   @override
   void dispose() {
@@ -51,46 +44,15 @@ class _ReportFormScreenState extends State<ReportFormScreen> {
     super.dispose();
   }
 
-  /// Android may have closed the app while the user took a photo.
-  Future<void> _findLostPhoto() async {
-    final photo = await context.read<Device>().lostPhoto();
-    if (mounted && photo != null) setState(() => _photo ??= photo);
-  }
-
-  Future<void> _pickPhoto({required bool camera}) async {
-    setState(() {
-      _picking = true;
-      _errors.remove(_Field.photo);
-    });
-    try {
-      final photo = await context.read<Device>().pickPhoto(camera: camera);
-      if (photo != null) _photo = photo;
-    } on PhotoException catch (error) {
-      _errors[_Field.photo] = error.message;
-    }
-    if (mounted) setState(() => _picking = false);
-  }
-
-  Future<void> _send() async {
-    final place = _place;
-    final problems = {
-      _Field.description: ?checkDescription(_description.text),
-      if (place == null)
-        _Field.place: 'Please tap the map where the problem is.'
-      else
-        _Field.place: ?checkPlace(place.point.latitude, place.point.longitude),
-    };
-    if (place == null || problems.isNotEmpty) return _show(problems);
-    setState(() {
-      _sending = true;
-      _errors.clear();
-    });
+  Future<void> _send() => submit(() async {
+    final place = _place!;
     // The user may leave while a photo is on its way. Then the page below tells how it went.
     final navigator = Navigator.of(context);
-    String message;
-    var done = true;
+    final route = ModalRoute.of(context)!;
+    _kept = false;
+    final bool sent;
     try {
-      final sent = await context.read<Outbox>().send(
+      sent = await context.read<Outbox>().send(
         NewReport(
           id: _id,
           description: _description.text.trim(),
@@ -100,153 +62,78 @@ class _ReportFormScreenState extends State<ReportFormScreen> {
           createdAt: DateTime.now(),
           photo: _photo,
         ),
+        onKept: () => setState(() => _kept = true),
       );
-      message = sent
-          ? 'Reported. Thank you!'
-          : "Your report can't be sent right now. CityFix keeps it and sends it later.";
-    } on Object catch (error) {
-      message = describeError(error);
-      done = false;
-      final name = error is ApiException ? error.field : null;
-      if (_Field.values.asNameMap()[name] case final field? when mounted) {
-        setState(() => _sending = false);
-        return _show({field: message});
-      }
+    } on Exception catch (error) {
+      if (route.isActive) rethrow;
+      if (navigator.mounted) showMessage(navigator.context, describeError(error), isError: true);
+      return;
     }
-    if (navigator.mounted) showMessage(navigator.context, message, isError: !done);
-    if (!mounted) return;
-    setState(() => _sending = false);
-    if (done && ModalRoute.of(context)!.isCurrent) navigator.pop();
-  }
-
-  /// Shows what is wrong, and goes to the first of it.
-  void _show(Map<_Field, String> problems) {
-    setState(() {
-      _errors
-        ..clear()
-        ..addAll(problems);
-    });
-    final first = _Field.values.firstWhere(problems.containsKey);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final part = _keys[first]!.currentContext;
-      if (part == null || !part.mounted) return;
-      unawaited(Scrollable.ensureVisible(part, duration: const Duration(milliseconds: 300)));
-    });
-  }
-
-  Future<void> _askToLeave() async {
-    final sure = await confirm(
-      context,
-      title: 'Discard this report?',
-      text: 'What you entered here will be lost.',
-      action: 'Discard',
-    );
-    if (sure && mounted) Navigator.pop(context);
-  }
+    if (navigator.mounted) {
+      showMessage(
+        navigator.context,
+        sent
+            ? 'Reported. Thank you!'
+            : "Your report can't be sent right now. CityFix keeps it and sends it later.",
+      );
+    }
+    close();
+  });
 
   @override
-  Widget build(BuildContext context) => PopScope(
-    canPop: _sending || !_hasInput,
-    onPopInvokedWithResult: (popped, _) {
-      if (!popped) unawaited(_askToLeave());
-    },
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: _description,
+    builder: (_, page) => UnsavedGuard(
+      unsaved: _unsaved,
+      text: busy
+          ? 'Your report is still being sent. If that fails, it will be lost.'
+          : 'What you entered here will be lost.',
+      child: page!,
+    ),
     child: Scaffold(
       appBar: AppBar(title: const Text('Report a problem')),
-      body: SafeArea(
-        top: false,
-        child: LayoutBuilder(
-          builder: (context, constraints) => SingleChildScrollView(
-            padding: EdgeInsets.symmetric(
-              horizontal: 16 + sideSpace(constraints.maxWidth),
-              vertical: 16,
-            ),
-            child: IgnorePointer(
-              ignoring: _sending,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: 16,
-                children: [
-                  LongTextField(
-                    key: _keys[_Field.description],
-                    controller: _description,
-                    label: 'What is the problem?',
-                    maxLength: maxDescriptionLength,
-                    error: _errors[_Field.description],
-                    enabled: !_sending,
-                    minLines: 3,
-                    maxLines: 8,
-                    // Also for the question before leaving.
-                    onChanged: (_) => setState(() => _errors.remove(_Field.description)),
-                  ),
-                  KeyedSubtree(key: _keys[_Field.photo], child: _buildPhoto()),
-                  PlacePicker(
-                    key: _keys[_Field.place],
-                    error: _errors[_Field.place],
-                    onChanged: (place) => setState(() {
-                      _place = place;
-                      _errors.remove(_Field.place);
-                    }),
-                  ),
-                  FilledButton.icon(
-                    onPressed: _sending || _picking ? null : _send,
-                    icon: _sending
-                        ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator())
-                        : const Icon(Icons.send),
-                    label: Text(_sending ? 'Sending…' : 'Send report'),
-                  ),
-                ],
-              ),
+      body: FormBody(
+        form: form,
+        maxWidth: maxContentWidth,
+        busy: busy,
+        children: [
+          LongTextField(
+            controller: _description,
+            label: 'What is the problem?',
+            maxLength: maxDescriptionLength,
+            enabled: !busy,
+            minLines: 3,
+            maxLines: 8,
+            validator: (text) => checkDescription(text!) ?? refused('description'),
+            onChanged: (_) => changed('description'),
+          ),
+          PhotoField(
+            photo: _photo,
+            refused: () => refused('photo'),
+            onChanged: (photo) => setState(() {
+              _photo = photo;
+              changed('photo');
+            }),
+          ),
+          FormField<void>(
+            autovalidateMode: AutovalidateMode.onUserInteractionIfError,
+            validator: (_) => switch (_place?.point) {
+              null => 'Please tap the map where the problem is.',
+              final point => checkPlace(point.latitude, point.longitude) ?? refused('place'),
+            },
+            builder: (field) => PlacePicker(
+              error: field.errorText,
+              onChanged: (place) {
+                setState(() => _place = place);
+                changed('place');
+                field.didChange(null);
+              },
             ),
           ),
-        ),
+          if (problem case final problem?) FormProblem(problem),
+          SubmitButton('Send report', busy: busy, onPressed: _send),
+        ],
       ),
     ),
-  );
-
-  Widget _buildPhoto() => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    spacing: 8,
-    children: [
-      if (_photo case final photo?) ...[
-        ClipRRect(
-          borderRadius: BorderRadius.circular(8),
-          child: Image.memory(
-            photo,
-            height: 200,
-            width: double.infinity,
-            fit: BoxFit.cover,
-            semanticLabel: 'Your photo',
-          ),
-        ),
-        TextButton.icon(
-          onPressed: () => setState(() {
-            _photo = null;
-            _errors.remove(_Field.photo);
-          }),
-          icon: const Icon(Icons.delete_outline),
-          label: const Text('Remove photo'),
-        ),
-      ] else
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            if (context.read<Device>().hasCamera)
-              OutlinedButton.icon(
-                onPressed: _picking ? null : () => _pickPhoto(camera: true),
-                icon: const Icon(Icons.photo_camera_outlined),
-                label: const Text('Take a photo'),
-              ),
-            OutlinedButton.icon(
-              onPressed: _picking ? null : () => _pickPhoto(camera: false),
-              icon: const Icon(Icons.photo_library_outlined),
-              label: const Text('Choose a photo'),
-            ),
-          ],
-        ),
-      if (_picking) const LinearProgressIndicator(),
-      if (_errors[_Field.photo] case final error?)
-        Text(error, style: TextStyle(color: Theme.of(context).colorScheme.error)),
-    ],
   );
 }

@@ -38,14 +38,21 @@ class _RegisterScreenState extends State<RegisterScreen> with FormSender {
   Future<void> _register() => submit(() async {
     final session = context.read<Session>();
     final messenger = ScaffoldMessenger.of(context);
-    await session.register(name: _name.text, email: _email.text, password: _password.text);
+    final client = await session.register(
+      name: _name.text,
+      email: _email.text,
+      password: _password.text,
+    );
+    if (client == null) return;
     keepPassword();
     // The app closes this page now, so nothing below may need it.
     final photo = _photo;
     if (photo == null) return;
     try {
-      session.accountChanged(await session.client.setAvatar(photo));
+      // Not with the client of the session: by now, that may be the one of another user.
+      session.accountChanged(await client.setAvatar(photo));
     } on Exception {
+      if (session.client != client) return;
       messenger.showSnackBar(
         const SnackBar(
           duration: Duration(seconds: 8),

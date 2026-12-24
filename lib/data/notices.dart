@@ -4,12 +4,15 @@ import 'package:cityfix_shared/cityfix_shared.dart';
 import 'package:flutter/widgets.dart';
 
 import 'notifier.dart';
+import 'report_events.dart';
 import 'session.dart';
 
 /// What happened to the user's reports. While the app is in front, it asks the server every minute.
-class Notices extends Notifier with WidgetsBindingObserver {
-  Notices(this._session) {
-    WidgetsBinding.instance.addObserver(this);
+/// So it is also the first to know that something has changed, or that the network is back, and
+/// says so to [ReportEvents].
+class Notices extends Notifier {
+  Notices(this._session, this._events) {
+    _lifecycle = AppLifecycleListener(onHide: () => _show(false), onShow: () => _show(true));
     _session.addListener(_sessionChanged);
     _sessionChanged();
   }
@@ -17,9 +20,14 @@ class Notices extends Notifier with WidgetsBindingObserver {
   static const interval = Duration(minutes: 1);
 
   final Session _session;
+  final ReportEvents _events;
+  late final AppLifecycleListener _lifecycle;
   String? _owner;
   Timer? _timer;
   bool _inFront = true;
+
+  /// Whether the last question got no answer. What the lists asked did not get one either.
+  bool _failed = false;
   Future<void>? _asking;
 
   /// Counts when [markRead] starts and when it ends. So it is odd while that is under way.
@@ -43,14 +51,26 @@ class Notices extends Notifier with WidgetsBindingObserver {
     final owner = _owner;
     final marks = _marks;
     if (owner == null) return;
-    final found = await _session.client.notices();
+    final ({List<Notice> notices, int unread}) found;
+    try {
+      found = await _session.client.notices();
+    } on Object {
+      if (_owner == owner) _failed = true;
+      rethrow;
+    }
     if (_owner != owner) return;
     // The server may not have known yet what the user has read.
     if (_marks != marks || marks.isOdd) return;
+    final isNews = notices != null && _newest(found.notices) > _newest(notices!);
+    final isBack = _failed;
+    _failed = false;
     notices = found.notices;
     unread = found.unread;
     notifyListeners();
+    if (isNews || isBack) _events.changed();
   }
+
+  static int _newest(List<Notice> notices) => notices.firstOrNull?.id ?? 0;
 
   /// Marks all that are loaded as read. This is seen at once. If the server can't be told, it
   /// throws, and the next answer brings them back as they were.
@@ -74,9 +94,15 @@ class Notices extends Notifier with WidgetsBindingObserver {
     if (_session.owner == _owner) return;
     _owner = _session.owner;
     _asking = null;
+    _failed = false;
     notices = null;
     unread = 0;
     notifyListeners();
+    _start();
+  }
+
+  void _show(bool inFront) {
+    _inFront = inFront;
     _start();
   }
 
@@ -91,17 +117,8 @@ class Notices extends Notifier with WidgetsBindingObserver {
   void _askQuietly() => unawaited(refresh().then((_) {}, onError: (_) {}));
 
   @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    // It is inactive for as long as something small is above it, such as a question of the phone.
-    final inFront = state == AppLifecycleState.resumed || state == AppLifecycleState.inactive;
-    if (inFront == _inFront) return;
-    _inFront = inFront;
-    _start();
-  }
-
-  @override
   void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
+    _lifecycle.dispose();
     _session.removeListener(_sessionChanged);
     _timer?.cancel();
     super.dispose();

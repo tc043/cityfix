@@ -53,7 +53,7 @@ What it knows and does, in `lib/data`:
 | [`lib/data/report_events.dart`](../../../lib/data/report_events.dart) | Tells the lists, the map and the numbers that a report changed, and which one |
 | [`lib/data/pager.dart`](../../../lib/data/pager.dart) | A long list that comes page after page |
 | [`lib/data/notices.dart`](../../../lib/data/notices.dart) | Asks every minute what happened to the user's reports |
-| [`lib/data/settings.dart`](../../../lib/data/settings.dart) | What is kept about this device: light or dark, and where it was found last |
+| [`lib/data/settings.dart`](../../../lib/data/settings.dart) | What is kept about this device: light or dark, where it was found last, and what the last photo was for |
 | [`lib/data/device.dart`](../../../lib/data/device.dart) | The place, its address and the camera. Tests put another one here |
 | [`lib/data/photo.dart`](../../../lib/data/photo.dart) | Makes a photo small and upright, and takes out where it was made |
 
@@ -94,7 +94,7 @@ What the pages are made of, in `lib/widgets`:
 | [`lib/widgets/status_mark.dart`](../../../lib/widgets/status_mark.dart) | A round sign for a status |
 | [`lib/widgets/trend_chart.dart`](../../../lib/widgets/trend_chart.dart) | How many reports there were on each day or in each month |
 | [`lib/widgets/avatar.dart`](../../../lib/widgets/avatar.dart) | The picture of a person, or the first letter |
-| [`lib/widgets/photo_field.dart`](../../../lib/widgets/photo_field.dart) | The picture of the user, to choose, take or remove |
+| [`lib/widgets/photo_field.dart`](../../../lib/widgets/photo_field.dart) | A photo in a form, to choose, take or remove: of a problem, or of the user |
 | [`lib/widgets/forms.dart`](../../../lib/widgets/forms.dart) | What every form does: checks, sends once, shows what is wrong |
 | [`lib/widgets/password_field.dart`](../../../lib/widgets/password_field.dart) | A password that can be shown, and a new one, typed twice |
 | [`lib/widgets/server_line.dart`](../../../lib/widgets/server_line.dart) | Which server the app talks to, and a way to another one |

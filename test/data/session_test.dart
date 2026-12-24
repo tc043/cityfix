@@ -17,6 +17,8 @@ class FullPreferences extends Fake implements SharedPreferences {
   Future<bool> setString(String key, String value) async => throw StateError('Full');
   @override
   Future<bool> remove(String key) async => throw StateError('Full');
+  @override
+  Future<void> reload() async {}
 }
 
 void main() {
@@ -189,6 +191,38 @@ void main() {
     expect(session.expired, isFalse);
     await session.logout();
     expect(session.expired, isFalse);
+  });
+
+  test('leaves the login of another tab alone', () async {
+    await server.join('Ann');
+    await server.join('Bob');
+    // Each tab has read the preferences for itself.
+    Future<Session> openTab() {
+      SharedPreferences.resetStatic();
+      return open();
+    }
+
+    Future<String?> kept() async => (await openTab()).account?.name;
+
+    final anns = await openTab();
+    final bobs = await openTab();
+    await login(anns, 'Ann');
+    expect(await kept(), 'Ann');
+    await login(bobs, 'Bob');
+    expect(await kept(), 'Bob');
+
+    anns.accountChanged(await anns.client.rename('Ann Lee'));
+    expect(await kept(), 'Bob');
+    server.db.execute("DELETE FROM sessions WHERE user_id = ?", [anns.account!.id]);
+    await anns.refresh();
+    expect(anns.expired, isTrue);
+    expect(await kept(), 'Bob');
+
+    // The last login counts, and its end too.
+    await login(anns, 'Ann');
+    expect(await kept(), 'Ann Lee');
+    await anns.logout();
+    expect(await kept(), isNull);
   });
 
   test('does not mix up two users when an answer is late', () async {

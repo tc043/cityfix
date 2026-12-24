@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:cityfix/data/outbox.dart';
 import 'package:cityfix/data/report_events.dart';
 import 'package:cityfix/screens/report_form_screen.dart';
+import 'package:cityfix/screens/login_screen.dart';
 import 'package:cityfix/screens/report_screen.dart';
 import 'package:cityfix/widgets/problem.dart';
 import 'package:cityfix/widgets/report_card.dart';
@@ -334,6 +335,15 @@ void main() {
       }
       await harness.openPage(page);
       expect(find.text('Waiting to be sent'), findsNWidgets(2));
+      // Their photos are not decoded again whenever the list is.
+      ImageProvider photo() => tester.widget<Image>(find.byType(Image).first).image;
+      final before = photo();
+      harness.read<ReportEvents>().changed();
+      await harness.settle();
+      expect(
+        await photo().obtainKey(ImageConfiguration.empty),
+        await before.obtainKey(ImageConfiguration.empty),
+      );
       expect(find.text('First'), findsOneWidget);
       expect(find.text('3.10000, 101.60000'), findsNWidgets(2));
       await harness.tap(find.byTooltip('Remove this report'));
@@ -373,6 +383,39 @@ void main() {
       await harness.tap(find.byTooltip('Remove this report'));
       await harness.tap('Remove');
       expect(find.text('Hole'), findsNothing);
+    });
+
+    testWidgets('that are being sent say so, and can not be removed then', (tester) async {
+      final server = UnsteadyServer();
+      final harness = await Harness.start(tester, name: 'Ann', server: server, offline: true);
+      final outbox = harness.read<Outbox>();
+      await outbox.send(
+        NewReport(
+          id: '0123456789abcdef',
+          description: 'Hole',
+          latitude: 3.1,
+          longitude: 101.6,
+          createdAt: DateTime.now(),
+        ),
+      );
+      await harness.openPage(page);
+      final remove = find.widgetWithIcon(IconButton, Icons.delete_outline);
+      await harness.tap(remove);
+      // The user is still thinking when it is sent, and nobody may see it after that.
+      server.offline = false;
+      final late = server.late['PUT'] = Completer<void>();
+      unawaited(outbox.sendWaiting());
+      await tester.pump();
+      expect(find.text('Being sent…'), findsOneWidget);
+      expect(tester.widget<IconButton>(remove).onPressed, isNull);
+      await harness.tap('Remove');
+      expect(find.text('Hole'), findsNothing);
+      server.refused = 'DELETE';
+      late.complete();
+      await harness.settle();
+      expect(find.textContaining('could not be removed'), findsOneWidget);
+      // It is in the list like any other.
+      expect(shown(tester), ['Hole']);
     });
 
     testWidgets('are there once when only the answer got lost', (tester) async {
@@ -729,6 +772,31 @@ void main() {
         expect(shown(tester), isEmpty);
       });
     }
+
+    testWidgets('that goes while the login is above it leaves the login there', (tester) async {
+      final server = UnsteadyServer();
+      final harness = await Harness.start(tester, name: 'Ann', server: server);
+      final [report] = await addReports(harness.session.client, 1);
+      await harness.tap('Reports');
+      await harness.session.client.removeReport(report.id);
+      final wait = server.late['GET ${TestServer.address}/api/reports/'] = Completer();
+      await tester.tap(find.text('Problem 1'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      server.db.execute('DELETE FROM sessions');
+      await harness.session.refresh();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      wait.complete();
+      await harness.settle();
+      expect(find.byType(LoginScreen), findsOneWidget);
+      server.late.clear();
+      await harness.session.login(email: 'ann@example.org', password: 'password of Ann');
+      await harness.settle();
+      expect(find.byType(LoginScreen), findsNothing);
+      expect(find.byType(ReportScreen), findsNothing);
+      expect(find.byType(ReportList), findsOneWidget);
+    });
 
     testWidgets('that can not be loaded can be tried again', (tester) async {
       final harness = await Harness.start(tester, name: 'Ann');
