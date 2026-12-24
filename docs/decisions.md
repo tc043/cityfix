@@ -155,5 +155,5 @@ language lacks, and no code is generated. A text can count in its own way: Malay
 
 The app follows the phone until the user chooses, and is in English on a phone in any other language.
 
-It costs: whoever translates has to edit Dart. And the browser loads what Material says in all of its
-languages, not only in ours.
+It costs: whoever translates has to edit Dart. A browser also loads what Flutter itself says in all of its
+languages, not only in ours: 83 kB, compressed.

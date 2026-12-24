@@ -137,8 +137,7 @@ class MalayAppTexts extends MalayTexts implements AppTexts {
       'Laporan anda tidak dapat dihantar sekarang. CityFix menyimpannya dan akan menghantarnya '
       'kemudian.';
   @override
-  String get stillSending =>
-      'Laporan anda masih dihantar. Jika gagal, laporan itu akan hilang.';
+  String get stillSending => 'Laporan anda masih dihantar. Jika gagal, laporan itu akan hilang.';
   @override
   String get formWillBeLost => 'Apa yang anda isi di sini akan hilang.';
   @override

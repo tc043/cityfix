@@ -62,6 +62,7 @@ class _LoginScreenState extends State<LoginScreen> with FormSender {
       form: form,
       alignment: Alignment.center,
       children: [
+        const _OtherLanguages(),
         const Center(child: _Logo()),
         TextFormField(
           controller: _email,
@@ -93,19 +94,18 @@ class _LoginScreenState extends State<LoginScreen> with FormSender {
         ),
         // The app for browsers comes from its server, and a browser lets it talk to no other.
         if (!kIsWeb) ServerLine(enabled: !busy),
-        const _OtherLanguages(),
       ],
     ),
   );
 }
 
-/// The other languages by their own names, for those who can't read this one.
+/// The other languages by their own names. They come first, for those who can't read this one.
 class _OtherLanguages extends StatelessWidget {
   const _OtherLanguages();
 
   @override
   Widget build(BuildContext context) => Wrap(
-    alignment: WrapAlignment.center,
+    alignment: WrapAlignment.end,
     children: [
       for (final locale in AppTexts.locales)
         if (AppTexts.of(locale) case final other when other != context.texts)
