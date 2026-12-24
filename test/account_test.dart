@@ -11,6 +11,7 @@ import 'package:cityfix/screens/notices_screen.dart';
 import 'package:cityfix/screens/password_screen.dart';
 import 'package:cityfix/screens/profile_tab.dart';
 import 'package:cityfix/screens/register_screen.dart';
+import 'package:cityfix/texts/english.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
@@ -230,7 +231,7 @@ void main() {
         'cityfix.example.org:port': null,
       };
       cases.forEach((typed, expected) {
-        final problem = checkServer(typed);
+        final problem = checkServer(typed)?.call(const EnglishAppTexts());
         if (expected == null) {
           expect(problem, contains('enter an address'), reason: typed);
           expect(parseServer(typed), isNull, reason: typed);
@@ -733,7 +734,7 @@ void main() {
 
     testWidgets('says what is wrong with a photo', (tester) async {
       final app = await start(tester);
-      app.device.photoProblem = const PhotoException('CityFix may not use the camera.');
+      app.device.photoProblem = PhotoException((_) => 'CityFix may not use the camera.');
       await app.tap('Take a photo');
       expect(find.text('CityFix may not use the camera.'), findsOneWidget);
       expect(_isOn(tester, _button('Save')), isFalse);

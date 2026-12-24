@@ -132,9 +132,9 @@ class _ReportListState extends State<ReportList> {
   }
 
   String get _empty => switch (widget.status) {
-    _ when widget.mine => 'You have not reported anything yet.',
-    null => 'Nothing has been reported yet.',
-    final status => 'No reports are ${context.texts.status(status).toLowerCase()}.',
+    _ when widget.mine => context.texts.nothingReportedByYou,
+    null => context.texts.nothingReported,
+    final status => context.texts.noReportsWith(status),
   };
 
   @override

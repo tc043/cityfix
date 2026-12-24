@@ -3,6 +3,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:cityfix/data/photo.dart';
+import 'package:cityfix/texts/english.dart';
 import 'package:cityfix_shared/cityfix_shared.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart';
@@ -127,7 +128,13 @@ void main() {
     ]) {
       await expectLater(
         shrinkPhoto(bytes),
-        throwsA(isA<PhotoException>().having((e) => '$e', 'message', contains("can't open"))),
+        throwsA(
+          isA<PhotoException>().having(
+            (e) => e.message(const EnglishAppTexts()),
+            'message',
+            contains("can't open"),
+          ),
+        ),
       );
     }
   });

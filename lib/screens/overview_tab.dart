@@ -262,7 +262,9 @@ class _Spread extends StatelessWidget {
               ),
             ),
           ),
-          for (final MapEntry(key: status, value: count) in stats.byStatus.entries)
+          for (final MapEntry(key: status, value: count) in stats.byStatus.entries.where(
+            (entry) => entry.key != ReportStatus.other || entry.value > 0,
+          ))
             MergeSemantics(
               child: Row(
                 spacing: 12,
@@ -335,14 +337,17 @@ class _Trend extends StatelessWidget {
                 showSelectedIcon: false,
                 segments: [
                   for (final period in periods)
-                    ButtonSegment(value: period, label: Text(period.label)),
+                    ButtonSegment(value: period, label: Text(period.label(context.texts))),
                 ],
                 selected: {period},
                 onSelectionChanged: (selected) => onPeriod(selected.single),
               ),
             ),
           ),
-          TrendChart(TrendBar.of(period, _last(period)), key: ValueKey((period, days))),
+          TrendChart(
+            TrendBar.of(context.texts, period, _last(period)),
+            key: ValueKey((period, days)),
+          ),
           // As high as the longest of them, so that the page does not jump.
           IndexedStack(
             index: period.index,

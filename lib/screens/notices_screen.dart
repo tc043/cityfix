@@ -199,7 +199,7 @@ class _NoticeTile extends StatelessWidget {
           ),
         ],
       ),
-      subtitle: Text([if (isNew) 'New', describeTime(notice.createdAt)].join(' · ')),
+      subtitle: Text([if (isNew) 'New', describeTime(context.texts, notice.createdAt)].join(' · ')),
       onTap: switch (notice.reportId) {
         final id? => () => Navigator.push(
           context,

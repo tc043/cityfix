@@ -4,6 +4,7 @@ import 'package:cityfix_shared/cityfix_shared.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../screens/report_screen.dart';
+import '../texts/texts.dart';
 import 'avatar.dart';
 import 'messages.dart';
 import 'place.dart';
@@ -47,7 +48,10 @@ class ReportCard extends StatelessWidget {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   StatusChip(report.status),
-                  Text(describeTime(report.createdAt), style: TextStyle(color: gray)),
+                  Text(
+                    describeTime(context.texts, report.createdAt),
+                    style: TextStyle(color: gray),
+                  ),
                 ],
               ),
               Text(
@@ -72,7 +76,7 @@ class ReportCard extends StatelessWidget {
                   VoteButton(report),
                   MergeSemantics(
                     child: Tooltip(
-                      message: 'Comments',
+                      message: context.texts.comments,
                       child: TextButton.icon(
                         style: TextButton.styleFrom(foregroundColor: gray),
                         onPressed: () => _open(context, atComments: true),

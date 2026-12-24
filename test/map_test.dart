@@ -5,6 +5,7 @@ import 'package:cityfix/data/device.dart';
 import 'package:cityfix/data/report_events.dart';
 import 'package:cityfix/screens/map_tab.dart';
 import 'package:cityfix/screens/report_screen.dart';
+import 'package:cityfix/texts/english.dart';
 import 'package:cityfix/theme.dart';
 import 'package:cityfix/widgets/map_tiles.dart';
 import 'package:cityfix/widgets/pin_groups.dart';
@@ -190,7 +191,7 @@ void main() {
     Future<void> ask(NoPlace reason) async {
       app.device.reason = reason;
       await app.tap(find.byTooltip('My location'));
-      expect(find.text(reason.message), findsOneWidget);
+      expect(find.text(reason.message(const EnglishAppTexts())), findsOneWidget);
     }
 
     for (final reason in [NoPlace.off, NoPlace.denied]) {
@@ -491,7 +492,7 @@ void main() {
     expect(find.textContaining("Can't reach CityFix"), findsOneWidget);
     app.device.place = null;
     await app.tap(find.byTooltip('My location'));
-    expect(find.text(NoPlace.denied.message), findsOneWidget);
+    expect(find.text(NoPlace.denied.message(const EnglishAppTexts())), findsOneWidget);
   });
 
   for (final brightness in Brightness.values) {

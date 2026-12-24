@@ -10,6 +10,7 @@ import 'package:cityfix/data/report_events.dart';
 import 'package:cityfix/screens/edit_profile_screen.dart';
 import 'package:cityfix/screens/login_screen.dart';
 import 'package:cityfix/screens/report_form_screen.dart';
+import 'package:cityfix/texts/english.dart';
 import 'package:cityfix/widgets/forms.dart';
 import 'package:cityfix/widgets/map_tiles.dart';
 import 'package:flutter/services.dart';
@@ -106,7 +107,7 @@ void main() {
       device: device,
     );
     await harness.openForm();
-    device.photoProblem = const PhotoException('CityFix may not use the camera.');
+    device.photoProblem = PhotoException((_) => 'CityFix may not use the camera.');
     await harness.tap('Take a photo');
     expect(find.text('CityFix may not use the camera.'), findsOneWidget);
     await harness.tap(sendButton);
@@ -169,7 +170,7 @@ void main() {
           ..place = null
           ..reason = reason;
         await harness.openForm();
-        expect(find.textContaining(reason.message), findsOneWidget);
+        expect(find.textContaining(reason.message(const EnglishAppTexts())), findsOneWidget);
         await harness.type('What is the problem?', 'Hole');
         await harness.tap(sendButton);
         expect(find.text('Please tap the map where the problem is.'), findsOneWidget);
@@ -235,7 +236,7 @@ void main() {
       await harness.tap('My location');
       await harness.wait();
       expect(harness.center, penang);
-      expect(find.textContaining(NoPlace.off.message), findsNothing);
+      expect(find.textContaining(NoPlace.off.message(const EnglishAppTexts())), findsNothing);
     });
 
     testWidgets('opens the settings if they are the reason', (tester) async {

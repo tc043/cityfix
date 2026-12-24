@@ -123,7 +123,7 @@ class _CommentsState extends State<Comments> {
       // Below the text, which is still there to be sent again.
       final isLoggedOut = error is ApiException && error.isLoggedOut;
       // Or the login is above this page now, and says it.
-      if (mounted && !isLoggedOut) setState(() => _error = describeError(error));
+      if (mounted && !isLoggedOut) setState(() => _error = describeError(context.texts, error));
       if (error is ApiException) events.changed();
     }
     if (mounted) setState(() => _sending = false);
@@ -132,9 +132,9 @@ class _CommentsState extends State<Comments> {
   Future<void> _remove(Comment comment) async {
     final sure = await confirm(
       context,
-      title: 'Delete this comment?',
-      text: "This can't be undone.",
-      action: 'Delete',
+      title: context.texts.deleteCommentQuestion,
+      text: context.texts.cantBeUndone,
+      action: context.texts.delete,
     );
     if (!sure || !mounted) return;
     final events = context.read<ReportEvents>();
@@ -159,7 +159,7 @@ class _CommentsState extends State<Comments> {
       _pager.remove(comment);
     } else {
       setState(() {});
-      showMessage(context, describeError(failure), isError: true);
+      showMessage(context, describeError(context.texts, failure), isError: true);
     }
   }
 
@@ -193,7 +193,7 @@ class _CommentsState extends State<Comments> {
                               key: _title,
                               padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
                               child: Text(
-                                'Comments (${widget.report.comments})',
+                                context.texts.commentsTitle(widget.report.comments),
                                 style: Theme.of(context).textTheme.titleMedium,
                               ),
                             ),
@@ -216,7 +216,7 @@ class _CommentsState extends State<Comments> {
                             itemCount: comments.length + 1,
                             itemBuilder: (context, index) {
                               if (index == comments.length) {
-                                return PagerEnd(_pager, empty: 'No comments yet.');
+                                return PagerEnd(_pager, empty: context.texts.noComments);
                               }
                               final comment = comments[index];
                               return _CommentLine(
@@ -249,9 +249,7 @@ class _CommentsState extends State<Comments> {
       listenable: _text,
       builder: (_, page) => UnsavedGuard(
         unsaved: _text.text.trim().isNotEmpty,
-        text: _sending
-            ? 'Your comment is still being sent. If that fails, it will be lost.'
-            : 'What you entered here will be lost.',
+        text: _sending ? context.texts.commentBeingSent : null,
         child: page!,
       ),
       child: page,
@@ -266,7 +264,7 @@ class _CommentsState extends State<Comments> {
         Expanded(
           child: LongTextField(
             controller: _text,
-            label: 'Write a comment',
+            label: context.texts.writeComment,
             maxLength: maxCommentLength,
             error: _error,
             enabled: !_sending,
@@ -280,7 +278,7 @@ class _CommentsState extends State<Comments> {
         ListenableBuilder(
           listenable: _text,
           builder: (context, _) => IconButton(
-            tooltip: 'Send',
+            tooltip: context.texts.send,
             onPressed: _sending || _text.text.trim().isEmpty ? null : _send,
             icon: _sending
                 ? const SizedBox.square(dimension: 24, child: CircularProgressIndicator())
@@ -322,7 +320,7 @@ class _CommentLine extends StatelessWidget {
                   style: theme.textTheme.titleSmall,
                 ),
                 Text(
-                  describeTime(comment.createdAt),
+                  describeTime(context.texts, comment.createdAt),
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
@@ -334,7 +332,7 @@ class _CommentLine extends StatelessWidget {
           ),
           if (mayRemove)
             IconButton(
-              tooltip: 'Delete comment',
+              tooltip: context.texts.deleteComment,
               onPressed: onRemove,
               icon: const Icon(Icons.delete_outline),
             )

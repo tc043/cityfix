@@ -125,7 +125,7 @@ void main() {
     expect(phone.waiting, isEmpty);
   });
 
-  for (final status in [401, 404, 429, 500, 503]) {
+  for (final status in [401, 404, 426, 429, 500, 503]) {
     outboxTest('keeps a report for later after an answer of $status', (tester, phone) async {
       phone.network.before = (_) async => refusal(status, 'Not now');
       expect(await phone.outbox.send(report('Pothole')), isFalse);
@@ -187,6 +187,23 @@ void main() {
       expect(phone.waiting, isEmpty);
     });
   }
+
+  outboxTest('waits until the app was updated', (tester, phone) async {
+    phone.network.before = (_) async => refusal(426, 'Too old');
+    expect(await phone.outbox.send(report('Pothole')), isFalse);
+    phone.network.before = (_) async => unreadable;
+    expect(await phone.outbox.send(report('Lamp')), isFalse);
+    await tester.pump(Outbox.interval);
+    expect(phone.waiting, ['Pothole', 'Lamp']);
+    expect(phone.outbox.refused, isEmpty);
+
+    phone.close();
+    phone.network.before = null;
+    await phone.open();
+    await tester.pump();
+    expect(phone.arrived, ['Pothole', 'Lamp']);
+    expect(phone.waiting, isEmpty);
+  });
 
   outboxTest('is not held up by one that the server fails with', (tester, phone) async {
     phone.server.offline = true;

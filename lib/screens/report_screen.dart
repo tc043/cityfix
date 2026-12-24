@@ -94,7 +94,7 @@ class _ReportScreenState extends State<ReportScreen> {
       failure = error;
     }
     if (!mounted || _gone || question != _question) return;
-    if (_isGone(failure)) return _leave(describeError(failure!));
+    if (_isGone(failure)) return _leave(describeError(context.texts, failure!));
     final before = _report;
     setState(() {
       _loading = false;
@@ -133,10 +133,10 @@ class _ReportScreenState extends State<ReportScreen> {
       await change();
     } on Exception catch (error) {
       if (!mounted || _gone) return;
-      if (_isGone(error)) return _leave(describeError(error));
+      if (_isGone(error)) return _leave(describeError(context.texts, error));
       // The user is no longer one of the staff, and has to see that.
       if (error is ApiException && error.statusCode == 403) unawaited(_session.refresh());
-      showMessage(context, describeError(error), isError: true);
+      showMessage(context, describeError(context.texts, error), isError: true);
     }
     if (mounted) setState(() => _busy = false);
   }

@@ -1,6 +1,7 @@
 import 'package:cityfix_shared/cityfix_shared.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../texts/texts.dart';
 import 'messages.dart';
 
 /// What a page shows when it could not load.
@@ -19,8 +20,8 @@ class Problem extends StatelessWidget {
         spacing: 16,
         children: [
           Icon(_icon(error), size: 48, color: Theme.of(context).colorScheme.outline),
-          Text(describeError(error), textAlign: TextAlign.center),
-          FilledButton.tonal(onPressed: onRetry, child: const Text('Try again')),
+          Text(describeError(context.texts, error), textAlign: TextAlign.center),
+          FilledButton.tonal(onPressed: onRetry, child: Text(context.texts.tryAgain)),
         ],
       ),
     ),
@@ -53,7 +54,7 @@ class ProblemLine extends StatelessWidget {
               const SizedBox(width: 12),
               Expanded(
                 child: Text(
-                  '${describeError(error)} What you see here may be out of date.',
+                  '${describeError(context.texts, error)} ${context.texts.mayBeOutOfDate}',
                   style: TextStyle(color: colors.onErrorContainer),
                 ),
               ),
@@ -61,7 +62,7 @@ class ProblemLine extends StatelessWidget {
               if (MediaQuery.textScalerOf(context).scale(1) > 1.3)
                 IconButton(
                   onPressed: onRetry,
-                  tooltip: 'Try again',
+                  tooltip: context.texts.tryAgain,
                   color: colors.onErrorContainer,
                   icon: const Icon(Icons.refresh),
                 )
@@ -69,7 +70,7 @@ class ProblemLine extends StatelessWidget {
                 TextButton(
                   onPressed: onRetry,
                   style: TextButton.styleFrom(foregroundColor: colors.onErrorContainer),
-                  child: const Text('Try again'),
+                  child: Text(context.texts.tryAgain),
                 ),
             ],
           ),
@@ -79,4 +80,9 @@ class ProblemLine extends StatelessWidget {
   }
 }
 
-IconData _icon(Object error) => error is OfflineException ? Icons.cloud_off : Icons.error_outline;
+IconData _icon(Object error) => switch (error) {
+  OfflineException() => Icons.cloud_off,
+  // The app or the server is too old.
+  MismatchException() || ApiException(statusCode: 426) => Icons.system_update_alt,
+  _ => Icons.error_outline,
+};

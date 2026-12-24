@@ -181,7 +181,7 @@ class _MapTabState extends State<MapTab> {
       final device = context.read<Device>();
       showMessage(
         context,
-        reason.message,
+        reason.message(context.texts),
         isError: true,
         action: reason != NoPlace.notFound && device.hasSettings
             ? SnackBarAction(
@@ -304,7 +304,7 @@ class _MapTabState extends State<MapTab> {
               ],
             ),
           ),
-          const _Legend(),
+          _Legend(hasOther: _pins?.any((pin) => pin.status == ReportStatus.other) ?? false),
         ],
       ),
     );
@@ -435,7 +435,10 @@ class _Note extends StatelessWidget {
 
 /// What the signs mean. Rejected reports are not on the map.
 class _Legend extends StatelessWidget {
-  const _Legend();
+  const _Legend({required this.hasOther});
+
+  /// Whether there is a pin with a status that this version does not know.
+  final bool hasOther;
 
   @override
   Widget build(BuildContext context) {
@@ -447,8 +450,8 @@ class _Legend extends StatelessWidget {
         spacing: 16,
         runSpacing: 4,
         children: [
-          for (final status in ReportStatus.known)
-            if (status != ReportStatus.rejected)
+          for (final status in ReportStatus.values)
+            if (status != ReportStatus.rejected && (status != ReportStatus.other || hasOther))
               Row(
                 mainAxisSize: MainAxisSize.min,
                 spacing: 6,

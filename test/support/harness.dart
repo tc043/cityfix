@@ -21,6 +21,9 @@ import 'real_things.dart';
 export 'package:cityfix_server/testing.dart';
 export 'package:cityfix_shared/cityfix_shared.dart';
 
+/// The names of the days and months. An app loads them with its first page.
+Future<void> loadDates() => GlobalMaterialLocalizations.delegate.load(const Locale('en'));
+
 /// A white PNG of one pixel.
 final onePixel = base64Decode(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGP4DwQACfsD/fteaysAAAAASUVORK5CYII=',
@@ -104,6 +107,7 @@ class Harness {
   }) async {
     final harness = Harness._(tester, server ?? TestServer(), device ?? FakeDevice());
     await tester.runAsync(loadFonts);
+    await loadDates();
     PhotosFrom.client = harness.server.httpClient;
     imageCache
       ..clear()

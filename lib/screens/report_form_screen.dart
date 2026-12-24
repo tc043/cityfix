@@ -67,7 +67,13 @@ class _ReportFormScreenState extends State<ReportFormScreen> with FormSender {
       );
     } on Exception catch (error) {
       if (route.isActive) rethrow;
-      if (navigator.mounted) showMessage(navigator.context, describeError(error), isError: true);
+      if (navigator.mounted) {
+        showMessage(
+          navigator.context,
+          describeError(navigator.context.texts, error),
+          isError: true,
+        );
+      }
       return;
     }
     if (navigator.mounted) {
