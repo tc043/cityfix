@@ -116,6 +116,9 @@ Without `android/key.properties`, a release build stops and says so. `CITYFIX_DE
 debug key, to try it. Flutter's template does that without a word, and then the app can never be updated with
 a real key: people have to remove it first, with all that waits in it.
 
+The release on GitHub does the same: without the key among the secrets of the repository, it has no app for
+Android, and its notes say so.
+
 It costs: one more step before the first release.
 
 ## D-13. The app is not in the phone's backup
@@ -145,7 +148,8 @@ It costs: the reports of the old project are not in the app any more.
 the server and uses it over the network, and opens the app for browsers in Chrome: the old one was a blank
 page, and no test saw it.
 
-It costs: a few minutes. The Android build is left out unless asked for, since it needs the Android SDK.
+It costs: a few minutes. The Android build and Docker are left out unless asked for, since not everyone has the
+Android SDK, or Docker and the ports 80 and 443.
 
 ## D-17. The app is `io.github.tc043.cityfix`
 
