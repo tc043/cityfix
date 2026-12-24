@@ -60,10 +60,9 @@ extension on Harness {
     await wait();
   }
 
-  /// A tap on the map could be the first of two, and the address is asked for a moment later.
+  /// A tap on the map could be the first of two.
   Future<void> wait() async {
     await tester.pump(const Duration(milliseconds: 400));
-    await tester.pump(const Duration(seconds: 1));
     await settle();
   }
 
@@ -219,23 +218,26 @@ void main() {
       expect(find.textContaining(NoPlace.off.message), findsNothing);
     });
 
-    testWidgets('has its address asked for once, and does not wait for it', (tester) async {
-      final device = SlowDevice()
-        ..place = null
-        ..findingAddress = Completer();
+    testWidgets('has its address asked for at once, and does not wait for it', (tester) async {
+      final device = SlowDevice()..place = null;
       final harness = await Harness.start(tester, name: 'Ann', device: device);
-      await harness.openForm();
-      await harness.type('What is the problem?', 'Hole');
-      await tester.ensureVisible(map);
-      await harness.settle();
-      for (var i = 0; i < 4; i++) {
-        await tester.tapAt(tester.getCenter(map) + Offset(20.0 * i, 0));
-        await tester.pump(const Duration(milliseconds: 400));
+      for (final isSlow in [false, true]) {
+        if (isSlow) device.findingAddress = Completer();
+        await harness.openForm();
+        await harness.type('What is the problem?', 'Hole');
+        await tester.ensureVisible(map);
+        await harness.settle();
+        await tester.tapAt(tester.getCenter(map));
+        await tester.pump(const Duration(milliseconds: 300));
+        await tester.ensureVisible(sendButton);
+        await tester.pump();
+        await tester.tap(sendButton);
+        await harness.settle();
+        expect((await harness.reports).first.address, isSlow ? isNull : device.address);
+        // The message lies on the button for a moment.
+        await tester.pump(const Duration(seconds: 5));
+        await harness.settle();
       }
-      await harness.wait();
-      expect(device.asked, hasLength(1));
-      await harness.tap(sendButton);
-      expect((await harness.reports).single.address, isNull);
       device.findingAddress!.complete();
       await harness.settle();
     });
@@ -247,13 +249,15 @@ void main() {
       final harness = await Harness.start(tester, name: 'Ann', device: device);
       await harness.openForm();
       await harness.tapMap();
-      await tester.tapAt(tester.getCenter(map) - const Offset(80, 0));
-      await tester.pump(const Duration(milliseconds: 400));
-      device.findingAddress!.complete();
-      await tester.pump();
-      await tester.pump();
+      final first = device.findingAddress!;
+      final second = device.findingAddress = Completer();
+      await harness.tapMap(const Offset(-80, 0));
+      expect(device.asked, hasLength(2));
+      first.complete();
+      await harness.settle();
       expect(find.text(device.address!), findsNothing);
-      await harness.wait();
+      second.complete();
+      await harness.settle();
       expect(find.text(device.address!), findsOneWidget);
     });
   });

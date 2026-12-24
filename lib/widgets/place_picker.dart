@@ -27,9 +27,6 @@ class PlacePicker extends StatefulWidget {
 }
 
 class _PlacePickerState extends State<PlacePicker> {
-  /// After a tap, the user may tap again to be more exact.
-  static const _standsStill = Duration(milliseconds: 700);
-
   final _map = MapController();
   Place? _place;
 
@@ -38,11 +35,9 @@ class _PlacePickerState extends State<PlacePicker> {
   bool _isTapped = false;
   bool _locating = false;
   NoPlace? _notFound;
-  Timer? _timer;
 
   @override
   void dispose() {
-    _timer?.cancel();
     _map.dispose();
     super.dispose();
   }
@@ -79,8 +74,7 @@ class _PlacePickerState extends State<PlacePicker> {
     final place = (point: point, address: null, isTapped: isTapped);
     setState(() => _place = place);
     widget.onChanged(place);
-    _timer?.cancel();
-    _timer = Timer(_standsStill, () => _findAddress(place));
+    unawaited(_findAddress(place));
   }
 
   Future<void> _findAddress(Place place) async {
