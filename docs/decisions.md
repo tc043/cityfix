@@ -146,3 +146,14 @@ the server and uses it over the network, and opens the app for browsers in Chrom
 page, and no test saw it.
 
 It costs: a few minutes. The Android build is left out unless asked for, since it needs the Android SDK.
+
+## D-23. What the app says is in Dart classes, one for each language
+
+Flutter's way is ARB files, from which a tool writes the code. Here a language is a class in `lib/texts` and
+one in `shared/lib/src/texts`. The server uses the same as the app. The analyzer names every text that a
+language lacks, and no code is generated. A text can count in its own way: Malay has no plural forms.
+
+The app follows the phone until the user chooses, and is in English on a phone in any other language.
+
+It costs: whoever translates has to edit Dart. And the browser loads what Material says in all of its
+languages, not only in ours.

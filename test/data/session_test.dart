@@ -73,6 +73,36 @@ void main() {
     }
   });
 
+  test('the server answers everyone in the language of the app', () async {
+    await server.join('Ann');
+    final session = await open()
+      ..language = 'ms';
+    Matcher says(String text) =>
+        throwsA(isA<ApiException>().having((error) => error.message, 'message', text));
+
+    await expectLater(
+      session.login(email: 'ann@example.org', password: 'x'),
+      says('E-mel atau kata laluan salah'),
+    );
+    final answer = Completer<void>();
+    network.before = (_) async {
+      await answer.future;
+      return null;
+    };
+    final entering = login(session, 'Ann');
+    // The user chooses another one while the server takes its time.
+    session.language = 'en';
+    answer.complete();
+    await entering;
+    await expectLater(session.client.rename(''), says('Please enter your name'));
+    session.language = 'ms';
+    await expectLater(session.client.rename(''), says('Sila masukkan nama anda'));
+    await session.logout();
+    await expectLater(session.client.me(), says('Sila log masuk semula'));
+    await session.changeServer(Uri.parse('http://other.test'));
+    expect(session.client.language, 'ms');
+  });
+
   test('stays logged in without a network', () async {
     await server.join('Ann');
     await login(await open(), 'Ann');

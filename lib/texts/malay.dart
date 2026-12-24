@@ -121,13 +121,13 @@ class MalayAppTexts extends MalayTexts implements AppTexts {
   String get askDeleteReport => 'Padam laporan ini?';
   @override
   String get deletesCommentsToo =>
-      'Komen dan undiannya juga akan dipadam. Tindakan ini tidak boleh dibatalkan.';
+      'Komen dan undiannya juga akan dipadam. Tindakan ini tidak boleh dibuat asal.';
   @override
   String get reportDeleted => 'Laporan sudah dipadam';
   @override
   String get whatIsTheProblem => 'Apakah masalahnya?';
   @override
-  String get tapThePlace => 'Sila ketik tempat masalah itu pada peta.';
+  String get tapThePlace => 'Sila ketik peta di tempat masalah itu.';
   @override
   String get sendReport => 'Hantar laporan';
   @override
@@ -138,7 +138,7 @@ class MalayAppTexts extends MalayTexts implements AppTexts {
       'kemudian.';
   @override
   String get stillSending =>
-      'Laporan anda masih sedang dihantar. Jika gagal, laporan itu akan hilang.';
+      'Laporan anda masih dihantar. Jika gagal, laporan itu akan hilang.';
   @override
   String get formWillBeLost => 'Apa yang anda isi di sini akan hilang.';
   @override
