@@ -613,6 +613,28 @@ void main() {
       expect(find.widgetWithText(StatusChip, 'Resolved'), findsOneWidget);
     });
 
+    testWidgets('loses the buttons for staff when the user is none any more', (tester) async {
+      for (final tries in ['Change status', 'Delete comment']) {
+        final harness = await Harness.start(tester, name: 'Mo', role: Role.moderator);
+        final ben = await harness.server.join('Ben');
+        final [report] = await addReports(ben, 1);
+        await ben.addComment(report.id, 'Mine');
+        await harness.openPage(ReportScreen(id: report.id));
+        harness.server.db.execute("UPDATE users SET role = 'user'");
+        if (tries == 'Change status') {
+          await harness.tap(tries);
+          await harness.tap(find.widgetWithText(MenuItemButton, 'Resolved'));
+        } else {
+          await harness.tap(find.byTooltip(tries));
+          await harness.tap('Delete');
+        }
+        expect(find.textContaining("can't do that"), findsOneWidget);
+        expect(find.text('Change status'), findsNothing);
+        expect(find.byTooltip('Delete this report'), findsNothing);
+        expect(find.byTooltip('Delete comment'), findsNothing);
+      }
+    });
+
     testWidgets('of somebody else can not be changed or deleted', (tester) async {
       final harness = await Harness.start(tester, name: 'Ann');
       final [report] = await addReports(await harness.server.join('Ben'), 1);

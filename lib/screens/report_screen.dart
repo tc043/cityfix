@@ -52,7 +52,8 @@ class _ReportScreenState extends State<ReportScreen> {
   bool _busy = false;
   bool _gone = false;
 
-  CityFixClient get _client => context.read<Session>().client;
+  Session get _session => context.read();
+  CityFixClient get _client => _session.client;
 
   @override
   void initState() {
@@ -130,6 +131,8 @@ class _ReportScreenState extends State<ReportScreen> {
     } on Exception catch (error) {
       if (!mounted || _gone) return;
       if (_isGone(error)) return _leave(describeError(error));
+      // The user is no longer one of the staff, and has to see that.
+      if (error is ApiException && error.statusCode == 403) unawaited(_session.refresh());
       showMessage(context, describeError(error), isError: true);
     }
     if (mounted) setState(() => _busy = false);

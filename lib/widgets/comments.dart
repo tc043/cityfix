@@ -130,13 +130,16 @@ class _CommentsState extends State<Comments> {
     );
     if (!sure || !mounted) return;
     final events = context.read<ReportEvents>();
+    final session = context.read<Session>();
     setState(() => _leaving.add(comment.id));
     Object? failure;
     try {
-      await context.read<Session>().client.removeComment(comment.id);
+      await session.client.removeComment(comment.id);
     } on ApiException catch (error) {
       // Somebody else was faster.
       if (error.statusCode != 404) failure = error;
+      // The user is no longer one of the staff, and has to see that.
+      if (error.statusCode == 403) unawaited(session.refresh());
     } on Exception catch (error) {
       failure = error;
     }
