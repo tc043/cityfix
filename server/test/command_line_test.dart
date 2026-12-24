@@ -200,6 +200,23 @@ void main() {
     expect((await restored.stats()).total, lessThanOrEqualTo(sent));
   });
 
+  test('a backup takes nothing away, and one that fails leaves nothing', () async {
+    await run(['sample'], 0, contains('Log in'));
+    final copy = '$data.copy', part = File('$data.copy.part')..writeAsStringSync('A letter');
+    await run(['backup', copy], 1, startsWith('${part.path} is there already.'));
+    expect(part.readAsStringSync(), 'A letter');
+    part.deleteSync();
+    // As if the disk was full: no file may get as large as this copy.
+    final result = await Process.run('sh', [
+      ...['-c', r'''trap "" XFSZ; ulimit -f 100; exec "$@"''', 'sh'],
+      ...[program, '--data', data, 'backup', copy],
+    ]);
+    expect(result.exitCode, 1);
+    expect(result.stderr, startsWith('The database can not do this: '));
+    expect(part.existsSync() || File(copy).existsSync(), isFalse);
+    await run(['backup', copy], 0, 'Copied to $copy');
+  });
+
   test('stops when it is told to, once it has answered', () async {
     final (process, server) = await serve();
     // This takes a moment, because of the password.

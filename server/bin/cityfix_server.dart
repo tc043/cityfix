@@ -250,13 +250,22 @@ class _Backup extends _Command {
     if (!File(target).parent.existsSync()) {
       throw Problem('There is no folder ${File(target).parent.path}.');
     }
+    // If this is stopped half way, there is nothing that looks like a backup.
+    final part = File('$target.part');
+    if (FileSystemEntity.typeSync(part.path) != FileSystemEntityType.notFound) {
+      throw Problem(
+        '${part.path} is there already. If it is from a backup that was stopped, remove it.',
+      );
+    }
     return withData(open: openAsItIs, (db) {
-      // If this is stopped half way, there is nothing that looks like a backup.
-      final part = File('$target.part');
-      if (part.existsSync()) part.deleteSync();
       makePrivateFile(part.path);
-      db.execute('VACUUM INTO ?', [part.path]);
-      part.renameSync(target);
+      try {
+        db.execute('VACUUM INTO ?', [part.path]);
+        part.renameSync(target);
+      } on Object {
+        if (part.existsSync()) part.deleteSync();
+        rethrow;
+      }
       stdout.writeln('Copied to $target');
     });
   }

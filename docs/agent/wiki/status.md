@@ -19,14 +19,14 @@ These are the results of 2026-12-24, on x86-64 Linux with Flutter 3.50.4:
 | Check, and its part of `tool/check.dart` | Result |
 | --- | --- |
 | Tests of the app (`test-app`) | 450 passed |
-| Tests of the server (`test-server`) and of what both use (`test-shared`) | 109 and 19 passed |
+| Tests of the server (`test-server`) and of what both use (`test-shared`) | 110 and 19 passed |
 | The server as a program: accounts, a report with a photo, a role, a backup and a start from it (`real`) | passed |
 | The app for browsers builds (`web`) and starts in Chrome without the rest of the internet (`browser`) | passed |
 | Format and analyzer (`format`, `analyze`) | clean |
 | No Firebase and no keys (`tree`), links and paths (`docs`) | clean |
 | The app for Android builds, and asks for three permissions (`android`) | passed |
 
-Without Android, this took 2 minutes on 4 processors.
+Without Android, this took 2 minutes on 4 processors. On GitHub, all of it passed too.
 
 ## What this doesn't show
 
@@ -34,7 +34,6 @@ Without Android, this took 2 minutes on 4 processors.
   address of a place and the way to the phone's settings are only checked with stand-ins.
 - The versions for iPhone, macOS and Windows were not built. Their folders are what Flutter 3.50 makes, with our
   names, texts, permissions and icons.
-- The workflow on GitHub has not run yet.
 - The Docker image was not built, and the commands for it in
   [the server's README](../../../server/README.md) were not tried: there was no Docker.
 
