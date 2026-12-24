@@ -11,7 +11,6 @@
 .svn/
 .swiftpm/
 migrate_working_dir/
-.env
 
 # IntelliJ related
 *.iml
@@ -32,7 +31,7 @@ migrate_working_dir/
 .flutter-plugins-dependencies
 .pub-cache/
 .pub/
-/build/
+build/
 
 # Symbolication related
 app.*.symbols
@@ -44,3 +43,19 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# What the server keeps
+*.db
+*.db-shm
+*.db-wal
+/shared/pubspec.lock
+/server/out/
+
+# What holds secrets
+.env
+.env.*
+key.properties
+*.jks
+*.keystore
+*.p12
+*.pem

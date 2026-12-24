@@ -28,5 +28,11 @@
 	<string>MainMenu</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
+	<key>CFBundleDisplayName</key>
+	<string>CityFix</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>CityFix only needs this if its server is in your own network.</string>
+	<key>NSLocationUsageDescription</key>
+	<string>CityFix puts your reports on the map where you are, and shows you what is reported around you.</string>
 </dict>
 </plist>

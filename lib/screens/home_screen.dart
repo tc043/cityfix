@@ -1,124 +1,150 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
-import 'package:firebase_messaging/firebase_messaging.dart';
-import 'package:flutter/material.dart';
-import 'package:fluttertoast/fluttertoast.dart';
-import 'tabs/home_tab.dart';
-import 'tabs/report_tab.dart';
-import 'tabs/map_tab.dart';
-import 'tabs/profile_tab.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 
+import '../data/notices.dart';
+import '../data/report_events.dart';
+import 'map_tab.dart';
+import 'overview_tab.dart';
+import 'profile_tab.dart';
+import 'report_form_screen.dart';
+import 'reports_tab.dart';
+
+/// The four tabs. One that was open keeps its place.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
+
+  /// What is older than this loads again when the user comes back to it.
+  @visibleForTesting
+  static Duration oldAfter = const Duration(minutes: 1);
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  int _selectedIndex = 0;
-  DateTime? _lastBackPressed;
-  final PageController _pageController = PageController();
+  static const _tabs = <({String name, IconData icon, Widget page})>[
+    (name: 'Home', icon: Icons.home, page: OverviewTab()),
+    (name: 'Reports', icon: Icons.report, page: ReportsTab()),
+    (name: 'Map', icon: Icons.map, page: MapTab()),
+    (name: 'Profile', icon: Icons.person, page: ProfileTab()),
+  ];
+
+  int _tab = 0;
+  final _opened = {0};
+  DateTime _loaded = DateTime.now();
+  late final AppLifecycleListener _lifecycle;
 
   @override
   void initState() {
     super.initState();
-    _updateFcmToken();
-  }
-
-  Future<void> _updateFcmToken() async {
-    final user = FirebaseAuth.instance.currentUser;
-    if (user == null) return;
-
-    final token = await FirebaseMessaging.instance.getToken();
-    if (token == null) return;
-
-    final doc = FirebaseFirestore.instance.collection('profiles').doc(user.uid);
-    await doc.update({'fcmToken': token});
-  }
-
-
-
-  final List<Widget> _screens = [
-    const HomeTab(),
-    const ReportIssueTab(),
-    const MapTab(),
-    const ProfileTab(),
-  ];
-
-  void _onItemTapped(int index) {
-    setState(() {
-      _selectedIndex = index;
-    });
-    _pageController.jumpToPage(index);
-  }
-
-  Future<void> _showExitToast() async {
-    final now = DateTime.now();
-    if (_lastBackPressed == null || now.difference(_lastBackPressed!) > const Duration(seconds: 2)) {
-      _lastBackPressed = now;
-      Fluttertoast.showToast(
-        msg: 'Press back again to exit',
-        toastLength: Toast.LENGTH_SHORT,
-        gravity: ToastGravity.BOTTOM,
-      );
-    } else {
-      // exit app
-      Navigator.of(context).maybePop();
-    }
+    _lifecycle = AppLifecycleListener(onShow: _loadIfOld);
   }
 
   @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  /// Others report as well, and a phone may keep the app open for days. The tabs keep their place.
+  void _loadIfOld() {
+    final now = DateTime.now();
+    if (now.difference(_loaded) < HomeScreen.oldAfter) return;
+    _loaded = now;
+    context.read<ReportEvents>().changed();
+  }
+
+  void _open(int tab) {
+    // One that opens for the first time loads by itself.
+    if (tab != _tab && _opened.contains(tab)) _loadIfOld();
+    setState(() {
+      _tab = tab;
+      _opened.add(tab);
+    });
+  }
+
+  void _report() =>
+      Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const ReportFormScreen()));
+
+  @override
   Widget build(BuildContext context) {
+    final Size(:width, :height) = MediaQuery.sizeOf(context);
+    final wide = width >= 600;
+    final hasRoom = height >= 480 && width > MediaQuery.textScalerOf(context).scale(160);
+    final unread = context.select((Notices notices) => notices.unread);
+    Widget icon(int tab) => Badge.count(
+      count: unread,
+      isLabelVisible: unread > 0 && _tabs[tab].page is ProfileTab,
+      child: Icon(_tabs[tab].icon),
+    );
     return PopScope(
-      canPop: true,
-      onPopInvokedWithResult: (didPop, result) {
-        if (!didPop && _selectedIndex != 0) {
-          setState(() => _selectedIndex = 0);
-        }
+      // Back goes to the first tab, and only from there out of the app.
+      canPop: _tab == 0,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped) _open(0);
       },
       child: Scaffold(
-        body: PageView(
-          controller: _pageController,
-          onPageChanged: (index) {
-            setState(() => _selectedIndex = index);
-          },
-          children: _screens,
-        ),
-        floatingActionButton: _selectedIndex == 1
-            ? FloatingActionButton(
-          onPressed: () {
-            Navigator.pushNamed(context, '/report');
-          },
-          tooltip: 'Report New Issue',
-          child: const Icon(Icons.add),
-        )
-            : null,
-        bottomNavigationBar: BottomNavigationBar(
-          backgroundColor: Colors.white,
-          selectedItemColor: Colors.blue,
-          unselectedItemColor: Colors.grey,
-          currentIndex: _selectedIndex,
-          onTap: _onItemTapped,
-          items: const [
-            BottomNavigationBarItem(
-              icon: Icon(Icons.home),
-              label: 'Home',
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(Icons.report),
-              label: 'Report',
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(Icons.map),
-              label: 'Map',
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(Icons.person),
-              label: 'Profile',
+        body: Row(
+          children: [
+            if (wide)
+              // Or the keyboard goes back and forth between it and the buttons at the top.
+              FocusTraversalGroup(
+                child: NavigationRail(
+                  scrollable: true,
+                  labelType: NavigationRailLabelType.all,
+                  selectedIndex: _tab,
+                  onDestinationSelected: _open,
+                  destinations: [
+                    for (final (index, tab) in _tabs.indexed)
+                      NavigationRailDestination(icon: icon(index), label: Text(tab.name)),
+                  ],
+                ),
+              ),
+            Expanded(
+              // Not the context of the whole page: the Scaffold has taken off the keyboard and the
+              // bar already, and the tabs would take them off once more.
+              child: Builder(
+                builder: (context) => MediaQuery.removePadding(
+                  context: context,
+                  removeLeft: wide,
+                  child: SafeArea(
+                    top: false,
+                    bottom: false,
+                    child: IndexedStack(
+                      index: _tab,
+                      children: [
+                        for (final (index, tab) in _tabs.indexed)
+                          _opened.contains(index) ? tab.page : const SizedBox.shrink(),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
             ),
           ],
         ),
+        // Here and not in the tabs, so that a message pushes it up instead of covering it.
+        floatingActionButton: _tab <= 1
+            ? FloatingActionButton.extended(
+                heroTag: null,
+                isExtended: hasRoom,
+                // Or a screen reader says the same twice.
+                tooltip: hasRoom ? null : 'Report a problem',
+                onPressed: _report,
+                icon: const Icon(Icons.add),
+                label: const Text('Report a problem'),
+              )
+            : null,
+        bottomNavigationBar: wide
+            ? null
+            : NavigationBar(
+                selectedIndex: _tab,
+                onDestinationSelected: _open,
+                destinations: [
+                  for (final (index, tab) in _tabs.indexed)
+                    NavigationDestination(icon: icon(index), label: tab.name),
+                ],
+              ),
       ),
     );
   }

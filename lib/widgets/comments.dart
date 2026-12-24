@@ -1,0 +1,344 @@
+import 'dart:async';
+
+import 'package:cityfix_shared/cityfix_shared.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+
+import '../data/pager.dart';
+import '../data/report_events.dart';
+import '../data/session.dart';
+import 'avatar.dart';
+import 'content_width.dart';
+import 'forms.dart';
+import 'long_text_field.dart';
+import 'messages.dart';
+import 'pager_end.dart';
+import 'problem.dart';
+
+/// The comments on a report, newest first, below its [header]. The field for a new one stays at the
+/// bottom while the rest scrolls.
+class Comments extends StatefulWidget {
+  const Comments(
+    this.pager, {
+    super.key,
+    required this.report,
+    required this.header,
+    required this.onRefresh,
+    this.startHere = false,
+  });
+
+  final Pager<Comment> pager;
+  final Report report;
+  final Widget header;
+
+  /// Loads the report and the comments again, when the user pulls.
+  final Future<void> Function() onRefresh;
+
+  /// Whether to scroll past the [header] at first.
+  final bool startHere;
+
+  @override
+  State<Comments> createState() => _CommentsState();
+}
+
+class _CommentsState extends State<Comments> {
+  Pager<Comment> get _pager => widget.pager;
+
+  /// How many comments the report has as far as this list knows.
+  late int _count;
+  late bool _goToTitle = widget.startHere;
+  final _title = GlobalKey();
+  final _text = TextEditingController();
+  String? _error;
+  bool _sending = false;
+
+  /// The comments that are being removed.
+  final _leaving = <int>{};
+
+  @override
+  void initState() {
+    super.initState();
+    _count = widget.report.comments;
+    _pager.addListener(_changed);
+  }
+
+  @override
+  void didUpdateWidget(Comments old) {
+    super.didUpdateWidget(old);
+    if (widget.report.comments == _count) return;
+    _count = widget.report.comments;
+    // Others have written or removed some. If the list is loading, it gets them already.
+    if (!_pager.loading) unawaited(_pager.load());
+  }
+
+  @override
+  void dispose() {
+    _pager.removeListener(_changed);
+    _text.dispose();
+    super.dispose();
+  }
+
+  void _changed() {
+    setState(() {});
+    if (!_goToTitle || _pager.loading) return;
+    _goToTitle = false;
+    _showTitle();
+  }
+
+  /// One more or less by the user. The page and the lists need not ask the server for that, unless
+  /// they are just doing so, or the page is closed: then the number may be another one by now.
+  void _changeCount(ReportEvents events, int by) {
+    if (!mounted || _pager.loading) return events.changed();
+    final report = widget.report;
+    _count = report.comments + by;
+    events.changed(Report.fromJson({...report.toJson(), 'comments': _count}), report);
+  }
+
+  void _showTitle() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    final title = _title.currentContext;
+    if (title == null || !title.mounted) return;
+    unawaited(Scrollable.ensureVisible(title, duration: const Duration(milliseconds: 300)));
+  });
+
+  Future<void> _send() async {
+    final text = _text.text;
+    if (checkComment(text) case final error?) return setState(() => _error = error);
+    setState(() {
+      _sending = true;
+      _error = null;
+    });
+    final events = context.read<ReportEvents>();
+    try {
+      final comment = await context.read<Session>().client.addComment(widget.report.id, text);
+      // If only the answer got lost the last time, it may be here already.
+      if (!_pager.has(comment)) _changeCount(events, 1);
+      if (!mounted) return;
+      _text.clear();
+      _pager.addFirst(comment);
+      _showTitle();
+    } on Exception catch (error) {
+      // Below the text, which is still there to be sent again.
+      final isLoggedOut = error is ApiException && error.isLoggedOut;
+      // Or the login is above this page now, and says it.
+      if (mounted && !isLoggedOut) setState(() => _error = describeError(error));
+      if (error is ApiException) events.changed();
+    }
+    if (mounted) setState(() => _sending = false);
+  }
+
+  Future<void> _remove(Comment comment) async {
+    final sure = await confirm(
+      context,
+      title: 'Delete this comment?',
+      text: "This can't be undone.",
+      action: 'Delete',
+    );
+    if (!sure || !mounted) return;
+    final events = context.read<ReportEvents>();
+    final session = context.read<Session>();
+    setState(() => _leaving.add(comment.id));
+    Object? failure;
+    try {
+      await session.client.removeComment(comment.id);
+    } on ApiException catch (error) {
+      // Somebody else was faster.
+      if (error.statusCode != 404) failure = error;
+      // The user is no longer one of the staff, and has to see that.
+      if (error.statusCode == 403) unawaited(session.refresh());
+    } on Exception catch (error) {
+      failure = error;
+    }
+    _leaving.remove(comment.id);
+    // The page may have loaded again meanwhile, without it.
+    if (failure == null && _pager.has(comment)) _changeCount(events, -1);
+    if (!mounted) return;
+    if (failure == null) {
+      _pager.remove(comment);
+    } else {
+      setState(() {});
+      showMessage(context, describeError(failure), isError: true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isStaff = context.select((Session session) => session.account?.role.isStaff ?? false);
+    final comments = _pager.items ?? const [];
+    final page = SafeArea(
+      top: false,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final sides = EdgeInsets.symmetric(horizontal: sideSpace(constraints.maxWidth));
+          return Column(
+            children: [
+              Expanded(
+                // The keyboard goes through all of it, also what is out of view, before the field.
+                child: FocusTraversalGroup(
+                  child: RefreshIndicator(
+                    onRefresh: widget.onRefresh,
+                    child: CustomScrollView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      slivers: [
+                        SliverPadding(
+                          padding: sides,
+                          sliver: SliverToBoxAdapter(child: widget.header),
+                        ),
+                        SliverPadding(
+                          padding: sides,
+                          sliver: SliverToBoxAdapter(
+                            child: Padding(
+                              key: _title,
+                              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                              child: Text(
+                                'Comments (${widget.report.comments})',
+                                style: Theme.of(context).textTheme.titleMedium,
+                              ),
+                            ),
+                          ),
+                        ),
+                        if (_pager.items != null && _pager.error != null)
+                          SliverPadding(
+                            padding:
+                                sides + const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                            sliver: SliverToBoxAdapter(
+                              child: ProblemLine(
+                                _pager.error!,
+                                onRetry: _pager.loading ? null : _pager.load,
+                              ),
+                            ),
+                          ),
+                        SliverPadding(
+                          padding: sides,
+                          sliver: SliverList.builder(
+                            itemCount: comments.length + 1,
+                            itemBuilder: (context, index) {
+                              if (index == comments.length) {
+                                return PagerEnd(_pager, empty: 'No comments yet.');
+                              }
+                              final comment = comments[index];
+                              return _CommentLine(
+                                comment,
+                                key: ValueKey(comment.id),
+                                mayRemove: comment.mine || isStaff,
+                                onRemove: _leaving.contains(comment.id)
+                                    ? null
+                                    : () => _remove(comment),
+                              );
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              // With a keyboard on a phone on its side, there is hardly any room left.
+              ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: constraints.maxHeight),
+                child: Padding(padding: sides, child: _buildField(constraints.maxHeight)),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    return ListenableBuilder(
+      listenable: _text,
+      builder: (_, page) => UnsavedGuard(
+        unsaved: _text.text.trim().isNotEmpty,
+        text: _sending
+            ? 'Your comment is still being sent. If that fails, it will be lost.'
+            : 'What you entered here will be lost.',
+        child: page!,
+      ),
+      child: page,
+    );
+  }
+
+  Widget _buildField(double room) => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 8, 4, 8),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        Expanded(
+          child: LongTextField(
+            controller: _text,
+            label: 'Write a comment',
+            maxLength: maxCommentLength,
+            error: _error,
+            enabled: !_sending,
+            // Most of the room is for what the others wrote.
+            maxLines: (room * 0.4 / MediaQuery.textScalerOf(context).scale(24)).floor().clamp(1, 4),
+            onChanged: (_) {
+              if (_error != null) setState(() => _error = null);
+            },
+          ),
+        ),
+        ListenableBuilder(
+          listenable: _text,
+          builder: (context, _) => IconButton(
+            tooltip: 'Send',
+            onPressed: _sending || _text.text.trim().isEmpty ? null : _send,
+            icon: _sending
+                ? const SizedBox.square(dimension: 24, child: CircularProgressIndicator())
+                : const Icon(Icons.send),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class _CommentLine extends StatelessWidget {
+  const _CommentLine(this.comment, {super.key, required this.mayRemove, required this.onRemove});
+
+  final Comment comment;
+  final bool mayRemove;
+
+  /// Null while it is being removed.
+  final VoidCallback? onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 4, 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 12,
+        children: [
+          Avatar(comment.author),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  comment.author.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleSmall,
+                ),
+                Text(
+                  describeTime(comment.createdAt),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(comment.text),
+              ],
+            ),
+          ),
+          if (mayRemove)
+            IconButton(
+              tooltip: 'Delete comment',
+              onPressed: onRemove,
+              icon: const Icon(Icons.delete_outline),
+            )
+          else
+            const SizedBox(width: 12),
+        ],
+      ),
+    );
+  }
+}

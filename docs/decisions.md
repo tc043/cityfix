@@ -1,0 +1,148 @@
+# Decisions
+
+Why CityFix is built the way it is. An entry is a choice that someone could reasonably undo, with what it
+costs. New ones go at the end. An entry that is replaced is deleted, and its number is not used again.
+
+## D-1. A server of our own, with SQLite
+
+Before version 2, the app kept everything in Firebase. Now a small server keeps everything in one SQLite file,
+and the reports depend on nobody else's service, account or price.
+
+- **Not SQLite on the phone alone:** reports are for others to see, so there has to be a place that all
+  phones reach. The phone has a SQLite file too, for what waits to be sent and what was seen last.
+- **Not another service such as Supabase:** the rules would again be in a console that is not in git, and
+  could not be tested here. The app's tests run the real server in memory.
+- **Not PostgreSQL:** it is one more program to run. SQLite does for a city, and a backup is one file.
+
+It costs: somebody has to run the server and make backups. It is one program on one computer, so it can't be
+spread over several.
+
+## D-2. The server decides, and only its command line gives roles
+
+The app shows what a user may do, but the server checks each request. Nobody can make themselves or others an
+admin over the network. The first admin is made like any other, by whoever has the server.
+
+It costs: an admin can't make moderators in the app, nor remove somebody's account.
+
+## D-3. The server is in Dart
+
+The app and the server share the data, the limits and the client in `shared/`, so they can't come to disagree.
+One language, one set of tools, one command that checks all.
+
+It costs: `shared/` can't use anything of Flutter.
+
+## D-4. The phone makes up the ID of a report
+
+A report may be sent twice: when the answer is lost, or when it waited for a network. The ID is made with the
+report, so the second time gives the one that is there. It is 128 random bits, so two are never the same.
+
+It costs: the server has to refuse an ID that somebody else has used.
+
+## D-5. Photos are in the database
+
+A report and its photo are saved or lost together, and the backup has both. The app makes photos smaller and
+takes out where they were made before it sends them. A photo is fetched without a token, for browsers and
+caches, but its name can't be guessed.
+
+It costs: the file grows by some hundred KB with each photo. Who has the address of a photo can see it, and
+pass it on.
+
+## D-6. Notices in place of push
+
+Push needs Google's or Apple's service, and an account there. The app asks the server for news every minute
+while it is open, and shows how much is unread.
+
+It costs: nobody hears of anything while the app is closed.
+
+## D-7. No mail
+
+The server sends none, so it needs no mail account. Who forgot their password asks the admin, who runs
+`reset-password`. An email address is only a name to log in with, and nobody checks whose it is.
+
+It costs: the admin has to tell a real owner from somebody else, by the name and the day of registration that
+the command prints. Anyone can register with any address.
+
+## D-8. Plain http only to local addresses
+
+An address that is typed into the app has to be https, or everyone on the way can read the password. In a
+network at home or in an office there is often no certificate, so a local address can be http: private ranges,
+`localhost`, names that end in `.local` or have no dot. It is the same in all builds. The address given with
+`CITYFIX_SERVER` is not checked: that is up to who builds the app.
+
+The app itself checks this (`lib/data/server_address.dart`), because nothing else would:
+
+- Android's cleartext setting and Apple's App Transport Security are for connections that the system makes.
+  Dart makes its own, also for photos and map tiles. Flutter's
+  [page about it](https://docs.flutter.dev/release/breaking-changes/network-policy-ios-android) says: "If the
+  socket is owned by Dart/Flutter, no policy will be enforced."
+- The check that Flutter once had for `HttpClient` is off in the engine of 3.50.4: `FlutterDartProject.mm`
+  sets `may_insecurely_connect_to_all_domains = true` for iOS, and `FlutterLoader.java` never passes
+  `--disallow-insecure-connections` for Android.
+
+So these settings are left at their strict defaults: they stop nothing that CityFix needs.
+
+It costs: who is in the same network can read what goes to a server without https.
+
+## D-9. Material from `material_ui`
+
+Flutter has moved its Material widgets out of the SDK into this package. `package:flutter/material.dart` still
+works, but it is deprecated since Flutter 3.47.
+
+It costs: other packages may still use the old ones. A theme of one says nothing to the other.
+
+## D-10. The app for browsers comes from the server
+
+One address does for both, so the server need not let pages of other sites in (CORS). It is built with
+`--no-web-resources-cdn`, so that Flutter's own files and its font come from the server too, and not from
+Google.
+
+It costs: `flutter run -d chrome` can't talk to a server, because it comes from another address: build the app
+and open it from the server. In a browser, a report can't wait for a network: the form says so and stays
+open. For letters that Roboto lacks, such as Chinese ones or emoji, Flutter still asks `fonts.gstatic.com` for
+a font.
+
+## D-11. Maps from OpenStreetMap
+
+It is free and needs no key. `lib/widgets/map_tiles.dart` says which app asks and names the source, as
+[its rules](https://operations.osmfoundation.org/policies/tiles/) want. The address of a place comes from
+what the phone has for that, which on most Android phones is a service of Google.
+
+It costs: the tiles are given for light use, without a promise. A large city needs a tile server of its own or
+a paid one. Browsers and most computers find no addresses.
+
+## D-12. A release is signed with your own key, or not made
+
+Without `android/key.properties`, a release build stops and says so. `CITYFIX_DEBUG_KEY=1` signs with the
+debug key, to try it. Flutter's template does that without a word, and then the app can never be updated with
+a real key: people have to remove it first, with all that waits in it.
+
+It costs: one more step before the first release.
+
+## D-13. The app is not in the phone's backup
+
+What says that a user is logged in would go to their cloud. So `allowBackup` is off for Android.
+
+It costs: on a new phone they log in again, and reports that were never sent stay on the old one.
+
+## D-14. Android's version follows Flutter, up to 36
+
+`targetSdk` is what Flutter sets, now 36. From 37 on, Android
+[asks the user](https://developer.android.com/privacy-and-security/local-network-permission) before an app
+reaches the local network. The app doesn't ask for that yet, so with 37 a server in the office is out of reach.
+
+It costs: when a new Flutter sets 37, the app has to ask first (`ACCESS_LOCAL_NETWORK`).
+
+## D-15. The old data is not moved
+
+It would take a program that is run once, with the keys of the old project. Firebase also hashes passwords in
+a way of its own, so everyone would need a new one anyway. Version 2 starts empty.
+
+It costs: the reports of the old project are not in the app any more.
+
+## D-16. One command checks everything
+
+`tool/check.dart` runs the same on every computer and on GitHub, and needs only Dart itself. It also builds
+the server and uses it over the network, and opens the app for browsers in Chrome: the old one was a blank
+page, and no test saw it.
+
+It costs: a few minutes. The Android build is left out unless asked for, since it needs the Android SDK.

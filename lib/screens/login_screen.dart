@@ -1,232 +1,120 @@
-import 'package:flutter/material.dart';
-import 'package:firebase_auth/firebase_auth.dart';
+import 'dart:math';
 
+import 'package:cityfix_shared/cityfix_shared.dart';
+import 'package:flutter/foundation.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+
+import '../data/session.dart';
+import '../widgets/forms.dart';
+import '../widgets/password_field.dart';
+import '../widgets/server_line.dart';
+import 'register_screen.dart';
+
+/// Logs in, and leads to [RegisterScreen] and to another server.
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
 
   @override
-  _LoginScreenState createState() => _LoginScreenState();
+  State<LoginScreen> createState() => _LoginScreenState();
 }
 
-class _LoginScreenState extends State<LoginScreen>
-    with TickerProviderStateMixin {
-  final TextEditingController _emailController = TextEditingController();
-  final TextEditingController _passwordController = TextEditingController();
-  final ScrollController _scrollController = ScrollController();
-
-  final FirebaseAuth _auth = FirebaseAuth.instance;
-
-  late AnimationController _emailShakeController;
-  late AnimationController _passwordShakeController;
-
-  bool _isLoading = false;
-  bool _obscurePassword = true;
-  String? _emailError;
-  String? _passwordError;
+class _LoginScreenState extends State<LoginScreen> with FormSender {
+  final _email = TextEditingController();
+  final _password = TextEditingController();
+  final _passwordNode = FocusNode();
 
   @override
-  void initState() {
-    super.initState();
-    _emailShakeController =
-        AnimationController(vsync: this, duration: Duration(milliseconds: 300));
-    _passwordShakeController =
-        AnimationController(vsync: this, duration: Duration(milliseconds: 300));
-  }
+  Set<String> get fields => const {'email', 'password'};
 
   @override
   void dispose() {
-    _emailShakeController.dispose();
-    _passwordShakeController.dispose();
-    _emailController.dispose();
-    _passwordController.dispose();
-    _scrollController.dispose();
+    _email.dispose();
+    _password.dispose();
+    _passwordNode.dispose();
     super.dispose();
   }
 
-  Future<void> _scrollToTop() async {
-    if (_scrollController.hasClients) {
-      await _scrollController.animateTo(0,
-          duration: Duration(milliseconds: 500), curve: Curves.easeInOut);
-    }
-  }
+  Future<void> _login() => submit(() async {
+    await context.read<Session>().login(email: _email.text, password: _password.text);
+    // The app shows the home page now, and this one is about to go.
+    keepPassword();
+  });
 
-  Future<void> _login() async {
-    final email = _emailController.text.trim();
-    final password = _passwordController.text;
-
-    setState(() {
-      _emailError =
-          email.isEmpty || !email.contains('@') ? 'Enter a valid email' : null;
-      _passwordError = password.isEmpty ? 'Password is required' : null;
-    });
-
-    if (_emailError != null || _passwordError != null) {
-      _scrollToTop();
-      if (_emailError != null) _emailShakeController.forward(from: 0);
-      if (_passwordError != null) _passwordShakeController.forward(from: 0);
-      return;
-    }
-
-    setState(() => _isLoading = true);
-
-    try {
-      final UserCredential userCredential = await _auth
-          .signInWithEmailAndPassword(email: email, password: password);
-
-      if (userCredential.user != null) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-                content: Text('Login successful!'),
-                backgroundColor: Colors.green),
-          );
-          await Future.delayed(Duration(seconds: 2));
-          Navigator.pushReplacementNamed(context, '/home');
-        }
-      }
-    } on FirebaseAuthException catch (e) {
-      setState(() {
-        _emailError = e.message;
-      });
-      _scrollToTop();
-      _emailShakeController.forward(from: 0);
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-              content: Text('Login failed: ${e.message}'),
-              backgroundColor: Colors.red),
-        );
-      }
-    } catch (e) {
-      _scrollToTop();
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-              content: Text('Unexpected error: $e'),
-              backgroundColor: Colors.red),
-        );
-      }
-    } finally {
-      setState(() => _isLoading = false);
-    }
-  }
-
-  Widget _buildShakingField(
-      {required AnimationController controller, required Widget child}) {
-    return AnimatedBuilder(
-      animation: controller,
-      builder: (context, childWidget) {
-        final offset = 6.0 * (1 - controller.value);
-        return Transform.translate(
-          offset: Offset(
-              offset * (controller.status == AnimationStatus.forward ? 1 : -1),
-              0),
-          child: childWidget,
-        );
-      },
-      child: child,
-    );
-  }
-
-  Widget _buildTextField({
-    required String label,
-    required TextEditingController controller,
-    bool obscure = false,
-    String? errorText,
-    Widget? suffixIcon,
-    AnimationController? shakeController,
-  }) {
-    final field = AnimatedContainer(
-      duration: Duration(milliseconds: 300),
-      curve: Curves.easeInOut,
-      child: TextField(
-        controller: controller,
-        obscureText: obscure,
-        decoration: InputDecoration(
-          labelText: label,
-          errorText: errorText,
-          border: OutlineInputBorder(),
-          suffixIcon: suffixIcon,
-        ),
+  void _forgot() => showDialog<void>(
+    context: context,
+    builder: (context) => AlertDialog(
+      scrollable: true,
+      title: const Text('Forgot your password?'),
+      content: const Text(
+        'CityFix sends no email. Please ask whoever runs your CityFix server for a new password.',
       ),
-    );
-    return shakeController != null
-        ? _buildShakingField(controller: shakeController, child: field)
-        : field;
-  }
+      actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('OK'))],
+    ),
+  );
+
+  void _register() =>
+      Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const RegisterScreen()));
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: FormBody(
+      form: form,
+      alignment: Alignment.center,
+      children: [
+        const Center(child: _Logo()),
+        TextFormField(
+          controller: _email,
+          keyboardType: TextInputType.emailAddress,
+          autocorrect: false,
+          textInputAction: TextInputAction.next,
+          autofillHints: const [AutofillHints.username, AutofillHints.email],
+          autovalidateMode: AutovalidateMode.onUserInteractionIfError,
+          validator: (text) => checkEmail(text!) ?? refused('email'),
+          onChanged: (_) => changed('email'),
+          onFieldSubmitted: (_) => _passwordNode.requestFocus(),
+          decoration: const InputDecoration(labelText: 'Email', errorMaxLines: 6),
+        ),
+        PasswordField(
+          controller: _password,
+          focusNode: _passwordNode,
+          validator: (text) => text!.isEmpty ? 'Please enter your password' : refused('password'),
+          onChanged: (_) => changed('password'),
+          onSubmitted: _login,
+        ),
+        if (problem case final problem?) FormProblem(problem),
+        SubmitButton('Log in', busy: busy, onPressed: _login),
+        Wrap(
+          alignment: WrapAlignment.center,
+          children: [
+            TextButton(onPressed: busy ? null : _register, child: const Text('Register')),
+            TextButton(onPressed: _forgot, child: const Text('Forgot your password?')),
+          ],
+        ),
+        // The app for browsers comes from its server, and a browser lets it talk to no other.
+        if (!kIsWeb) ServerLine(enabled: !busy),
+      ],
+    ),
+  );
+}
+
+class _Logo extends StatelessWidget {
+  const _Logo();
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.white,
-      body: Padding(
-        padding: EdgeInsets.all(16.0),
-        child: Center(
-          child: ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: 400),
-            child: ListView(
-              controller: _scrollController,
-              children: <Widget>[
-                const SizedBox(height: 30),
-                Center(
-                  child: Column(
-                    children: [
-                      Image.asset(
-                        'assets/images/logo.png',
-                        height: 300,
-                      ),
-
-                      const SizedBox(height: 16),
-                      const Text(
-                        'Login',
-                        style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 32),
-                _buildTextField(
-                  label: 'Email',
-                  controller: _emailController,
-                  errorText: _emailError,
-                  shakeController: _emailShakeController,
-                ),
-                const SizedBox(height: 20),
-                _buildTextField(
-                  label: 'Password',
-                  controller: _passwordController,
-                  obscure: _obscurePassword,
-                  errorText: _passwordError,
-                  suffixIcon: IconButton(
-                    icon: Icon(
-                        _obscurePassword ? Icons.visibility : Icons.visibility_off),
-                    onPressed: () =>
-                        setState(() => _obscurePassword = !_obscurePassword),
-                  ),
-                  shakeController: _passwordShakeController,
-                ),
-                const SizedBox(height: 24),
-                _isLoading
-                    ? Center(child: CircularProgressIndicator())
-                    : ElevatedButton(
-                        onPressed: _login,
-                        child: const Text('Login'),
-                      ),
-                const SizedBox(height: 24),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const Text("Don't have an account? "),
-                    TextButton(
-                      onPressed: () => Navigator.pushNamed(context, '/register'),
-                      child: const Text("Register"),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
+    final height = min(160.0, MediaQuery.sizeOf(context).height / 4);
+    final width = height * 1.5;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(12),
+      child: Image.asset(
+        'assets/images/logo.png',
+        width: width,
+        height: height,
+        // The picture is only the middle 600 pixels of the file. Around it, there is nothing.
+        fit: BoxFit.none,
+        scale: 600 / width,
+        semanticLabel: 'CityFix',
       ),
     );
   }

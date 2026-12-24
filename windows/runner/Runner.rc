@@ -90,12 +90,12 @@ BEGIN
         BLOCK "040904e4"
         BEGIN
             VALUE "CompanyName", "my.edu.tarc" "\0"
-            VALUE "FileDescription", "cityfix" "\0"
+            VALUE "FileDescription", "CityFix" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "cityfix" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2025 my.edu.tarc. All rights reserved." "\0"
             VALUE "OriginalFilename", "cityfix.exe" "\0"
-            VALUE "ProductName", "cityfix" "\0"
+            VALUE "ProductName", "CityFix" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END
