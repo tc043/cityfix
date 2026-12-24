@@ -12,6 +12,7 @@ import 'package:cityfix/screens/password_screen.dart';
 import 'package:cityfix/screens/profile_tab.dart';
 import 'package:cityfix/screens/register_screen.dart';
 import 'package:cityfix/texts/english.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
@@ -309,6 +310,16 @@ void main() {
       expect(find.textContaining("Can't reach https://example.org"), findsOneWidget);
       await app.tap('Cancel');
       expect(find.text('Server: ${TestServer.address}'), findsOneWidget);
+    });
+
+    testWidgets('says all that is wrong, also in large letters', (tester) async {
+      final app = await Harness.start(tester, size: const Size(360, 640), textScale: 2);
+      await app.tap('Change');
+      app.goOffline();
+      await app.type('Address', 'cityfix.streets-and-lamps.kuala-lumpur.example.org');
+      await app.tap('Use this server');
+      final problem = find.textContaining('and is there a network?');
+      expect(tester.renderObject<RenderParagraph>(problem).didExceedMaxLines, isFalse);
     });
 
     testWidgets('gives up on a server that never answers', (tester) async {

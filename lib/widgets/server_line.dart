@@ -87,7 +87,7 @@ class _ServerDialogState extends State<_ServerDialog> with FormSender {
           labelText: context.texts.address,
           helperText: context.texts.addressHint,
           helperMaxLines: 3,
-          errorMaxLines: 6,
+          errorMaxLines: 10,
         ),
       ),
     ),

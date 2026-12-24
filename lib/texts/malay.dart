@@ -203,13 +203,14 @@ class MalayAppTexts extends MalayTexts implements AppTexts {
   @override
   String get writeComment => 'Tulis komen';
   @override
-  String get commentBeingSent => 'Komen anda masih dihantar. Jika gagal, komen itu akan hilang.';
+  String get commentBeingSent =>
+      'Komen anda masih sedang dihantar. Jika gagal, komen itu akan hilang.';
   @override
   String get deleteComment => 'Padam komen';
   @override
   String get deleteCommentQuestion => 'Padam komen ini?';
   @override
-  String get cantBeUndone => 'Tindakan ini tidak boleh dibuat asal.';
+  String get cantBeUndone => 'Tindakan ini tidak boleh dibatalkan.';
   @override
   String get week => 'Minggu';
   @override
