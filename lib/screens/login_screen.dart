@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../data/session.dart';
+import '../data/settings.dart';
 import '../texts/texts.dart';
 import '../widgets/forms.dart';
 import '../widgets/password_field.dart';
@@ -46,11 +47,9 @@ class _LoginScreenState extends State<LoginScreen> with FormSender {
     context: context,
     builder: (context) => AlertDialog(
       scrollable: true,
-      title: const Text('Forgot your password?'),
-      content: const Text(
-        'CityFix sends no email. Please ask whoever runs your CityFix server for a new password.',
-      ),
-      actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('OK'))],
+      title: Text(context.texts.forgotPassword),
+      content: Text(context.texts.askForNewPassword),
+      actions: [TextButton(onPressed: () => Navigator.pop(context), child: Text(context.texts.ok))],
     ),
   );
 
@@ -74,28 +73,48 @@ class _LoginScreenState extends State<LoginScreen> with FormSender {
           validator: (text) => checkEmail(text!)?.call(context.texts) ?? refused('email'),
           onChanged: (_) => changed('email'),
           onFieldSubmitted: (_) => _passwordNode.requestFocus(),
-          decoration: const InputDecoration(labelText: 'Email', errorMaxLines: 6),
+          decoration: InputDecoration(labelText: context.texts.email, errorMaxLines: 6),
         ),
         PasswordField(
           controller: _password,
           focusNode: _passwordNode,
-          validator: (text) => text!.isEmpty ? 'Please enter your password' : refused('password'),
+          validator: (text) => text!.isEmpty ? context.texts.enterPassword : refused('password'),
           onChanged: (_) => changed('password'),
           onSubmitted: _login,
         ),
         if (problem case final problem?) FormProblem(problem),
-        SubmitButton('Log in', busy: busy, onPressed: _login),
+        SubmitButton(context.texts.logIn, busy: busy, onPressed: _login),
         Wrap(
           alignment: WrapAlignment.center,
           children: [
-            TextButton(onPressed: busy ? null : _register, child: const Text('Register')),
-            TextButton(onPressed: _forgot, child: const Text('Forgot your password?')),
+            TextButton(onPressed: busy ? null : _register, child: Text(context.texts.register)),
+            TextButton(onPressed: _forgot, child: Text(context.texts.forgotPassword)),
           ],
         ),
         // The app for browsers comes from its server, and a browser lets it talk to no other.
         if (!kIsWeb) ServerLine(enabled: !busy),
+        const _OtherLanguages(),
       ],
     ),
+  );
+}
+
+/// The other languages by their own names, for those who can't read this one.
+class _OtherLanguages extends StatelessWidget {
+  const _OtherLanguages();
+
+  @override
+  Widget build(BuildContext context) => Wrap(
+    alignment: WrapAlignment.center,
+    children: [
+      for (final locale in AppTexts.locales)
+        if (AppTexts.of(locale) case final other when other != context.texts)
+          TextButton.icon(
+            onPressed: () => context.read<Settings>().language = locale,
+            icon: const Icon(Icons.language),
+            label: Text(other.languageName),
+          ),
+    ],
   );
 }
 

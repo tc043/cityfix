@@ -15,6 +15,7 @@ import 'data/session.dart';
 import 'data/settings.dart';
 import 'screens/home_screen.dart';
 import 'screens/login_screen.dart';
+import 'texts/texts.dart';
 import 'theme.dart';
 
 class CityFixApp extends StatefulWidget {
@@ -37,7 +38,7 @@ class CityFixApp extends StatefulWidget {
   State<CityFixApp> createState() => _CityFixAppState();
 }
 
-class _CityFixAppState extends State<CityFixApp> {
+class _CityFixAppState extends State<CityFixApp> with WidgetsBindingObserver {
   final _messenger = GlobalKey<ScaffoldMessengerState>();
   var _navigator = GlobalKey<NavigatorState>();
 
@@ -60,7 +61,9 @@ class _CityFixAppState extends State<CityFixApp> {
     _pagesOf = _owner = store.owner = session.owner;
     session.addListener(_sessionChanged);
     _lifecycle = AppLifecycleListener(onShow: _shown);
-    _settings = Settings(session.preferences);
+    _settings = Settings(session.preferences)..addListener(_tellLanguage);
+    WidgetsBinding.instance.addObserver(this);
+    _tellLanguage();
     _events = ReportEvents();
     _notices = Notices(session, _events);
     _outbox = Outbox(session, store, _events);
@@ -68,6 +71,7 @@ class _CityFixAppState extends State<CityFixApp> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _lifecycle.dispose();
     widget.session.removeListener(_sessionChanged);
     _outbox.dispose();
@@ -75,6 +79,16 @@ class _CityFixAppState extends State<CityFixApp> {
     _events.dispose();
     _settings.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeLocales(List<Locale>? locales) => _tellLanguage();
+
+  /// The server answers in the language that the app is in.
+  void _tellLanguage() {
+    final phone = WidgetsBinding.instance.platformDispatcher.locales;
+    final locale = _settings.language ?? basicLocaleListResolution(phone, AppTexts.locales);
+    widget.session.language = locale.languageCode;
   }
 
   /// Another user, or none, gets a new navigator, so that no page, dialog or menu of the last one
@@ -88,7 +102,9 @@ class _CityFixAppState extends State<CityFixApp> {
     _owner = store.owner = owner;
     _messenger.currentState?.clearSnackBars();
     if (session.expired) {
-      _messenger.currentState?.showSnackBar(const SnackBar(content: Text('Please log in again')));
+      if (_messenger.currentState case final messenger?) {
+        messenger.showSnackBar(SnackBar(content: Text(messenger.context.texts.logInAgain)));
+      }
     }
     // There is none before the first frame of a new user.
     final navigator = _navigator.currentState;
@@ -130,6 +146,9 @@ class _CityFixAppState extends State<CityFixApp> {
       debugShowCheckedModeBanner: false,
       navigatorKey: _navigator,
       scaffoldMessengerKey: _messenger,
+      locale: context.select((Settings settings) => settings.language),
+      supportedLocales: AppTexts.locales,
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       theme: cityFixTheme(Brightness.light),
       darkTheme: cityFixTheme(Brightness.dark),
       // With a mouse as well, one can pull down to load again.

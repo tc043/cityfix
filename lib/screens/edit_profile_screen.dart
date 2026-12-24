@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 
 import '../data/report_events.dart';
 import '../data/session.dart';
+import '../texts/texts.dart';
 import '../widgets/forms.dart';
 import '../widgets/photo_field.dart';
 import 'password_screen.dart';
@@ -76,7 +77,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> with FormSender {
     builder: (context, _) => UnsavedGuard(
       unsaved: _unsaved,
       child: Scaffold(
-        appBar: AppBar(title: const Text('Edit profile')),
+        appBar: AppBar(title: Text(context.texts.editProfile)),
         body: FormBody(
           form: form,
           children: [
@@ -97,12 +98,12 @@ class _EditProfileScreenState extends State<EditProfileScreen> with FormSender {
               onSubmitted: _save,
             ),
             if (problem case final problem?) FormProblem(problem),
-            SubmitButton('Save', busy: busy, onPressed: _unsaved ? _save : null),
+            SubmitButton(context.texts.save, busy: busy, onPressed: _unsaved ? _save : null),
             const Divider(),
             OutlinedButton.icon(
               onPressed: busy ? null : _changePassword,
               icon: const Icon(Icons.password),
-              label: const Text('Change password'),
+              label: Text(context.texts.changePassword),
             ),
           ],
         ),
