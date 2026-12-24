@@ -37,6 +37,8 @@ status: draft
 | [`lib/main.dart`](../../../lib/main.dart) | Starts the app. Nothing here waits for the network |
 | [`lib/app.dart`](../../../lib/app.dart) | Hands out what is in `lib/data`, and shows the login or the home page |
 | [`lib/theme.dart`](../../../lib/theme.dart) | The colors, light and dark, also those of the statuses |
+| [`lib/texts/texts.dart`](../../../lib/texts/texts.dart) | All that the app says, and in which language |
+| [`lib/texts/english.dart`](../../../lib/texts/english.dart), [`malay.dart`](../../../lib/texts/malay.dart) | The same in English and in Malay |
 
 What it knows and does, in `lib/data`:
 
@@ -125,10 +127,12 @@ What the pages are made of, in `lib/widgets`:
 
 | File | What it is |
 | --- | --- |
-| [`shared/lib/cityfix_shared.dart`](../../../shared/lib/cityfix_shared.dart) | The three together |
+| [`shared/lib/cityfix_shared.dart`](../../../shared/lib/cityfix_shared.dart) | All of them together |
 | [`shared/lib/src/models.dart`](../../../shared/lib/src/models.dart) | The data that goes over the network |
 | [`shared/lib/src/limits.dart`](../../../shared/lib/src/limits.dart) | How long a text and how large a photo may be, and the checks for it |
-| [`shared/lib/src/client.dart`](../../../shared/lib/src/client.dart) | Asks the server, and turns what goes wrong into two kinds of exceptions |
+| [`shared/lib/src/client.dart`](../../../shared/lib/src/client.dart) | Asks the server, and turns what goes wrong into three kinds of exceptions |
+| [`shared/lib/src/texts/texts.dart`](../../../shared/lib/src/texts/texts.dart) | What the server says to people, and in which language |
+| [`shared/lib/src/texts/english.dart`](../../../shared/lib/src/texts/english.dart), [`malay.dart`](../../../shared/lib/src/texts/malay.dart) | The same in English and in Malay |
 
 ## Tests
 
@@ -186,6 +190,7 @@ Of the server and of what both use:
 | [`shared/test/client_test.dart`](../../../shared/test/client_test.dart) | What the client asks, and what it makes of the answers |
 | [`shared/test/limits_test.dart`](../../../shared/test/limits_test.dart) | The checks that the app and the server do |
 | [`shared/test/models_test.dart`](../../../shared/test/models_test.dart) | The data, there and back |
+| [`shared/test/texts_test.dart`](../../../shared/test/texts_test.dart) | Which language somebody gets |
 
 ## Tools
 

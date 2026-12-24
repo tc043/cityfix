@@ -2,6 +2,8 @@ import 'package:cityfix_shared/cityfix_shared.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../texts/texts.dart';
+
 import 'messages.dart';
 
 /// What every form does: it checks the fields, sends one thing at a time, and shows what is wrong
@@ -219,7 +221,7 @@ class NameField extends StatelessWidget {
     textInputAction: action,
     autofillHints: const [AutofillHints.name],
     autovalidateMode: AutovalidateMode.onUserInteractionIfError,
-    validator: (text) => checkName(text!) ?? refused(),
+    validator: (text) => checkName(text!)?.call(context.texts) ?? refused(),
     onChanged: onChanged,
     onFieldSubmitted: (_) => onSubmitted?.call(),
     decoration: const InputDecoration(

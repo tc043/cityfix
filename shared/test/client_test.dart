@@ -200,4 +200,29 @@ void main() {
     expect(watch.elapsed, lessThan(const Duration(seconds: 2)));
     await hungUp.future.timeout(const Duration(seconds: 2));
   });
+
+  group('a version that does not fit', () {
+    http.Response from(int version, Object? body, [int status = 200]) => http.Response.bytes(
+      utf8.encode(jsonEncode(body)),
+      status,
+      headers: {apiHeader: '$version'},
+    );
+
+    test('is not taken for no network', () async {
+      for (final (version, appIsOlder) in [(apiVersion + 1, true), (apiVersion - 1, false)]) {
+        await expectLater(
+          client((_) => from(version, {'account': 'all new'})).me(),
+          throwsA(isA<MismatchException>().having((e) => e.appIsOlder, 'older', appIsOlder)),
+        );
+      }
+      await expectLater(client((_) => json({'account': 'all new'})).me(), offline);
+    });
+
+    test('is said with every request, and so is the language', () async {
+      final user = client((_) => from(apiVersion, account))..language = 'ms';
+      await user.me();
+      expect(requests.single.headers[apiHeader], '$apiVersion');
+      expect(requests.single.headers['accept-language'], 'ms');
+    });
+  });
 }

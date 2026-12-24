@@ -45,8 +45,8 @@ void main() {
     test('a status can be read and seen in ${brightness.name} mode', () {
       for (final status in ReportStatus.values) {
         final (:back, :text) = statusColors(status, brightness);
-        expect(contrast(text, back), greaterThanOrEqualTo(4.5), reason: status.label);
-        expect(contrast(back, colors.surface), greaterThanOrEqualTo(3), reason: status.label);
+        expect(contrast(text, back), greaterThanOrEqualTo(4.5), reason: status.name);
+        expect(contrast(back, colors.surface), greaterThanOrEqualTo(3), reason: status.name);
       }
     });
   }

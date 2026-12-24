@@ -11,6 +11,7 @@ import '../data/device.dart';
 import '../data/report_events.dart';
 import '../data/session.dart';
 import '../data/settings.dart';
+import '../texts/texts.dart';
 import '../widgets/map_tiles.dart';
 import '../widgets/messages.dart';
 import '../widgets/pin_card.dart';
@@ -333,7 +334,7 @@ class _Pin extends StatelessWidget {
     return Semantics(
       container: true,
       button: true,
-      label: count == 1 ? 'Report, ${status.label}' : '$count reports',
+      label: count == 1 ? 'Report, ${context.texts.status(status)}' : '$count reports',
       child: InkWell(
         onTap: onTap,
         customBorder: const CircleBorder(),
@@ -446,14 +447,14 @@ class _Legend extends StatelessWidget {
         spacing: 16,
         runSpacing: 4,
         children: [
-          for (final status in ReportStatus.values)
+          for (final status in ReportStatus.known)
             if (status != ReportStatus.rejected)
               Row(
                 mainAxisSize: MainAxisSize.min,
                 spacing: 6,
                 children: [
                   StatusMark(status, size: 18),
-                  Text(status.label, style: style),
+                  Text(context.texts.status(status), style: style),
                 ],
               ),
         ],

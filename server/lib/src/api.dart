@@ -73,16 +73,8 @@ typedef _Answer = FutureOr<Response> Function(Request request, Account user, Jso
 
 class _Api {
   _Api(this.db, this.accounts, this.reports, DateTime Function() now, {required this.behindProxy})
-    : _tries = Limiter(
-        const Duration(minutes: 15),
-        'Too many tries. Please wait a quarter of an hour.',
-        now,
-      ),
-      _today = Limiter(
-        const Duration(days: 1),
-        'This is a lot for one day. Please go on tomorrow.',
-        now,
-      ) {
+    : _tries = Limiter(const Duration(minutes: 15), (t) => t.tooManyTries, now),
+      _today = Limiter(const Duration(days: 1), (t) => t.tooMuchToday, now) {
     _router
       ..get('/api/health', (Request _) {
         db.select('SELECT id FROM users LIMIT 1');
@@ -127,10 +119,11 @@ class _Api {
       ..get(
         '/api/notices',
         _user((_, user, _) {
-          final (:notices, :unread) = reports.notices(user);
+          final (:notices, :unread, :flagged) = reports.notices(user);
           return _json({
             'notices': [for (final n in notices) n.toJson()],
             'unread': unread,
+            'flagged': flagged,
           });
         }),
       )
@@ -138,7 +131,7 @@ class _Api {
         '/api/notices/read',
         _user((_, user, body) {
           final upTo = body['upTo'];
-          if (upTo is! int) throw const Refused.invalid('upTo has to be a number');
+          if (upTo is! int) throw Refused.wrong('upTo has to be a number');
           reports.readNotices(user, upTo);
           return _json({});
         }),
@@ -166,7 +159,7 @@ class _Api {
         '/api/reports/<id>/status',
         _user((request, user, body) {
           final status = ReportStatus.tryParse(_string(body, 'status'));
-          if (status == null) throw const Refused.invalid('No such status', field: 'status');
+          if (status == null) throw Refused.wrong('No such status', field: 'status');
           return _json(reports.setStatus(user, _id(request), status).toJson());
         }),
       )
@@ -209,7 +202,7 @@ class _Api {
 
   /// Nobody means to do so much by hand. It keeps one user from filling the disk.
   final Limiter _today;
-  final _router = Router(notFoundHandler: (_) => _error(404, 'There is nothing here'));
+  final _router = Router(notFoundHandler: (_) => throw Refused(404, (t) => t.nothingHere));
 
   /// How many bytes of bodies are in memory, and how many of these are from which user.
   int _arriving = 0;
@@ -219,10 +212,14 @@ class _Api {
   final _passwords = <String, int>{};
 
   Future<Response> answer(Request request) async {
+    Response refuse(Refused error) => _json({
+      'error': error.message(Texts.of(request.headers['accept-language'])),
+      'field': ?error.field,
+    }, status: error.statusCode);
     try {
       return await _router(request);
     } on Refused catch (error) {
-      return _refused(error);
+      return refuse(error);
     } on Object catch (error, trace) {
       // What went wrong is for who runs the server, not for who asked. The values that the
       // database got are for nobody.
@@ -232,9 +229,9 @@ class _Api {
       stderr.writeln('${request.method} ${request.requestedUri.path}: $what\n$trace');
       // Another program, such as the command line, is writing for too long.
       if (error is SqliteException && error.resultCode == SqlError.SQLITE_BUSY) {
-        return _refused(const Refused.busy());
+        return refuse(Refused.busy());
       }
-      return _error(500, 'Something went wrong on the server. Please try again.');
+      return refuse(Refused(500, (t) => t.somethingWrong));
     }
   }
 
@@ -272,7 +269,7 @@ class _Api {
   /// Does [work] with a password, unless this address has too many of them under way.
   Future<T> _withPassword<T>(Request request, Future<T> Function() work) async {
     final network = _network(request);
-    if ((_passwords[network] ?? 0) >= _maxPasswords) throw const Refused.busy();
+    if ((_passwords[network] ?? 0) >= _maxPasswords) throw Refused.busy();
     _passwords[network] = (_passwords[network] ?? 0) + 1;
     try {
       return await work();
@@ -312,7 +309,7 @@ class _Api {
     final query = request.url.queryParameters;
     final status = ReportStatus.tryParse(query['status']);
     if (status == null && query.containsKey('status')) {
-      throw const Refused.invalid('No such status');
+      throw Refused.wrong('No such status');
     }
     final page = reports.list(
       user,
@@ -330,7 +327,7 @@ class _Api {
   Response _pins(Request request, Account user, Json _) {
     double side(String name) {
       final value = double.tryParse(request.url.queryParameters[name] ?? '');
-      if (value == null || !value.isFinite) throw Refused.invalid('$name has to be a number');
+      if (value == null || !value.isFinite) throw Refused.wrong('$name has to be a number');
       return value;
     }
 
@@ -343,7 +340,7 @@ class _Api {
   Response _stats(Request request, Account user, Json _) {
     int number(String name, int low, int high) {
       final value = int.tryParse(request.url.queryParameters[name] ?? '');
-      if (value == null || value < low || value > high) throw Refused.invalid('$name is wrong');
+      if (value == null || value < low || value > high) throw Refused.wrong('$name is wrong');
       return value;
     }
 
@@ -354,7 +351,7 @@ class _Api {
 
   Response _add(Request request, Account user, Json body) {
     final waited = body['waited'] ?? 0;
-    if (waited is! int) throw const Refused.invalid('waited has to be a number', field: 'waited');
+    if (waited is! int) throw Refused.wrong('waited has to be a number', field: 'waited');
     if ((body['latitude'], body['longitude']) case (final num latitude, final num longitude)) {
       _today.count({'report ${user.id}': 200});
       final report = reports.add(
@@ -369,13 +366,13 @@ class _Api {
       );
       return _json(report.toJson());
     }
-    throw const Refused.invalid('Please choose a place', field: 'place');
+    throw Refused.invalid((t) => t.choosePlace, field: 'place');
   }
 
   Response _photo(Request request) {
     final id = _id(request);
     final row = db.first('SELECT type, length(bytes) AS length FROM photos WHERE id = ?', [id]);
-    if (row == null) return _error(404, 'There is no such photo');
+    if (row == null) throw Refused(404, (t) => t.nothingHere);
     final length = row['length'] as int;
     return Response.ok(
       _photoParts(id, length),
@@ -414,7 +411,7 @@ class _Api {
     // While that arrived, they may have been logged out or got another role. From here until the
     // data is changed, nothing else runs.
     final now = before == null ? null : user();
-    if (now == null) throw const Refused.loggedOut();
+    if (now == null) throw Refused.loggedOut();
     return await answer(request, now, _object(bytes));
   };
 
@@ -464,34 +461,34 @@ class _Api {
         _arrivingOf[user] = (_arrivingOf[user] ?? 0) + chunk.length;
       }
     } on IOException {
-      throw const Refused.invalid('The end of the request is missing');
+      throw Refused.wrong('The end of the request is missing');
     } finally {
       _arriving -= kept;
       _less(_arrivingOf, user, kept);
     }
-    if (busy) throw const Refused.busy();
+    if (busy) throw Refused.busy();
     return length > most ? null : bytes.takeBytes();
   }
 
   /// The JSON object in a request, or an empty one if nothing came.
   static Json _object(Uint8List? bytes) {
-    if (bytes == null) throw const Refused(413, 'This is too large');
+    if (bytes == null) throw Refused(413, (t) => t.tooLarge);
     if (bytes.isEmpty) return const {};
     try {
       if (jsonDecode(utf8.decode(bytes)) case final Json body) return body;
     } on FormatException {
       // The same as anything else that is not an object.
     }
-    throw const Refused.invalid('This is not a JSON object');
+    throw Refused.wrong('This is not a JSON object');
   }
 
   static String _string(Json body, String name) =>
-      _optional(body, name) ?? (throw Refused.invalid('$name is missing', field: name));
+      _optional(body, name) ?? (throw Refused.wrong('$name is missing', field: name));
 
   static String? _optional(Json body, String name) => switch (body[name]) {
     null => null,
     final String text => text,
-    _ => throw Refused.invalid('$name has to be a text', field: name),
+    _ => throw Refused.wrong('$name has to be a text', field: name),
   };
 
   static Response _json(Json body, {int status = 200}) => Response(
@@ -499,10 +496,4 @@ class _Api {
     body: jsonEncode(body),
     headers: const {'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store'},
   );
-
-  static Response _refused(Refused error) =>
-      _error(error.statusCode, error.message, field: error.field);
-
-  static Response _error(int status, String message, {String? field}) =>
-      _json({'error': message, 'field': ?field}, status: status);
 }

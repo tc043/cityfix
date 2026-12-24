@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../data/notices.dart';
+import '../texts/texts.dart';
 import '../widgets/messages.dart';
 import '../widgets/problem.dart';
 import '../widgets/refresh_button.dart';
@@ -168,7 +169,7 @@ class _NoticeTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final about = '“${notice.description}”';
+    final about = '“${notice.text}”';
     final status = notice.status;
     return ListTile(
       tileColor: isNew ? colors.secondaryContainer.withValues(alpha: 0.4) : null,
@@ -185,7 +186,7 @@ class _NoticeTile extends StatelessWidget {
           Text(
             status == null
                 ? '${notice.commentBy ?? 'Somebody'} commented on your report:'
-                : 'Your report is now: ${status.label}',
+                : 'Your report is now: ${context.texts.status(status)}',
             maxLines: 3,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(fontWeight: isNew ? FontWeight.bold : null),
@@ -199,10 +200,13 @@ class _NoticeTile extends StatelessWidget {
         ],
       ),
       subtitle: Text([if (isNew) 'New', describeTime(notice.createdAt)].join(' · ')),
-      onTap: () => Navigator.push(
-        context,
-        MaterialPageRoute<void>(builder: (_) => ReportScreen(id: notice.reportId)),
-      ),
+      onTap: switch (notice.reportId) {
+        final id? => () => Navigator.push(
+          context,
+          MaterialPageRoute<void>(builder: (_) => ReportScreen(id: id)),
+        ),
+        null => null,
+      },
     );
   }
 }

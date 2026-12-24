@@ -52,22 +52,43 @@ void main() {
         Comment(id: 7, text: 'Hi', createdAt: time, author: person, mine: true).toJson(),
         (Json json) => Comment.fromJson(json).toJson(),
       ),
-      for (final status in [ReportStatus.rejected, null])
+      for (final kind in NoticeKind.values)
         (
           Notice(
             id: 8,
-            reportId: 'r',
-            description: 'Pothole',
-            status: status,
-            commentBy: status == null ? 'Ann' : null,
+            kind: kind,
+            reportId: kind == NoticeKind.status ? 'r' : null,
+            text: 'Pothole',
+            status: kind == NoticeKind.status ? ReportStatus.rejected : null,
+            note: kind == NoticeKind.status ? 'Not ours' : null,
+            commentBy: kind == NoticeKind.comment ? 'Ann' : null,
             createdAt: time,
             read: false,
           ).toJson(),
           (Json json) => Notice.fromJson(json).toJson(),
         ),
       (
+        Flagged(
+          report: report(),
+          comment: Comment(id: 7, text: 'Hi', createdAt: time, author: person, mine: false),
+          reasons: const {FlagReason.spam: 2, FlagReason.other: 1},
+          notes: const ['Look'],
+          at: time,
+        ).toJson(),
+        (Json json) => Flagged.fromJson(json).toJson(),
+      ),
+      (
+        PersonDetails(account: account, reports: 1, comments: 2, suspended: 'Spam').toJson(),
+        (Json json) => PersonDetails.fromJson(json).toJson(),
+      ),
+      for (final area in [null, const Area(south: 2.9, west: 101.4, north: 3.4, east: 102)])
+        (
+          About(contact: 'city@example.org', area: area).toJson(),
+          (Json json) => About.fromJson(json).toJson(),
+        ),
+      (
         Stats(
-          byStatus: {for (final status in ReportStatus.values) status: status.index},
+          byStatus: {for (final status in ReportStatus.values) status: status.index + 1},
           reportedLastDay: 1,
           resolvedLastDay: 2,
           days: [DayCount(DateTime(2026, 5, 19), 0), DayCount(DateTime(2026, 5, 20), 4)],
@@ -95,14 +116,43 @@ void main() {
     expect((back.latitude, back.longitude), (3.0, -101.0));
   });
 
-  test('what is not known is an error, not a guess', () {
-    expect(ReportStatus.tryParse('gone'), isNull);
-    expect(() => ReportStatus.parse('gone'), throwsFormatException);
-    expect(() => ReportStatus.parse(null), throwsFormatException);
-    expect(() => Role.parse('king'), throwsArgumentError);
-    for (final status in ReportStatus.values) {
+  test('what a newer server knows does not keep the app from the rest', () {
+    for (final code in ['assigned', 'other']) {
+      expect(ReportStatus.tryParse(code), isNull);
+      expect(ReportStatus.parse(code), ReportStatus.other);
+    }
+    for (final status in ReportStatus.known) {
       expect(ReportStatus.parse(status.code), status);
     }
+    expect(Role.parse('king'), Role.user);
+    expect(FlagReason.parse('boring'), FlagReason.other);
+    final notice = Notice.fromJson({
+      'id': 1,
+      'kind': 'party',
+      'text': 'Come',
+      'createdAt': '2026-05-20T12:00:00.000Z',
+      'read': false,
+    });
+    expect((notice.kind, notice.reportId), (NoticeKind.other, null));
+    final stats = Stats.fromJson({
+      'byStatus': {'pending': 1, 'assigned': 2, 'planned': 3},
+      'reportedLastDay': 0,
+      'resolvedLastDay': 0,
+      'days': <Object?>[],
+    });
+    expect((stats.byStatus[ReportStatus.other], stats.total), (5, 6));
+  });
+
+  test('an area can go over the date line', () {
+    const city = Area(south: 2.9, west: 101.4, north: 3.4, east: 102);
+    expect(city.contains(3.1, 101.7), isTrue);
+    for (final (latitude, longitude) in [(3.5, 101.7), (2.8, 101.7), (3.1, 101.3), (3.1, 102.1)]) {
+      expect(city.contains(latitude, longitude), isFalse);
+    }
+    const fiji = Area(south: -20, west: 176, north: -15, east: -178);
+    expect(fiji.contains(-17, 178), isTrue);
+    expect(fiji.contains(-17, -179), isTrue);
+    expect(fiji.contains(-17, 0), isFalse);
   });
 
   test('staff are moderators and admins', () {
@@ -111,7 +161,7 @@ void main() {
 
   test('the total of the numbers counts every status', () {
     final stats = Stats(
-      byStatus: {for (final status in ReportStatus.values) status: 2},
+      byStatus: {for (final status in ReportStatus.known) status: 2},
       reportedLastDay: 0,
       resolvedLastDay: 0,
       days: const [],

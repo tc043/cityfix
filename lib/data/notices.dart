@@ -51,7 +51,7 @@ class Notices extends Notifier {
     final owner = _owner;
     final marks = _marks;
     if (owner == null) return;
-    final ({List<Notice> notices, int unread}) found;
+    final ({List<Notice> notices, int unread, int flagged}) found;
     try {
       found = await _session.client.notices();
     } on Object {

@@ -1,6 +1,8 @@
 import 'package:cityfix_shared/cityfix_shared.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../texts/texts.dart';
+
 /// A password that can be shown.
 class PasswordField extends StatefulWidget {
   const PasswordField({
@@ -110,7 +112,7 @@ class _NewPasswordFieldsState extends State<NewPasswordFields> {
         controller: widget.controller,
         label: widget.label,
         isNew: true,
-        validator: (text) => checkPassword(text!) ?? widget.refused(),
+        validator: (text) => checkPassword(text!)?.call(context.texts) ?? widget.refused(),
         onChanged: widget.onChanged,
         focusNode: widget.focusNode,
         next: _againNode,

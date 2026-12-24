@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../data/session.dart';
+import '../texts/texts.dart';
 import '../widgets/refresh_button.dart';
 import '../widgets/report_list.dart';
 
@@ -79,13 +80,13 @@ class _Filters extends StatelessWidget {
     child: Row(
       spacing: 8,
       children: [
-        for (final choice in [null, ...ReportStatus.values])
+        for (final choice in [null, ...ReportStatus.known])
           ChoiceChip(
             label: Text(switch (choice) {
               null => 'All',
               // The server shows only staff those of others.
               ReportStatus.rejected when !isStaff => 'My rejected',
-              _ => choice.label,
+              _ => context.texts.status(choice),
             }),
             selected: choice == status,
             onSelected: (_) => onChanged(choice),

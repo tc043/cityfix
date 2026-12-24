@@ -56,7 +56,7 @@ class Passwords {
       _running++;
     } else {
       // Whoever comes after these would give up before it is their turn.
-      if (_waiting.length >= _most * 10) throw const Refused.busy();
+      if (_waiting.length >= _most * 10) throw Refused.busy();
       final turn = Completer<void>();
       _waiting.add(turn);
       await turn.future;
@@ -89,13 +89,13 @@ class Accounts {
   /// the longest time.
   static const maxSessions = 20;
 
-  static const _wrongLogin = Refused(403, 'The email or password is wrong');
+  static final _wrongLogin = Refused(403, (t) => t.wrongLogin);
 
   Future<(String token, Account)> register(String name, String email, String password) async {
     final problem = switch ((checkName(name), checkEmail(email), checkPassword(password))) {
-      (final String message, _, _) => Refused.invalid(message, field: 'name'),
-      (_, final String message, _) => Refused.invalid(message, field: 'email'),
-      (_, _, final String message) => Refused.invalid(message, field: 'password'),
+      (final message?, _, _) => Refused.invalid(message, field: 'name'),
+      (_, final message?, _) => Refused.invalid(message, field: 'email'),
+      (_, _, final message?) => Refused.invalid(message, field: 'password'),
       _ => null,
     };
     if (problem != null) throw problem;
@@ -111,7 +111,7 @@ class Accounts {
       });
     } on SqliteException catch (error) {
       if (error.extendedResultCode != SqlExtendedError.SQLITE_CONSTRAINT_UNIQUE) rethrow;
-      throw const Refused(409, 'There is an account with this email already', field: 'email');
+      throw Refused(409, (t) => t.emailTaken, field: 'email');
     }
   }
 
@@ -180,13 +180,13 @@ class Accounts {
   /// Changes the password and logs out every device but the one with [token].
   Future<void> changePassword(String id, String current, String password, String token) async {
     checkNew(password);
-    const wrong = Refused.invalid('This is not your password', field: 'current');
+    final wrong = Refused.invalid((t) => t.wrongPassword, field: 'current');
     final old = _hashOf(id);
     if (old == null || !await passwords.check(current, old)) throw wrong;
     final hash = await passwords.hash(password);
     db.transaction(() {
       // Meanwhile, the password may have changed, and that logs this device out too.
-      if (withToken(token) == null) throw const Refused.loggedOut();
+      if (withToken(token) == null) throw Refused.loggedOut();
       if (_hashOf(id) != old) throw wrong;
       _setHash(id, hash, keep: token);
     });

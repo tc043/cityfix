@@ -134,7 +134,7 @@ void main() {
     final id = addReport(app.server, description: 'Oberweserdampfschifffahrt ' * 60);
     final staff = await app.server.join('Mia', role: Role.admin);
     await staff.rename('Wolfeschlegel' * 6);
-    for (final status in [...ReportStatus.values.skip(1), ReportStatus.pending]) {
+    for (final status in [...ReportStatus.known.skip(1), ReportStatus.pending]) {
       await staff.setStatus(id, status);
       await staff.addComment(id, 'Hello');
     }

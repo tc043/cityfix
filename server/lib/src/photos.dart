@@ -13,20 +13,20 @@ String? photoPath(Object? id) => id == null ? null : '/photos/$id';
 
 /// Keeps a photo that came as base64, and gives its ID.
 String addPhoto(Database db, String base64Text) {
-  const tooLarge = Refused(413, 'This photo is too large', field: 'photo');
+  final tooLarge = Refused(413, (t) => t.photoTooLarge, field: 'photo');
   // Four characters are three bytes.
   if (base64Text.length > maxPhotoBytes * 4 / 3 + 4) throw tooLarge;
   final Uint8List bytes;
   try {
     bytes = base64Decode(base64Text);
   } on FormatException {
-    throw const Refused.invalid('This is not a photo', field: 'photo');
+    throw Refused.invalid((t) => t.notAPhoto, field: 'photo');
   }
   final type = _typeOf(bytes);
   final side = photoSide(bytes);
   // One that does not say how large it is could be so large that no phone can show it.
   if (type == null || side == 0) {
-    throw const Refused.invalid('Please choose a JPEG, PNG or WebP photo', field: 'photo');
+    throw Refused.invalid((t) => t.wrongPhotoType, field: 'photo');
   }
   if (bytes.length > maxPhotoBytes || side > maxPhotoSide) throw tooLarge;
   final id = randomId();

@@ -9,6 +9,7 @@ import 'package:provider/provider.dart';
 import '../data/pager.dart';
 import '../data/report_events.dart';
 import '../data/session.dart';
+import '../texts/texts.dart';
 import '../widgets/avatar.dart';
 import '../widgets/comments.dart';
 import '../widgets/messages.dart';
@@ -281,13 +282,13 @@ class _StatusMenu extends StatelessWidget {
   @override
   Widget build(BuildContext context) => MenuAnchor(
     menuChildren: [
-      for (final choice in ReportStatus.values)
+      for (final choice in ReportStatus.known)
         MenuItemButton(
           leadingIcon: Icon(
             choice == status ? Icons.radio_button_checked : Icons.radio_button_unchecked,
           ),
           onPressed: onChosen == null || choice == status ? null : () => onChosen!(choice),
-          child: Text(choice.label),
+          child: Text(context.texts.status(choice)),
         ),
     ],
     builder: (context, menu, _) => OutlinedButton.icon(

@@ -2,28 +2,34 @@
 typedef Json = Map<String, Object?>;
 
 enum ReportStatus {
-  pending('pending', 'Pending'),
-  inProgress('in_progress', 'In progress'),
-  resolved('resolved', 'Resolved'),
-  rejected('rejected', 'Rejected');
+  pending('pending'),
+  inProgress('in_progress'),
+  resolved('resolved'),
+  rejected('rejected'),
 
-  const ReportStatus(this.code, this.label);
+  /// One that this version does not know: the server is newer than the app. It is only shown.
+  other('other');
+
+  const ReportStatus(this.code);
+
+  /// All that a report can get.
+  static const known = [pending, inProgress, resolved, rejected];
+
+  /// Those of a report that is still to be dealt with.
+  static const open = {pending, inProgress};
 
   /// How the API and the database write it.
   final String code;
 
-  /// How people read it.
-  final String label;
-
   static ReportStatus? tryParse(String? code) {
-    for (final status in values) {
+    for (final status in known) {
       if (status.code == code) return status;
     }
     return null;
   }
 
-  static ReportStatus parse(Object? code) =>
-      tryParse(code as String?) ?? (throw FormatException('No such status: $code'));
+  /// One that is not known must not keep people from the rest of what the server says.
+  static ReportStatus parse(Object? code) => tryParse(code! as String) ?? other;
 }
 
 enum Role {
@@ -34,19 +40,21 @@ enum Role {
   /// Whether they may change the status of a report and remove what others wrote.
   bool get isStaff => this != user;
 
-  static Role parse(Object? name) => values.byName(name! as String);
+  /// One that this version does not know can do no more than everyone, as far as the app shows.
+  static Role parse(Object? name) => values.asNameMap()[name! as String] ?? user;
 }
 
 enum ReportSort { newest, votes }
 
 /// What everyone may know about a user.
 class Person {
-  const Person({required this.id, required this.name, this.avatar});
+  const Person({required this.id, required this.name, this.avatar, this.isStaff = false});
 
   Person.fromJson(Json json)
     : id = json['id']! as String,
       name = json['name']! as String,
-      avatar = json['avatar'] as String?;
+      avatar = json['avatar'] as String?,
+      isStaff = json['isStaff'] == true;
 
   final String id;
   final String name;
@@ -54,7 +62,10 @@ class Person {
   /// The path of the picture on the server, such as `/photos/ID`.
   final String? avatar;
 
-  Json toJson() => {'id': id, 'name': name, 'avatar': avatar};
+  /// Whether they speak for the city.
+  final bool isStaff;
+
+  Json toJson() => {'id': id, 'name': name, 'avatar': avatar, 'isStaff': isStaff};
 }
 
 /// The user who is logged in.
@@ -66,7 +77,7 @@ class Account extends Person {
     required this.email,
     required this.role,
     required this.createdAt,
-  });
+  }) : super(isStaff: role != Role.user);
 
   Account.fromJson(super.json)
     : email = json['email']! as String,
@@ -87,6 +98,80 @@ class Account extends Person {
   };
 }
 
+/// Somebody else, as admins see them.
+class PersonDetails {
+  const PersonDetails({
+    required this.account,
+    required this.reports,
+    required this.comments,
+    this.suspended,
+  });
+
+  PersonDetails.fromJson(Json json)
+    : account = Account.fromJson(json['account']! as Json),
+      reports = json['reports']! as int,
+      comments = json['comments']! as int,
+      suspended = json['suspended'] as String?;
+
+  final Account account;
+
+  /// How many they have written.
+  final int reports;
+  final int comments;
+
+  /// Why they can't log in, or null if they can.
+  final String? suspended;
+
+  Json toJson() => {
+    'account': account.toJson(),
+    'reports': reports,
+    'comments': comments,
+    'suspended': suspended,
+  };
+}
+
+/// What a server says about itself to everyone.
+class About {
+  const About({this.contact, this.area});
+
+  About.fromJson(Json json)
+    : contact = json['contact'] as String?,
+      area = json['area'] == null ? null : Area.fromJson(json['area']! as Json);
+
+  /// How to reach whoever runs it, in their words.
+  final String? contact;
+
+  /// Where reports can be, or null for everywhere.
+  final Area? area;
+
+  Json toJson() => {'contact': contact, 'area': area?.toJson()};
+}
+
+/// A part of the map. If [west] is larger than [east], it goes over the date line.
+class Area {
+  const Area({required this.south, required this.west, required this.north, required this.east});
+
+  Area.fromJson(Json json)
+    : south = (json['south']! as num).toDouble(),
+      west = (json['west']! as num).toDouble(),
+      north = (json['north']! as num).toDouble(),
+      east = (json['east']! as num).toDouble();
+
+  final double south;
+  final double west;
+  final double north;
+  final double east;
+
+  bool contains(double latitude, double longitude) =>
+      latitude >= south &&
+      latitude <= north &&
+      (west <= east
+          ? longitude >= west && longitude <= east
+          : longitude >= west || longitude <= east);
+
+  Json toJson() => {'south': south, 'west': west, 'north': north, 'east': east};
+}
+
 class Report {
   const Report({
     required this.id,
@@ -103,6 +188,7 @@ class Report {
     required this.voted,
     required this.comments,
     required this.mine,
+    this.changes,
   });
 
   Report.fromJson(Json json)
@@ -119,7 +205,10 @@ class Report {
       votes = json['votes']! as int,
       voted = json['voted']! as bool,
       comments = json['comments']! as int,
-      mine = json['mine']! as bool;
+      mine = json['mine']! as bool,
+      changes = json['changes'] == null
+          ? null
+          : [for (final c in json['changes']! as List<Object?>) StatusChange.fromJson(c! as Json)];
 
   final String id;
   final String description;
@@ -144,6 +233,9 @@ class Report {
   /// Whether the user who asks has reported it.
   final bool mine;
 
+  /// What happened to its status, oldest first, or null if this comes from a list.
+  final List<StatusChange>? changes;
+
   Json toJson() => {
     'id': id,
     'description': description,
@@ -159,7 +251,30 @@ class Report {
     'voted': voted,
     'comments': comments,
     'mine': mine,
+    if (changes case final changes?) 'changes': [for (final c in changes) c.toJson()],
   };
+}
+
+/// Staff gave a report another status.
+class StatusChange {
+  const StatusChange({required this.status, this.note, this.by, required this.at});
+
+  StatusChange.fromJson(Json json)
+    : status = ReportStatus.parse(json['status']),
+      note = json['note'] as String?,
+      by = json['by'] as String?,
+      at = _time(json['at']);
+
+  final ReportStatus status;
+
+  /// What staff said about it. Always there for a rejection.
+  final String? note;
+
+  /// The name of who did it. Only staff see it, and only while that account is there.
+  final String? by;
+  final DateTime at;
+
+  Json toJson() => {'status': status.code, 'note': note, 'by': by, 'at': _text(at)};
 }
 
 /// A new report, as the app sends it. The app makes the ID, so that sending the same report
@@ -242,13 +357,30 @@ class Comment {
   };
 }
 
-/// Something that happened to a report of the user: it has another status, or a comment.
+enum NoticeKind {
+  /// A report of the user has another status.
+  status,
+
+  /// Somebody commented on a report of the user.
+  comment,
+
+  /// Staff removed a report, or a comment, of the user.
+  reportRemoved,
+  commentRemoved,
+
+  /// Something that this version does not know.
+  other,
+}
+
+/// Something that happened to what the user wrote.
 class Notice {
   const Notice({
     required this.id,
-    required this.reportId,
-    required this.description,
+    required this.kind,
+    this.reportId,
+    required this.text,
     this.status,
+    this.note,
     this.commentBy,
     required this.createdAt,
     required this.read,
@@ -256,35 +388,114 @@ class Notice {
 
   Notice.fromJson(Json json)
     : id = json['id']! as int,
-      reportId = json['reportId']! as String,
-      description = json['description']! as String,
+      kind = NoticeKind.values.asNameMap()[json['kind']] ?? NoticeKind.other,
+      reportId = json['reportId'] as String?,
+      text = json['text']! as String,
       status = json['status'] == null ? null : ReportStatus.parse(json['status']),
+      note = json['note'] as String?,
       commentBy = json['commentBy'] as String?,
       createdAt = _time(json['createdAt']),
       read = json['read']! as bool;
 
   final int id;
-  final String reportId;
+  final NoticeKind kind;
 
-  /// The description of the report.
-  final String description;
+  /// The report to open, or null if there is none any more.
+  final String? reportId;
 
-  /// The new status, or null if this is about a comment.
+  /// The description of the report, or the comment that was removed.
+  final String text;
+
+  /// The new status, if this is about that.
   final ReportStatus? status;
 
-  /// The name of who commented, or null if this is about the status.
+  /// Why staff did it, if they said so.
+  final String? note;
+
+  /// The name of who commented, if this is about that.
   final String? commentBy;
   final DateTime createdAt;
   final bool read;
 
   Json toJson() => {
     'id': id,
+    'kind': kind.name,
     'reportId': reportId,
-    'description': description,
+    'text': text,
     'status': status?.code,
+    'note': note,
     'commentBy': commentBy,
     'createdAt': _text(createdAt),
     'read': read,
+  };
+}
+
+/// Why somebody reports what another one wrote to the staff.
+enum FlagReason {
+  spam,
+  offensive,
+
+  /// It shows something private about somebody.
+  private,
+
+  /// It is not true, or in the wrong place.
+  wrong,
+
+  /// Also one that this version does not know.
+  other;
+
+  static FlagReason parse(Object? name) => values.asNameMap()[name] ?? other;
+}
+
+/// A report or a comment that people have reported to the staff.
+class Flagged {
+  const Flagged({
+    required this.report,
+    this.comment,
+    required this.reasons,
+    required this.notes,
+    required this.at,
+  });
+
+  Flagged.fromJson(Json json)
+    : report = Report.fromJson(json['report']! as Json),
+      comment = json['comment'] == null ? null : Comment.fromJson(json['comment']! as Json),
+      reasons = _reasons(json['reasons']! as Json),
+      notes = [for (final note in json['notes']! as List<Object?>) note! as String],
+      at = _time(json['at']);
+
+  final Report report;
+
+  /// The comment on [report] that this is about, or null if it is about the report itself.
+  final Comment? comment;
+
+  /// How many people gave each reason.
+  final Map<FlagReason, int> reasons;
+
+  /// What they wrote, newest first.
+  final List<String> notes;
+
+  /// When it was reported last.
+  final DateTime at;
+
+  static Map<FlagReason, int> _reasons(Json json) {
+    final reasons = <FlagReason, int>{};
+    for (final MapEntry(:key, :value) in json.entries) {
+      reasons.update(
+        FlagReason.parse(key),
+        (n) => n + (value! as int),
+        ifAbsent: () => value! as int,
+      );
+    }
+    return reasons;
+  }
+
+  Json toJson() => {
+    'report': report.toJson(),
+    'comment': comment?.toJson(),
+    'reasons': {for (final MapEntry(:key, :value) in reasons.entries) key.name: value},
+    'notes': notes,
+    'at': _text(at),
   };
 }
 
@@ -297,10 +508,7 @@ class Stats {
   });
 
   Stats.fromJson(Json json)
-    : byStatus = {
-        for (final status in ReportStatus.values)
-          status: (json['byStatus']! as Json)[status.code]! as int,
-      },
+    : byStatus = _byStatus(json['byStatus']! as Json),
       reportedLastDay = json['reportedLastDay']! as int,
       resolvedLastDay = json['resolvedLastDay']! as int,
       days = [for (final day in json['days']! as List<Object?>) DayCount.fromJson(day! as Json)];
@@ -315,6 +523,19 @@ class Stats {
   final List<DayCount> days;
 
   int get total => byStatus.values.fold(0, (sum, count) => sum + count);
+
+  /// With [ReportStatus.other] only if the server counts something that this version does not know.
+  static Map<ReportStatus, int> _byStatus(Json json) {
+    final counts = {for (final status in ReportStatus.known) status: 0};
+    for (final MapEntry(:key, :value) in json.entries) {
+      counts.update(
+        ReportStatus.parse(key),
+        (n) => n + (value! as int),
+        ifAbsent: () => value! as int,
+      );
+    }
+    return counts;
+  }
 
   Json toJson() => {
     'byStatus': {for (final MapEntry(:key, :value) in byStatus.entries) key.code: value},

@@ -34,5 +34,9 @@ ThemeData cityFixTheme(Brightness brightness) {
           ? (back: const Color(0xFF1F7D58), text: Colors.white)
           : (back: const Color(0xFF7EE6B4), text: Colors.black),
     ReportStatus.rejected => (back: Color(isLight ? 0xFF8E1616 : 0xFFB83A40), text: Colors.white),
+    ReportStatus.other =>
+      isLight
+          ? (back: const Color(0xFF5F5F5F), text: Colors.white)
+          : (back: const Color(0xFFA8A8A8), text: Colors.black),
   };
 }

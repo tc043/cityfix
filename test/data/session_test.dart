@@ -58,7 +58,7 @@ void main() {
       {'token': 'x', 'account': '[]'},
       {'token': 'x', 'account': 'null'},
       {'token': 'x', 'account': '{"id": 1}'},
-      {'token': 'x', 'account': account.replaceFirst('"user"', '"mayor"')},
+      {'token': 'x', 'account': account.replaceFirst('"user"', '5')},
       {'token': 'x', 'account': true},
       {'account': account},
     ]) {

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../data/session.dart';
+import '../texts/texts.dart';
 import '../widgets/forms.dart';
 import '../widgets/password_field.dart';
 import '../widgets/photo_field.dart';
@@ -92,7 +93,7 @@ class _RegisterScreenState extends State<RegisterScreen> with FormSender {
           textInputAction: TextInputAction.next,
           autofillHints: const [AutofillHints.newUsername, AutofillHints.email],
           autovalidateMode: AutovalidateMode.onUserInteractionIfError,
-          validator: (text) => checkEmail(text!) ?? refused('email'),
+          validator: (text) => checkEmail(text!)?.call(context.texts) ?? refused('email'),
           onChanged: (_) => changed('email'),
           onFieldSubmitted: (_) => _passwordNode.requestFocus(),
           decoration: const InputDecoration(labelText: 'Email', errorMaxLines: 6),

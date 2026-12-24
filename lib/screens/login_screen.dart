@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../data/session.dart';
+import '../texts/texts.dart';
 import '../widgets/forms.dart';
 import '../widgets/password_field.dart';
 import '../widgets/server_line.dart';
@@ -70,7 +71,7 @@ class _LoginScreenState extends State<LoginScreen> with FormSender {
           textInputAction: TextInputAction.next,
           autofillHints: const [AutofillHints.username, AutofillHints.email],
           autovalidateMode: AutovalidateMode.onUserInteractionIfError,
-          validator: (text) => checkEmail(text!) ?? refused('email'),
+          validator: (text) => checkEmail(text!)?.call(context.texts) ?? refused('email'),
           onChanged: (_) => changed('email'),
           onFieldSubmitted: (_) => _passwordNode.requestFocus(),
           decoration: const InputDecoration(labelText: 'Email', errorMaxLines: 6),

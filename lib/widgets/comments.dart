@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import '../data/pager.dart';
 import '../data/report_events.dart';
 import '../data/session.dart';
+import '../texts/texts.dart';
 import 'avatar.dart';
 import 'content_width.dart';
 import 'forms.dart';
@@ -102,7 +103,9 @@ class _CommentsState extends State<Comments> {
 
   Future<void> _send() async {
     final text = _text.text;
-    if (checkComment(text) case final error?) return setState(() => _error = error);
+    if (checkComment(text) case final error?) {
+      return setState(() => _error = error(context.texts));
+    }
     setState(() {
       _sending = true;
       _error = null;

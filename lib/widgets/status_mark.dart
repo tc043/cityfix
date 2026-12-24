@@ -8,6 +8,7 @@ IconData statusIcon(ReportStatus status) => switch (status) {
   ReportStatus.inProgress => Icons.construction,
   ReportStatus.resolved => Icons.check,
   ReportStatus.rejected => Icons.close,
+  ReportStatus.other => Icons.question_mark,
 };
 
 /// A round sign for a status. Its icon says the same as its color. Write the name next to it, or

@@ -120,7 +120,7 @@ void main() {
           4 => user.vote(id, on: false),
           5 || 6 => user.addComment(id, 'Comment $i'),
           7 => user.removeComment(comment),
-          8 => user.setStatus(id, any(ReportStatus.values)),
+          8 => user.setStatus(id, any(ReportStatus.known)),
           9 => random.nextInt(4) == 0 ? user.removeReport(id) : user.report(id),
           _ => random.nextBool() ? user.setAvatar(jpeg) : user.removeAvatar(),
         };
@@ -170,7 +170,7 @@ void main() {
     for (final user in [ann, mod]) {
       for (final sort in ReportSort.values) {
         for (final mine in [false, true]) {
-          for (final status in [null, ...ReportStatus.values]) {
+          for (final status in [null, ...ReportStatus.known]) {
             final page = await user.reports(status: status, sort: sort, mine: mine);
             await user.reports(status: status, sort: sort, mine: mine, after: page.next ?? '1.1.1');
           }

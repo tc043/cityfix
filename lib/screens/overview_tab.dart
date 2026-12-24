@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 
 import '../data/report_events.dart';
 import '../data/session.dart';
+import '../texts/texts.dart';
 import '../theme.dart';
 import '../widgets/problem.dart';
 import '../widgets/refresh_button.dart';
@@ -273,7 +274,7 @@ class _Spread extends StatelessWidget {
                       alignment: WrapAlignment.spaceBetween,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        Text(status.label),
+                        Text(context.texts.status(status)),
                         Wrap(
                           alignment: WrapAlignment.end,
                           crossAxisAlignment: WrapCrossAlignment.center,

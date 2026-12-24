@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../data/outbox.dart';
+import '../texts/texts.dart';
 import '../widgets/content_width.dart';
 import '../widgets/forms.dart';
 import '../widgets/long_text_field.dart';
@@ -104,7 +105,8 @@ class _ReportFormScreenState extends State<ReportFormScreen> with FormSender {
             enabled: !busy,
             minLines: 3,
             maxLines: 8,
-            validator: (text) => checkDescription(text!) ?? refused('description'),
+            validator: (text) =>
+                checkDescription(text!)?.call(context.texts) ?? refused('description'),
             onChanged: (_) => changed('description'),
           ),
           PhotoField(
@@ -119,7 +121,9 @@ class _ReportFormScreenState extends State<ReportFormScreen> with FormSender {
             autovalidateMode: AutovalidateMode.onUserInteractionIfError,
             validator: (_) => switch (_place?.point) {
               null => 'Please tap the map where the problem is.',
-              final point => checkPlace(point.latitude, point.longitude) ?? refused('place'),
+              final point =>
+                checkPlace(point.latitude, point.longitude)?.call(context.texts) ??
+                    refused('place'),
             },
             builder: (field) => PlacePicker(
               error: field.errorText,

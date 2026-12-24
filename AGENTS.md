@@ -20,6 +20,8 @@ here in the same change.
 
 ## Changing something
 
+- What people read is in `shared/lib/src/texts/` (what the server says) and `lib/texts/` (the rest), in every
+  language. A text anywhere else is a mistake.
 - Whether something is allowed or valid is decided on the server. The app checks as well only to tell the
   user sooner, with the functions in `shared/lib/src/limits.dart`.
 - Never change a version of a database that is on `main`, add one: there are files with the old one. The
