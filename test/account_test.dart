@@ -437,6 +437,30 @@ void main() {
       expect(app.session.account!.name, 'Ann Lee');
     });
 
+    testWidgets('gives the photo to nobody else who logs in meanwhile', (tester) async {
+      final server = _Server();
+      final bob = await server.join('Bob');
+      final app = await start(tester, server: server);
+      await fill(app);
+      await app.tap('Choose a photo');
+      final gate = server.gate = Completer();
+      await tester.ensureVisible(_button('Register'));
+      await tester.tap(_button('Register'));
+      await tester.pump();
+      server.gate = null;
+      await tester.pageBack();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await app.type('Email', 'bob@example.org');
+      await app.type('Password', 'password of Bob');
+      await app.tap('Log in');
+      gate.complete();
+      await app.settle();
+      expect(app.session.account!.name, 'Bob');
+      expect((await bob.me()).avatar, isNull);
+      expect(find.textContaining('your photo'), findsNothing);
+    });
+
     testWidgets('sends once, also while the page goes away', (tester) async {
       final server = _Server();
       final app = await start(tester, server: server);

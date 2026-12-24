@@ -76,11 +76,14 @@ class Session extends Notifier {
   Future<void> login({required String email, required String password}) =>
       _enter((client) => client.login(email: email, password: password));
 
-  /// As [login].
-  Future<void> register({required String name, required String email, required String password}) =>
-      _enter((client) => client.register(name: name, email: email, password: password));
+  /// As [login]. It gives the client of the new user, or null if the user went elsewhere.
+  Future<CityFixClient?> register({
+    required String name,
+    required String email,
+    required String password,
+  }) => _enter((client) => client.register(name: name, email: email, password: password));
 
-  Future<void> _enter(Future<Account> Function(CityFixClient) ask) async {
+  Future<CityFixClient?> _enter(Future<Account> Function(CityFixClient) ask) async {
     final entry = ++_entries;
     final client = CityFixClient(server, client: httpClient);
     final Account account;
@@ -88,16 +91,20 @@ class Session extends Notifier {
       account = await ask(client);
     } on Object {
       client.close();
-      if (entry != _entries) return;
+      if (entry != _entries) return null;
       rethrow;
     }
-    if (entry != _entries) return unawaited(_logout(client));
+    if (entry != _entries) {
+      unawaited(_logout(client));
+      return null;
+    }
     unawaited(_logout(this.client));
     _connect(client);
     _account = account;
     _expired = false;
     notifyListeners();
     await _save();
+    return client;
   }
 
   /// Works without a network too: the server then forgets the session by itself, after a while.
