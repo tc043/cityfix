@@ -8,7 +8,7 @@
 PRODUCT_NAME = cityfix
 
 // The application's bundle identifier
-PRODUCT_BUNDLE_IDENTIFIER = my.edu.tarc.cityfix
+PRODUCT_BUNDLE_IDENTIFIER = io.github.tc043.cityfix
 
 // The copyright displayed in application information
-PRODUCT_COPYRIGHT = Copyright © 2025 my.edu.tarc. All rights reserved.
+PRODUCT_COPYRIGHT = Copyright © 2025 CityFix. All rights reserved.

@@ -146,3 +146,11 @@ the server and uses it over the network, and opens the app for browsers in Chrom
 page, and no test saw it.
 
 It costs: a few minutes. The Android build is left out unless asked for, since it needs the Android SDK.
+
+## D-17. The app is `io.github.tc043.cityfix`
+
+To a phone, another ID is another app, so it can't be changed once the app is published. Before that, it was: the
+old one was the domain of somebody else. This one is the address that GitHub gives the owner of this repository.
+
+It costs: whoever built the app with the old ID has two of them now, and logs in again in the new one. Who
+publishes a changed copy needs an ID of their own: `git grep io.github.tc043.cityfix` finds all places.

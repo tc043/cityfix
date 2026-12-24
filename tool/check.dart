@@ -57,6 +57,9 @@ const _onlyIfAsked = {'android'};
 const _packages = ['.', 'server', 'shared'];
 const _code = ['lib', 'server', 'shared', 'test', 'tool'];
 
+/// Never another one: docs/decisions.md, D-17.
+const _appId = 'io.github.tc043.cityfix';
+
 /// What the app may ask an Android phone for.
 const _permissions = {
   'android.permission.INTERNET',
@@ -514,6 +517,7 @@ Future<String> _android() async {
       .whereType<File>()
       .firstWhere((file) => file.path.endsWith('AndroidManifest.xml'))
       .readAsStringSync();
+  if (!manifest.contains('package="$_appId"')) throw const Failed('Its ID is not $_appId.');
   final asks = {
     for (final found in RegExp(
       r'<uses-permission\S*\s[^>]*?android:name="([^"]+)"',
