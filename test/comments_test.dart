@@ -155,6 +155,30 @@ void main() {
     expect(typed(tester), isEmpty);
   });
 
+  testWidgets('that are not sent yet are not lost without a question', (tester) async {
+    final harness = await Harness.start(tester, name: 'Ann');
+    final report = await harness.session.client.reportProblem('Hole');
+    Future<void> goBack() async {
+      await tester.pageBack();
+      await harness.settle();
+    }
+
+    await harness.openPage(ReportScreen(id: report.id));
+    await harness.type('Write a comment', 'I saw it too');
+    await goBack();
+    await harness.tap('Cancel');
+    expect(typed(tester), 'I saw it too');
+    await harness.tap(sendButton);
+    await goBack();
+    expect(find.byType(ReportScreen), findsNothing, reason: 'it is sent');
+
+    await harness.openPage(ReportScreen(id: report.id));
+    await harness.type('Write a comment', 'Never mind');
+    await goBack();
+    await harness.tap('Leave');
+    expect(find.byType(ReportScreen), findsNothing);
+  });
+
   testWidgets('of the user can be deleted, those of others not', (tester) async {
     final harness = await Harness.start(tester, name: 'Ann');
     final ben = await harness.server.join('Ben');

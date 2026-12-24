@@ -9,6 +9,7 @@ import '../data/report_events.dart';
 import '../data/session.dart';
 import 'avatar.dart';
 import 'content_width.dart';
+import 'forms.dart';
 import 'long_text_field.dart';
 import 'messages.dart';
 import 'pager_end.dart';
@@ -158,7 +159,7 @@ class _CommentsState extends State<Comments> {
   Widget build(BuildContext context) {
     final isStaff = context.select((Session session) => session.account?.role.isStaff ?? false);
     final comments = _pager.items ?? const [];
-    return SafeArea(
+    final page = SafeArea(
       top: false,
       child: LayoutBuilder(
         builder: (context, constraints) {
@@ -231,6 +232,11 @@ class _CommentsState extends State<Comments> {
           );
         },
       ),
+    );
+    return ListenableBuilder(
+      listenable: _text,
+      builder: (_, page) => UnsavedGuard(unsaved: _text.text.trim().isNotEmpty, child: page!),
+      child: page,
     );
   }
 
