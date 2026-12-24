@@ -32,17 +32,17 @@ class _ReportsTabState extends State<ReportsTab> {
     final isLow = MediaQuery.sizeOf(context).height < 480;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Reports'),
+        title: Text(context.texts.reports),
         actions: [
           RefreshButton(onPressed: () => _indicator.currentState?.show()),
           PopupMenuButton<ReportSort>(
             icon: const Icon(Icons.sort),
-            tooltip: 'Sort',
+            tooltip: context.texts.sort,
             onSelected: (sort) => setState(() => _sort = sort),
             itemBuilder: (_) => [
-              for (final (sort, words) in const [
-                (ReportSort.newest, 'Newest first'),
-                (ReportSort.votes, 'Most votes first'),
+              for (final (sort, words) in [
+                (ReportSort.newest, context.texts.newestFirst),
+                (ReportSort.votes, context.texts.mostVotesFirst),
               ])
                 CheckedPopupMenuItem(value: sort, checked: sort == _sort, child: Text(words)),
             ],
@@ -83,9 +83,9 @@ class _Filters extends StatelessWidget {
         for (final choice in [null, ...ReportStatus.known])
           ChoiceChip(
             label: Text(switch (choice) {
-              null => 'All',
+              null => context.texts.allReports,
               // The server shows only staff those of others.
-              ReportStatus.rejected when !isStaff => 'My rejected',
+              ReportStatus.rejected when !isStaff => context.texts.myRejected,
               _ => context.texts.status(choice),
             }),
             selected: choice == status,

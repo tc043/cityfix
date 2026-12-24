@@ -178,13 +178,13 @@ class _PlacePickerState extends State<PlacePicker> {
             OutlinedButton.icon(
               onPressed: _locating ? null : () => _locate(asked: true),
               icon: const Icon(Icons.my_location),
-              label: Text(texts.findMe),
+              label: Text(texts.myLocation),
             ),
             if (_notFound case final reason? when reason != NoPlace.notFound && device.hasSettings)
               OutlinedButton.icon(
                 onPressed: () => device.openSettings(reason),
                 icon: const Icon(Icons.settings_outlined),
-                label: Text(texts.openLocationSettings),
+                label: Text(texts.openSettings),
               ),
             // For who can't tap the map, but can move it with the arrow keys.
             OutlinedButton.icon(

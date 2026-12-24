@@ -11,7 +11,7 @@ class MapTiles extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Semantics(
-    label: context.texts.mapPicture,
+    label: context.texts.map,
     child: ColoredBox(
       color: Theme.of(context).colorScheme.surfaceContainerHighest,
       child: TileLayer(

@@ -85,7 +85,7 @@ class _NoticesScreenState extends State<NoticesScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: const Text('Notices'),
+      title: Text(context.texts.notices),
       actions: [RefreshButton(onPressed: _loading ? null : _load)],
     ),
     body: SafeArea(
@@ -135,7 +135,7 @@ class _Top extends StatelessWidget {
         children: [
           if (error case final error?) ProblemLine(error, onRetry: onRetry),
           Text(
-            'Notices come while CityFix is open. It sends nothing to your phone when it is closed.',
+            context.texts.noticesOnlyWhileOpen,
             style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
           ),
           if (isEmpty)
@@ -145,11 +145,7 @@ class _Top extends StatelessWidget {
                 spacing: 16,
                 children: [
                   Icon(Icons.notifications_none, size: 48, color: theme.colorScheme.outline),
-                  const Text(
-                    'Nothing yet. You will see here when one of your reports gets another status '
-                    'or a comment.',
-                    textAlign: TextAlign.center,
-                  ),
+                  Text(context.texts.noNoticesYet, textAlign: TextAlign.center),
                 ],
               ),
             ),
@@ -185,8 +181,8 @@ class _NoticeTile extends StatelessWidget {
         children: [
           Text(
             status == null
-                ? '${notice.commentBy ?? 'Somebody'} commented on your report:'
-                : 'Your report is now: ${context.texts.status(status)}',
+                ? context.texts.commentedOnYourReport(notice.commentBy)
+                : context.texts.yourReportIsNow(status),
             maxLines: 3,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(fontWeight: isNew ? FontWeight.bold : null),
@@ -199,7 +195,12 @@ class _NoticeTile extends StatelessWidget {
           ),
         ],
       ),
-      subtitle: Text([if (isNew) 'New', describeTime(context.texts, notice.createdAt)].join(' · ')),
+      subtitle: Text(
+        [
+          if (isNew) context.texts.newNotice,
+          describeTime(context.texts, notice.createdAt),
+        ].join(' · '),
+      ),
       onTap: switch (notice.reportId) {
         final id? => () => Navigator.push(
           context,

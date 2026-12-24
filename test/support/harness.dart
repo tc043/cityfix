@@ -107,7 +107,6 @@ class Harness {
   }) async {
     final harness = Harness._(tester, server ?? TestServer(), device ?? FakeDevice());
     await tester.runAsync(loadFonts);
-    await loadDates();
     PhotosFrom.client = harness.server.httpClient;
     imageCache
       ..clear()

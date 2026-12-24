@@ -185,7 +185,7 @@ class _MapTabState extends State<MapTab> {
         isError: true,
         action: reason != NoPlace.notFound && device.hasSettings
             ? SnackBarAction(
-                label: 'Open settings',
+                label: context.texts.openSettings,
                 textColor: Theme.of(context).colorScheme.onErrorContainer,
                 onPressed: () => device.openSettings(reason),
               )
@@ -222,7 +222,7 @@ class _MapTabState extends State<MapTab> {
   Widget build(BuildContext context) {
     final lastPlace = context.read<Settings>().lastPlace;
     return Scaffold(
-      appBar: AppBar(title: const Text('Map')),
+      appBar: AppBar(title: Text(context.texts.map)),
       body: Column(
         children: [
           Expanded(
@@ -291,7 +291,7 @@ class _MapTabState extends State<MapTab> {
                   bottom: 48,
                   child: FloatingActionButton.small(
                     heroTag: null,
-                    tooltip: 'My location',
+                    tooltip: context.texts.myLocation,
                     onPressed: _locating ? null : () => _locate(asked: true),
                     child: _locating
                         ? const SizedBox.square(
@@ -314,8 +314,8 @@ class _MapTabState extends State<MapTab> {
   Widget? _news() {
     if (_error case final error?) return ProblemLine(error, onRetry: _loading ? null : _load);
     final count = _pins?.length;
-    if (count == 0 && !_loading) return const _Note('Nothing is reported here.');
-    if (count == _maxPins) return const _Note('These are the newest $_maxPins. Go closer for all.');
+    if (count == 0 && !_loading) return _Note(context.texts.nothingReportedHere);
+    if (count == _maxPins) return _Note(context.texts.onlyNewestOnMap(_maxPins));
     return null;
   }
 }
@@ -334,7 +334,7 @@ class _Pin extends StatelessWidget {
     return Semantics(
       container: true,
       button: true,
-      label: count == 1 ? 'Report, ${context.texts.status(status)}' : '$count reports',
+      label: count == 1 ? context.texts.reportOnMap(status) : context.texts.reportsOnMap(count),
       child: InkWell(
         onTap: onTap,
         customBorder: const CircleBorder(),
@@ -394,7 +394,7 @@ class _Me extends StatelessWidget {
     final colors = Theme.of(context).colorScheme;
     return Semantics(
       container: true,
-      label: 'You are here',
+      label: context.texts.youAreHere,
       child: DecoratedBox(
         decoration: BoxDecoration(
           color: colors.primary,
