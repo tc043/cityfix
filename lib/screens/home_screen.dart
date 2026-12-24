@@ -91,18 +91,22 @@ class _HomeScreenState extends State<HomeScreen> {
                 ],
               ),
             Expanded(
-              child: MediaQuery.removePadding(
-                context: context,
-                removeLeft: wide,
-                child: SafeArea(
-                  top: false,
-                  bottom: false,
-                  child: IndexedStack(
-                    index: _tab,
-                    children: [
-                      for (final (index, tab) in _tabs.indexed)
-                        _opened.contains(index) ? tab.page : const SizedBox.shrink(),
-                    ],
+              // Not the context of the whole page: the Scaffold has taken off the keyboard and the
+              // bar already, and the tabs would take them off once more.
+              child: Builder(
+                builder: (context) => MediaQuery.removePadding(
+                  context: context,
+                  removeLeft: wide,
+                  child: SafeArea(
+                    top: false,
+                    bottom: false,
+                    child: IndexedStack(
+                      index: _tab,
+                      children: [
+                        for (final (index, tab) in _tabs.indexed)
+                          _opened.contains(index) ? tab.page : const SizedBox.shrink(),
+                      ],
+                    ),
                   ),
                 ),
               ),

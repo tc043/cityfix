@@ -89,6 +89,27 @@ void main() {
     expect(find.textContaining('30 days'), findsOneWidget);
   });
 
+  testWidgets('leaves room for the keyboard and the edges once, not twice', (tester) async {
+    final app = await Harness.start(tester, name: 'Ann', size: const Size(360, 640));
+    addTearDown(tester.view.reset);
+    tester.view.padding = const FakeViewPadding(left: 30, bottom: 20);
+    MediaQueryData inside() => MediaQuery.of(tester.element(find.byType(OverviewTab)));
+    await app.settle();
+    expect(inside().padding.bottom, 0, reason: 'the bar is there');
+    tester.view.viewInsets = const FakeViewPadding(bottom: 200);
+    await app.settle();
+    expect(inside().viewInsets.bottom, 0);
+    expect(tester.getRect(find.byType(OverviewTab)).bottom, lessThanOrEqualTo(640 - 200));
+
+    tester.view.physicalSize = const Size(640, 360);
+    await app.settle();
+    expect(inside().viewInsets.bottom, 0);
+    expect(inside().padding.left, 0, reason: 'the rail is there');
+    final tab = tester.getRect(find.byType(OverviewTab));
+    expect(tab.bottom, 360 - 200);
+    expect(tab.left, tester.getRect(find.byType(NavigationRail)).right);
+  });
+
   testWidgets('opens the form for a new report', (tester) async {
     final app = await Harness.start(tester, name: 'Ann');
     await app.tap('Report a problem');
