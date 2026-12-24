@@ -90,9 +90,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     NavigationRailDestination(icon: icon(index), label: Text(tab.name)),
                 ],
               ),
-            // With a key, the tabs keep their place when the phone is turned.
             Expanded(
-              key: const ValueKey('tabs'),
               child: MediaQuery.removePadding(
                 context: context,
                 removeLeft: wide,

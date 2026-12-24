@@ -296,7 +296,8 @@ void main() {
     expect(problem, findsOneWidget);
     expect(pin('Report, Pending'), findsOneWidget);
     app.server.offline = false;
-    await app.drag(const Offset(-20, -20));
+    // It is enough to touch the map.
+    await tester.tapAt(tester.getTopLeft(find.byType(FlutterMap)) + const Offset(30, 300));
     await app.still();
     expect(problem, findsNothing);
   });

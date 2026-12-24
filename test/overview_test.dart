@@ -53,18 +53,19 @@ void main() {
     addReport(server, status: ReportStatus.rejected, at: ago(days: 400));
     // What counts is when it was resolved, not when it was reported.
     addReport(server, status: ReportStatus.resolved, at: ago(days: 40), resolvedAt: ago(hours: 2));
+    addReport(server, status: ReportStatus.resolved, at: ago(days: 5), resolvedAt: ago(hours: 23));
     addReport(server, status: ReportStatus.resolved, at: ago(days: 2), resolvedAt: ago(hours: 25));
     await Harness.start(tester, name: 'Ann', server: server);
 
-    expect(number('Reports', '6'), findsOneWidget);
+    expect(number('Reports', '7'), findsOneWidget);
     expect(number('Unresolved', '3'), findsOneWidget, reason: 'a rejected one is not unresolved');
     expect(number('Reported in the last 24 hours', '1'), findsOneWidget);
-    expect(number('Resolved in the last 24 hours', '1'), findsOneWidget);
+    expect(number('Resolved in the last 24 hours', '2'), findsOneWidget);
     for (final (status, count, share) in [
-      ('Pending', '2', '33%'),
-      ('In progress', '1', '17%'),
-      ('Resolved', '2', '33%'),
-      ('Rejected', '1', '17%'),
+      ('Pending', '2', '29%'),
+      ('In progress', '1', '14%'),
+      ('Resolved', '3', '43%'),
+      ('Rejected', '1', '14%'),
     ]) {
       expect(number(status, count), findsOneWidget);
       expect(number(status, share), findsOneWidget);

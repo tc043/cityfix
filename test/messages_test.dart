@@ -72,16 +72,17 @@ void main() {
     await tester.tap(find.text('Try again'));
     expect(tries, 1);
 
-    final answer = confirm(
+    bool? answer;
+    confirm(
       tester.element(find.byType(Problem)),
       title: 'Remove this report?',
       text: 'It goes away for everyone, with its photo and its comments. ' * 3,
       action: 'Remove',
-    );
+    ).then((given) => answer = given).ignore();
     await tester.pumpAndSettle();
     await tester.tap(find.text('Remove'));
     await tester.pumpAndSettle();
-    expect(await answer, isTrue);
+    expect(answer, isTrue);
   });
 
   testWidgets('an avatar without a picture shows the first letter', (tester) async {
