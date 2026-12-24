@@ -119,6 +119,8 @@ void main() {
     expect(MediaQuery.sizeOf(page()), const Size(1280, 800));
     expect(MediaQuery.textScalerOf(page()).scale(10), 10);
     expect(Theme.of(page()).brightness, Brightness.light);
+    await harness.leave();
+    expect(tester.binding.lifecycleState, AppLifecycleState.paused);
   });
 
   testWidgets('leaves nothing of that for the next test', (tester) async {

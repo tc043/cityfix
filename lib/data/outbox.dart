@@ -58,7 +58,7 @@ class Outbox extends Notifier {
       await _send(_session.client, report);
     } on Object catch (error) {
       if (!kept || _refusal(error) != null) {
-        _store.removeWaiting(report.id);
+        _change(() => _store.removeWaiting(report.id));
         rethrow;
       }
       if (_owner == owner && !_waiting.any((other) => other.id == report.id)) {
@@ -123,19 +123,25 @@ class Outbox extends Notifier {
     }
   }
 
-  void _forget(String id) {
+  /// If the phone can't write this now, the app sends the report again when it is next opened. That
+  /// does no harm to one that has arrived or was refused. One that the user removed is sent then.
+  void _change(void Function() write) {
     try {
-      _store.removeWaiting(id);
+      write();
     } on Object {
-      // Then it is sent again next time, and the server knows it already.
+      // As above.
     }
+  }
+
+  void _forget(String id) {
+    _change(() => _store.removeWaiting(id));
     _waiting.removeWhere((report) => report.id == id);
     _refused.remove(id);
     notifyListeners();
   }
 
   void _refuse(String id, String reason) {
-    _store.setRefused(id, reason);
+    _change(() => _store.setRefused(id, reason));
     if (_waiting.any((report) => report.id == id)) _refused[id] = reason;
     notifyListeners();
   }
@@ -158,6 +164,9 @@ class Outbox extends Notifier {
   void dispose() {
     _again?.cancel();
     _session.removeListener(_sessionChanged);
+    // An answer may still come, but nothing is to be tried again.
+    _owner = null;
+    _waiting = [];
     super.dispose();
   }
 }
