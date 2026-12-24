@@ -13,9 +13,9 @@ import 'reports_tab.dart';
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
 
-  /// After this long out of sight, the app loads everything again.
+  /// What is older than this loads again when the user comes back to it.
   @visibleForTesting
-  static Duration longAway = const Duration(minutes: 5);
+  static Duration oldAfter = const Duration(minutes: 1);
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -31,13 +31,13 @@ class _HomeScreenState extends State<HomeScreen> {
 
   int _tab = 0;
   final _opened = {0};
-  DateTime? _hidden;
+  DateTime _loaded = DateTime.now();
   late final AppLifecycleListener _lifecycle;
 
   @override
   void initState() {
     super.initState();
-    _lifecycle = AppLifecycleListener(onHide: () => _hidden = DateTime.now(), onShow: _shown);
+    _lifecycle = AppLifecycleListener(onShow: _loadIfOld);
   }
 
   @override
@@ -46,17 +46,22 @@ class _HomeScreenState extends State<HomeScreen> {
     super.dispose();
   }
 
-  /// A phone may keep the app open for days, and "the last 24 hours" are others by then.
-  void _shown() {
-    final hidden = _hidden;
-    if (hidden == null || DateTime.now().difference(hidden) < HomeScreen.longAway) return;
+  /// Others report as well, and a phone may keep the app open for days. The tabs keep their place.
+  void _loadIfOld() {
+    final now = DateTime.now();
+    if (now.difference(_loaded) < HomeScreen.oldAfter) return;
+    _loaded = now;
     context.read<ReportEvents>().changed();
   }
 
-  void _open(int tab) => setState(() {
-    _tab = tab;
-    _opened.add(tab);
-  });
+  void _open(int tab) {
+    // One that opens for the first time loads by itself.
+    if (tab != _tab && _opened.contains(tab)) _loadIfOld();
+    setState(() {
+      _tab = tab;
+      _opened.add(tab);
+    });
+  }
 
   void _report() =>
       Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const ReportFormScreen()));

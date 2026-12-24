@@ -5,6 +5,7 @@ import 'package:cityfix/screens/report_form_screen.dart';
 import 'package:cityfix/widgets/messages.dart';
 import 'package:cityfix/widgets/report_card.dart';
 import 'package:cityfix/widgets/report_list.dart';
+import 'package:cityfix/widgets/vote_button.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -230,8 +231,40 @@ void main() {
     }
   });
 
+  testWidgets('a tab loads again when it is old, and keeps its place', (tester) async {
+    addTearDown(() => HomeScreen.oldAfter = const Duration(minutes: 1));
+    final app = await Harness.start(tester, name: 'Ann');
+    final ben = await app.server.join('Ben');
+    late String id;
+    for (var i = 0; i < 45; i++) {
+      final last = addReport(
+        app.server,
+        at: DateTime.now().subtract(Duration(minutes: i)),
+        description: 'No. $i.',
+      );
+      if (i == 30) id = last;
+    }
+    await app.tap(tab('Reports'));
+    final report = find.text('No. 30.');
+    await app.scrollTo(report);
+    final place = tester.getTopLeft(report);
+    await ben.vote(id, on: true);
+    final votes = find.descendant(
+      of: find.ancestor(of: report, matching: find.byType(ReportCard)),
+      matching: find.descendant(of: find.byType(VoteButton), matching: find.text('1')),
+    );
+    await app.tap(tab('Home'));
+    await app.tap(tab('Reports'));
+    expect(votes, findsNothing, reason: 'it is not a minute old');
+    HomeScreen.oldAfter = Duration.zero;
+    await app.tap(tab('Home'));
+    await app.tap(tab('Reports'));
+    expect(votes, findsOneWidget);
+    expect(tester.getTopLeft(report), place);
+  });
+
   testWidgets('loads again after it was out of sight for long', (tester) async {
-    addTearDown(() => HomeScreen.longAway = const Duration(minutes: 5));
+    addTearDown(() => HomeScreen.oldAfter = const Duration(minutes: 1));
     final app = await Harness.start(tester, name: 'Ann');
     Future<void> leaveAndComeBack() async {
       for (final state in [
@@ -249,7 +282,7 @@ void main() {
 
     await leaveAndComeBack();
     expect(app.server.requests['GET /api/stats'], 1);
-    HomeScreen.longAway = Duration.zero;
+    HomeScreen.oldAfter = Duration.zero;
     await leaveAndComeBack();
     expect(app.server.requests['GET /api/stats'], 2);
   });
