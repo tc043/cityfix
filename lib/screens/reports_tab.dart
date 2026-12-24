@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../data/session.dart';
+import '../widgets/refresh_button.dart';
 import '../widgets/report_list.dart';
 
 /// The reports of everyone, to filter and sort.
@@ -14,6 +15,7 @@ class ReportsTab extends StatefulWidget {
 }
 
 class _ReportsTabState extends State<ReportsTab> {
+  final _indicator = GlobalKey<RefreshIndicatorState>();
   ReportStatus? _status;
   ReportSort _sort = ReportSort.newest;
 
@@ -31,6 +33,7 @@ class _ReportsTabState extends State<ReportsTab> {
       appBar: AppBar(
         title: const Text('Reports'),
         actions: [
+          RefreshButton(onPressed: () => _indicator.currentState?.show()),
           PopupMenuButton<ReportSort>(
             icon: const Icon(Icons.sort),
             tooltip: 'Sort',
@@ -49,7 +52,12 @@ class _ReportsTabState extends State<ReportsTab> {
         children: [
           if (!isLow) filters,
           Expanded(
-            child: ReportList(status: _status, sort: _sort, header: isLow ? filters : null),
+            child: ReportList(
+              indicator: _indicator,
+              status: _status,
+              sort: _sort,
+              header: isLow ? filters : null,
+            ),
           ),
         ],
       ),

@@ -145,6 +145,34 @@ void main() {
     expect(find.text('Came later'), findsOneWidget);
   });
 
+  testWidgets('a wide screen has a button to load each page again', (tester) async {
+    final app = await Harness.start(tester, name: 'Ann', size: const Size(1280, 800));
+    final ben = await app.server.join('Ben');
+    final button = find.byTooltip('Refresh');
+    await app.tap(button);
+    expect(app.server.requests['GET /api/stats'], 2);
+
+    await app.tap(tab('Reports'));
+    final report = await app.session.client.reportProblem('Came later');
+    await app.tap(button);
+    await app.tap('Came later');
+    await ben.addComment(report.id, 'I saw it too');
+    await app.tap(button);
+    expect(find.text('Comments (1)'), findsOneWidget);
+    expect(find.text('I saw it too'), findsOneWidget);
+    await tester.pageBack();
+    await app.settle();
+
+    await app.tap(tab('Profile'));
+    await app.tap('Notices');
+    await ben.addComment(report.id, 'It is worse now');
+    await app.tap(button);
+    expect(find.textContaining('Ben commented'), findsNWidgets(2));
+
+    await app.show(size: const Size(390, 844));
+    expect(button, findsNothing);
+  });
+
   testWidgets('a look around the tabs asks the server a handful of times', (tester) async {
     final server = TestServer();
     await server.join('Ben');

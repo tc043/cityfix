@@ -100,6 +100,7 @@ What the pages are made of, in `lib/widgets`:
 | [`lib/widgets/server_line.dart`](../../../lib/widgets/server_line.dart) | Which server the app talks to, and a way to another one |
 | [`lib/widgets/messages.dart`](../../../lib/widgets/messages.dart) | Short messages, errors in words, and times such as "5 min ago" |
 | [`lib/widgets/problem.dart`](../../../lib/widgets/problem.dart) | What a page shows when it could not load, with a way to try again |
+| [`lib/widgets/refresh_button.dart`](../../../lib/widgets/refresh_button.dart) | Loads a page again, on a wide screen |
 | [`lib/widgets/pager_end.dart`](../../../lib/widgets/pager_end.dart) | The end of a list that loads the next page |
 | [`lib/widgets/content_width.dart`](../../../lib/widgets/content_width.dart) | How wide text and cards may be on a large screen |
 

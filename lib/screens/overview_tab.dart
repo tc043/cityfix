@@ -9,6 +9,7 @@ import '../data/report_events.dart';
 import '../data/session.dart';
 import '../theme.dart';
 import '../widgets/problem.dart';
+import '../widgets/refresh_button.dart';
 import '../widgets/status_mark.dart';
 import '../widgets/trend_chart.dart';
 
@@ -68,7 +69,10 @@ class _OverviewTabState extends State<OverviewTab> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('CityFix')),
+    appBar: AppBar(
+      title: const Text('CityFix'),
+      actions: [RefreshButton(onPressed: _loading ? null : _load)],
+    ),
     body: switch ((_stats, _error)) {
       (final stats?, final error) => RefreshIndicator(
         onRefresh: _load,

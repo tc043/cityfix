@@ -14,6 +14,7 @@ import '../widgets/comments.dart';
 import '../widgets/messages.dart';
 import '../widgets/place.dart';
 import '../widgets/problem.dart';
+import '../widgets/refresh_button.dart';
 import '../widgets/report_photo.dart';
 import '../widgets/status_chip.dart';
 import '../widgets/vote_button.dart';
@@ -168,6 +169,7 @@ class _ReportScreenState extends State<ReportScreen> {
       appBar: AppBar(
         title: const Text('Report'),
         actions: [
+          RefreshButton(onPressed: _loading ? null : _loadAll),
           if (report != null && (report.mine || isStaff))
             IconButton(
               tooltip: 'Delete this report',

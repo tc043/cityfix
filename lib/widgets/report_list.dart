@@ -23,6 +23,7 @@ class ReportList extends StatefulWidget {
     this.sort = ReportSort.newest,
     this.mine = false,
     this.header,
+    this.indicator,
   });
 
   /// Only the reports with this status, if there is one.
@@ -34,6 +35,9 @@ class ReportList extends StatefulWidget {
 
   /// What is above the first report, and scrolls with it.
   final Widget? header;
+
+  /// Loads the list again when it is told to show.
+  final GlobalKey<RefreshIndicatorState>? indicator;
 
   @override
   State<ReportList> createState() => _ReportListState();
@@ -158,6 +162,7 @@ class _ReportListState extends State<ReportList> {
       top: false,
       bottom: false,
       child: RefreshIndicator(
+        key: widget.indicator,
         onRefresh: _pulled,
         child: LayoutBuilder(
           builder: (context, constraints) => ListView.builder(
