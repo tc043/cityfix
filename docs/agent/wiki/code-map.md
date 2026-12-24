@@ -50,7 +50,7 @@ What it knows and does, in `lib/data`:
 | [`lib/data/no_store.dart`](../../../lib/data/no_store.dart) | Keeps no report for later: for browsers, and for a device that can't be written to |
 | [`lib/data/preferences.dart`](../../../lib/data/preferences.dart) | Opens the settings of the device, or new ones if they are broken |
 | [`lib/data/notifier.dart`](../../../lib/data/notifier.dart) | A `ChangeNotifier` that an answer can reach after the app is closed |
-| [`lib/data/report_events.dart`](../../../lib/data/report_events.dart) | Tells the lists, the map and the numbers to load again |
+| [`lib/data/report_events.dart`](../../../lib/data/report_events.dart) | Tells the lists, the map and the numbers that a report changed, and which one |
 | [`lib/data/pager.dart`](../../../lib/data/pager.dart) | A long list that comes page after page |
 | [`lib/data/notices.dart`](../../../lib/data/notices.dart) | Asks every minute what happened to the user's reports |
 | [`lib/data/settings.dart`](../../../lib/data/settings.dart) | What is kept about this device: light or dark, and where it was found last |

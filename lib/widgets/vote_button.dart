@@ -41,20 +41,21 @@ class _VoteButtonState extends State<VoteButton> {
       _busy = true;
       _shown = (voted: !voted, votes: voted ? votes - 1 : votes + 1);
     });
-    var answered = true;
+    Report? report;
+    var isRefused = false;
     try {
       final client = context.read<Session>().client;
-      final report = await client.vote(widget.report.id, on: !voted);
+      report = await client.vote(widget.report.id, on: !voted);
       _shown = (voted: report.voted, votes: report.votes);
     } on Exception catch (error) {
       _shown = null;
-      answered = error is! OfflineException;
+      isRefused = error is ApiException;
       if (mounted) showMessage(context, describeError(error), isError: true);
     }
     _busy = false;
     if (mounted) setState(() {});
-    // Also after a no: the report may be gone.
-    if (answered) events.changed();
+    // After a no, everything loads again: the report may be gone.
+    if (report != null || isRefused) events.changed(report, widget.report);
   }
 
   @override

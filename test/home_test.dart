@@ -3,6 +3,7 @@ import 'package:cityfix/screens/map_tab.dart';
 import 'package:cityfix/screens/overview_tab.dart';
 import 'package:cityfix/screens/report_form_screen.dart';
 import 'package:cityfix/widgets/messages.dart';
+import 'package:cityfix/widgets/report_card.dart';
 import 'package:cityfix/widgets/report_list.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
@@ -162,6 +163,43 @@ void main() {
     final photos = server.requests.keys.where((request) => request.startsWith('GET /photos'));
     final all = server.requests.values.fold(0, (sum, n) => sum + n) - photos.length;
     expect(all, lessThanOrEqualTo(12), reason: '${server.requests}');
+  });
+
+  testWidgets('a change asks only for what it changed', (tester) async {
+    final app = await Harness.start(tester, name: 'Mo', role: Role.moderator);
+    for (var i = 0; i < 60; i++) {
+      addReport(
+        app.server,
+        at: DateTime.now().subtract(Duration(minutes: i)),
+        description: 'No. $i.',
+      );
+    }
+    for (final name in ['Map', 'Profile', 'Reports']) {
+      await app.tap(tab(name));
+    }
+    await app.scrollTo(find.text('No. 50.'));
+    final requests = app.server.requests;
+    final report = find.ancestor(of: find.text('No. 50.'), matching: find.byType(ReportCard));
+
+    requests.clear();
+    await app.tap(find.descendant(of: report, matching: find.byTooltip('Vote for this')));
+    expect(requests.values, [1], reason: 'the vote');
+
+    await app.tap('No. 50.');
+    requests.clear();
+    await app.type('Write a comment', 'Me too');
+    await app.tap(find.byTooltip('Send'));
+    expect(requests.values, [1], reason: 'the comment');
+
+    requests.clear();
+    await app.tap('Change status');
+    await app.tap(find.widgetWithText(MenuItemButton, 'Resolved'));
+    expect(requests.keys.skip(1), unorderedEquals(['GET /api/stats', 'GET /api/pins']));
+    await tester.pageBack();
+    await app.settle();
+    for (final now in ['Resolved', '1']) {
+      expect(find.descendant(of: report, matching: find.text(now)), findsWidgets);
+    }
   });
 
   testWidgets('loads again after it was out of sight for long', (tester) async {

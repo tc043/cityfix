@@ -31,14 +31,18 @@ class _OverviewTabState extends State<OverviewTab> {
   @override
   void initState() {
     super.initState();
-    _events.addListener(_load);
+    _events.addListener(_reportChanged);
     _load();
   }
 
   @override
   void dispose() {
-    _events.removeListener(_load);
+    _events.removeListener(_reportChanged);
     super.dispose();
+  }
+
+  void _reportChanged() {
+    if (_events.hasNewStatus) _load();
   }
 
   /// Always asks for a whole year. Then another period needs no request, and shows at once.

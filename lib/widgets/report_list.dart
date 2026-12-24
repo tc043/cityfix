@@ -52,6 +52,10 @@ class _ReportListState extends State<ReportList> {
   );
   final _scroll = ScrollController();
 
+  /// How many the phone keeps: as many as the server gives at once. With more, the next start would
+  /// ask for every page that was ever scrolled to.
+  static const _keptLength = 20;
+
   /// Whether what is shown was kept from the last time, and nothing has come yet.
   bool _old = false;
 
@@ -61,7 +65,7 @@ class _ReportListState extends State<ReportList> {
   @override
   void initState() {
     super.initState();
-    _events = context.read<ReportEvents>()..addListener(_pager.load);
+    _events = context.read<ReportEvents>()..addListener(_reportChanged);
     _pager.addListener(_changed);
     _start();
   }
@@ -79,7 +83,7 @@ class _ReportListState extends State<ReportList> {
 
   @override
   void dispose() {
-    _events.removeListener(_pager.load);
+    _events.removeListener(_reportChanged);
     _pager.dispose();
     _scroll.dispose();
     super.dispose();
@@ -92,10 +96,28 @@ class _ReportListState extends State<ReportList> {
     unawaited(_pager.load());
   }
 
+  void _reportChanged() {
+    final ReportEvents(:report, :before) = _events;
+    if (report == null) return unawaited(_pager.load());
+    if (_pager.has(report)) {
+      // Also if it has more votes than the one above it now: nothing jumps away under the finger.
+      _belongs(report) ? _pager.replace(report) : _pager.remove(report);
+    } else if (_belongs(report) && (_pager.loading || (before != null && !_belongs(before)))) {
+      unawaited(_pager.load());
+    }
+  }
+
+  /// Whether the server has it in this list, on whatever page.
+  bool _belongs(Report report) =>
+      (report.mine || !widget.mine) &&
+      (widget.status == null
+          ? widget.mine || report.status != ReportStatus.rejected
+          : report.status == widget.status);
+
   void _changed() => setState(() {
     if (_pager.loading || _pager.error != null) return;
     _old = false;
-    if (_isKept) context.read<LocalStore>().seen = _pager.items!;
+    if (_isKept) context.read<LocalStore>().seen = _pager.items!.take(_keptLength).toList();
   });
 
   Future<void> _pulled() {

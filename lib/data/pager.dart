@@ -98,6 +98,12 @@ class Pager<T> extends ChangeNotifier {
       if (idOf(other) != idOf(item)) other,
   ]);
 
+  bool has(T item) => _items?.any((other) => idOf(other) == idOf(item)) ?? false;
+
+  /// Puts it in the place of the one that is in the list.
+  void replace(T item) =>
+      _change([for (final other in _items ?? <T>[]) idOf(other) == idOf(item) ? item : other]);
+
   void remove(T item) => _change([
     for (final other in _items ?? <T>[])
       if (idOf(other) != idOf(item)) other,
