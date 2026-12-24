@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/harness.dart';
+import 'support/reports.dart';
 import 'support/rows.dart';
 import 'support/sizes.dart';
 
@@ -104,6 +105,19 @@ void main() {
     await app.openNotices();
     expect(problem, findsOneWidget);
     expect(find.text('Your report is now: Resolved'), findsOneWidget);
+  });
+
+  testWidgets('says nothing of the network any more when they come by themselves', (tester) async {
+    final app = await Harness.start(tester, name: 'Ann');
+    addReport(app.server);
+    await app.openNotices();
+    app.goOffline();
+    await app.pull();
+    expect(find.textContaining("Can't reach CityFix"), findsOneWidget);
+    app.goOnline();
+    await tester.pump(Notices.interval);
+    await app.settle();
+    expect(find.textContaining("Can't reach CityFix"), findsNothing);
   });
 
   testAllSizes('fits', (tester, size, theme) async {

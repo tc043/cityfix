@@ -116,7 +116,9 @@ class _CommentsState extends State<Comments> {
       _showTitle();
     } on Exception catch (error) {
       // Below the text, which is still there to be sent again.
-      if (mounted) setState(() => _error = describeError(error));
+      final isLoggedOut = error is ApiException && error.isLoggedOut;
+      // Or the login is above this page now, and says it.
+      if (mounted && !isLoggedOut) setState(() => _error = describeError(error));
       if (error is ApiException) events.changed();
     }
     if (mounted) setState(() => _sending = false);
