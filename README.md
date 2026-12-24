@@ -3,10 +3,12 @@
 Report what is broken in your city, and see it get fixed. A pothole, a street light, a full bin: take a
 photo, put it on the map and send it. Others vote and comment, and the staff say when it is done.
 
-<!-- screenshots -->
+![On a phone: the numbers, the reports, the map, and one report](docs/pictures/phone.webp)
 
-CityFix is an app for Android and browsers, and a small server that keeps everything in one file. There
-are also the iPhone, macOS, Windows and Linux versions that Flutter makes, but nobody has built them since
+![In a browser on a computer, in dark mode](docs/pictures/desk.webp)
+
+CityFix is an app for Android, browsers and Linux, and a small server that keeps everything in one file.
+There are also the iPhone, macOS and Windows versions that Flutter makes, but nobody has built them since
 [the change to the server](docs/decisions.md#d-1-a-server-of-our-own-with-sqlite).
 
 ## What it does
@@ -30,9 +32,9 @@ dart run cityfix_server --data sample.db serve --web ../build/web
 `sample` makes up people and reports, and prints how to log in. Open <http://localhost:8080>. `Ctrl+C` stops
 the server.
 
-**On an Android phone or emulator**, leave the server running and start the app with `flutter run`
-in the folder of this file. The emulator finds the server by itself. On a phone, tap **Change** next to the server on
-the first page and type the address of your computer, such as `192.168.1.5:8080`. Both have to be in the
+**On an Android phone or emulator**, leave the server running and start the app with `flutter run` in the
+folder of this file. The emulator finds the server by itself. On a phone, tap **Change** next to the server
+on the first page and type the address of your computer, such as `192.168.1.5:8080`. Both have to be in the
 same network.
 
 ## Your own server

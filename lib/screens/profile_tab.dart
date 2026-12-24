@@ -74,10 +74,7 @@ class _Header extends StatelessWidget {
                     textAlign: TextAlign.center,
                   ),
                   if (account.role.isStaff)
-                    Chip(
-                      avatar: const Icon(Icons.verified_user),
-                      label: Text(account.role == Role.admin ? 'Admin' : 'Moderator'),
-                    ),
+                    _Role(account.role == Role.admin ? 'Admin' : 'Moderator'),
                   OutlinedButton.icon(
                     onPressed: () => _open(context, const EditProfileScreen()),
                     icon: const Icon(Icons.edit),
@@ -138,4 +135,18 @@ class _Appearance extends StatelessWidget {
       ),
     );
   }
+}
+
+class _Role extends StatelessWidget {
+  const _Role(this.name);
+
+  final String name;
+
+  /// To a screen reader, a [Chip] is something to choose.
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: name,
+    excludeSemantics: true,
+    child: Chip(avatar: const Icon(Icons.verified_user), label: Text(name)),
+  );
 }

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show Tristate;
 
 import 'package:cityfix/data/outbox.dart';
 import 'package:cityfix/data/photo.dart';
@@ -505,8 +506,13 @@ void main() {
 
     for (final (role, name) in [(Role.moderator, 'Moderator'), (Role.admin, 'Admin')]) {
       testWidgets('shows that the user is $name', (tester) async {
+        final semantics = tester.ensureSemantics();
         await start(tester, role: role);
         expect(find.widgetWithText(Chip, name), findsOneWidget);
+        final node = tester.getSemantics(find.widgetWithText(Chip, name)).getSemanticsData();
+        expect(node.label, contains(name));
+        expect(node.flagsCollection.isSelected, Tristate.none, reason: 'there is no choice');
+        semantics.dispose();
       });
     }
 

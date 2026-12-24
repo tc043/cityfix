@@ -39,8 +39,11 @@ status: draft
   stays in the phone's file, as it does when the server is in trouble, and is on top of the user's own
   reports. The outbox tries again every minute, when the app starts or comes back to the front, and after a
   login.
-- The ID and the time are those of the first try. So a report whose answer got lost is not there twice, and it
-  counts from when it was made, up to 30 days back.
+- The ID is that of the first try, so a report whose answer got lost is not there twice. The app says how long
+  it waited, and not at what time it was made: the clock of a phone can be wrong. So it counts from when it was
+  made, up to 30 days back.
+- The user can remove a report that waits. If it is there already, because only the answer got lost, the app
+  removes it on the server too.
 - A report waits for the user who wrote it and the server it was meant for. While somebody else is logged in,
   nobody sees or sends it.
 - If the server refuses a new report, the form says why, and nothing is kept. If it refuses one that waited,
@@ -56,6 +59,12 @@ status: draft
 - A list asks for page after page, and `next` says where the last one ended. The map asks for what is in view.
 - When somebody else gives the report a new status or comments on it, the server writes a notice for its author
   in the same step. [`Notices`](../../../lib/data/notices.dart) asks for them every minute while the app is open.
+  With news, or when the network is back, it tells `ReportEvents`, and the lists load again.
+- After a vote or a new status, the server answers with the report as it is now, and the app counts a new
+  comment itself. `ReportEvents` hands that to the lists, so that they need not ask.
+- When the server ends the session, the login opens above the pages
+  ([`app.dart`](../../../lib/app.dart)). If the same user comes back, everything is as it was, also a
+  half-written report.
 - The numbers of votes and comments are kept with the report by triggers in
   [`database.dart`](../../../server/lib/src/database.dart), and a photo goes with its report in the same way.
 - A photo has a path of its own, `/photos/ID`, that never changes, so it can be kept by whoever loads it.

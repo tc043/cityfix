@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show Tristate;
 
 import 'package:cityfix/data/outbox.dart';
 import 'package:cityfix/data/report_events.dart';
@@ -10,6 +11,7 @@ import 'package:cityfix/widgets/report_card.dart';
 import 'package:cityfix/widgets/report_list.dart';
 import 'package:cityfix/widgets/report_photo.dart';
 import 'package:cityfix/widgets/status_chip.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as image;
@@ -67,6 +69,27 @@ void main() {
       await harness.tap('Resolved');
       await harness.scrollTo(find.text('Try again'));
       expect(find.textContaining("Can't reach CityFix"), findsOneWidget);
+    });
+
+    testWidgets('a screen reader finds the card and its two buttons, each by its name', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      final harness = await Harness.start(tester, name: 'Ann');
+      await addReports(harness.session.client, 1);
+      await harness.tap('Reports');
+      final card = tester.getSemantics(find.text('Problem 1')).getSemanticsData();
+      expect(card.label, startsWith('Pending'));
+      expect(card.tooltip, isEmpty);
+      expect(card.flagsCollection.isToggled, Tristate.none);
+      SemanticsNode named(String tooltip) =>
+          find.semantics.byPredicate((node) => node.tooltip == tooltip).evaluate().single;
+      expect(
+        named('Vote for this'),
+        isSemantics(label: '0', isButton: true, hasToggledState: true, hasTapAction: true),
+      );
+      expect(named('Comments'), isSemantics(label: '0', isButton: true, hasTapAction: true));
+      semantics.dispose();
     });
 
     testWidgets('goes on to the last of 45 reports, each once', (tester) async {
@@ -285,7 +308,7 @@ void main() {
     testWidgets('opens the form', (tester) async {
       final harness = await Harness.start(tester, name: 'Ann');
       await harness.tap('Reports');
-      await harness.tap(find.byTooltip('Report a problem'));
+      await harness.tap(find.byType(FloatingActionButton));
       expect(find.byType(ReportFormScreen), findsOneWidget);
     });
   });

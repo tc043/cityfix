@@ -266,7 +266,15 @@ Future<String> _analyze() async {
 /// Without what the tests that pass print, or nobody finds the others.
 const _quiet = ['--reporter', 'failures-only'];
 
-Future<String> _testApp() async => _passed(await _run(_flutter, ['test', '--no-pub', ..._quiet]));
+Future<String> _testApp() async => _passed(
+  await _run(_flutter, [
+    'test',
+    '--no-pub',
+    // By itself, it leaves two of them out, and takes twice as long.
+    '--concurrency=${Platform.numberOfProcessors}',
+    ..._quiet,
+  ]),
+);
 
 Future<String> _testServer() async =>
     _passed(await _run(_dart, ['test', ..._quiet], folder: 'server'));

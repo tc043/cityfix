@@ -64,20 +64,23 @@ class _VoteButtonState extends State<VoteButton> {
     final colors = Theme.of(context).colorScheme;
     final color = voted ? colors.primary : colors.onSurfaceVariant;
     final words = widget.long ? (votes == 1 ? '1 vote' : '$votes votes') : '$votes';
-    return Semantics(
-      toggled: voted,
-      child: Tooltip(
-        message: voted ? 'Take back your vote' : 'Vote for this',
-        // While the button is off, a second tap would go through it and open the card.
-        child: GestureDetector(
-          onTap: () {},
-          excludeFromSemantics: true,
-          child: TextButton.icon(
-            // It is off for a moment only, which should not flicker.
-            style: TextButton.styleFrom(foregroundColor: color, disabledForegroundColor: color),
-            onPressed: _busy ? null : _vote,
-            icon: Icon(voted ? Icons.thumb_up : Icons.thumb_up_outlined),
-            label: Text(words),
+    // Or a screen reader takes what is said here for a part of the card around it.
+    return MergeSemantics(
+      child: Semantics(
+        toggled: voted,
+        child: Tooltip(
+          message: voted ? 'Take back your vote' : 'Vote for this',
+          // While the button is off, a second tap would go through it and open the card.
+          child: GestureDetector(
+            onTap: () {},
+            excludeFromSemantics: true,
+            child: TextButton.icon(
+              // It is off for a moment only, which should not flicker.
+              style: TextButton.styleFrom(foregroundColor: color, disabledForegroundColor: color),
+              onPressed: _busy ? null : _vote,
+              icon: Icon(voted ? Icons.thumb_up : Icons.thumb_up_outlined),
+              label: Text(words),
+            ),
           ),
         ),
       ),

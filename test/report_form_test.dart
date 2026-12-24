@@ -61,7 +61,7 @@ final sendButton = find.text('Send report');
 extension on Harness {
   Future<void> openForm() async {
     await tap('Reports');
-    await tap(find.byTooltip('Report a problem'));
+    await tap(find.byType(FloatingActionButton));
   }
 
   /// The form with another store, such as in a browser.
@@ -144,7 +144,7 @@ void main() {
       // The message lies on the button for a moment.
       await tester.pump(const Duration(seconds: 5));
       await harness.settle();
-      await harness.tap(find.byTooltip('Report a problem'));
+      await harness.tap(find.byType(FloatingActionButton));
       expect(harness.center, penang);
       expect(pin, findsNothing);
     });

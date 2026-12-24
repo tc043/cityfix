@@ -117,7 +117,13 @@ void main() {
   });
 
   testWidgets('opens the form for a new report', (tester) async {
+    final semantics = tester.ensureSemantics();
     final app = await Harness.start(tester, name: 'Ann');
+    expect(
+      tester.getSemantics(find.text('Report a problem')),
+      isSemantics(label: 'Report a problem', tooltip: '', isButton: true),
+    );
+    semantics.dispose();
     await app.tap('Report a problem');
     expect(find.byType(ReportFormScreen), findsOneWidget);
   });

@@ -5,8 +5,8 @@ costs. New ones go at the end. An entry that is replaced is deleted, and its num
 
 ## D-1. A server of our own, with SQLite
 
-Before version 2, the app kept everything in Firebase. Now a small server keeps everything in one SQLite file, and the
-reports depend on nobody else's service, account or price.
+Before version 2, the app kept everything in Firebase. Now a small server keeps everything in one SQLite file,
+and the reports depend on nobody else's service, account or price.
 
 - **Not SQLite on the phone alone:** reports are for others to see, so there has to be a place that all
   phones reach. The phone has a SQLite file too, for what waits to be sent and what was seen last.
@@ -92,12 +92,14 @@ It costs: other packages may still use the old ones. A theme of one says nothing
 
 ## D-10. The app for browsers comes from the server
 
-One address does for both, so the server need not let pages of other sites in (CORS). It is built with `--no-web-resources-cdn`, so that Flutter's own files and its font come
-from the server too, and not from Google.
+One address does for both, so the server need not let pages of other sites in (CORS). It is built with
+`--no-web-resources-cdn`, so that Flutter's own files and its font come from the server too, and not from
+Google.
 
 It costs: `flutter run -d chrome` can't talk to a server, because it comes from another address: build the app
-and open it from the server. In a browser, a report can't wait for a network: the form says so and stays open. For letters that
-Roboto lacks, such as Chinese ones or emoji, Flutter still asks `fonts.gstatic.com` for a font.
+and open it from the server. In a browser, a report can't wait for a network: the form says so and stays
+open. For letters that Roboto lacks, such as Chinese ones or emoji, Flutter still asks `fonts.gstatic.com` for
+a font.
 
 ## D-11. Maps from OpenStreetMap
 

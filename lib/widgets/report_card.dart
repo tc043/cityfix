@@ -70,13 +70,15 @@ class ReportCard extends StatelessWidget {
                     ),
                   ),
                   VoteButton(report),
-                  Tooltip(
-                    message: 'Comments',
-                    child: TextButton.icon(
-                      style: TextButton.styleFrom(foregroundColor: gray),
-                      onPressed: () => _open(context, atComments: true),
-                      icon: const Icon(Icons.comment_outlined),
-                      label: Text('${report.comments}'),
+                  MergeSemantics(
+                    child: Tooltip(
+                      message: 'Comments',
+                      child: TextButton.icon(
+                        style: TextButton.styleFrom(foregroundColor: gray),
+                        onPressed: () => _open(context, atComments: true),
+                        icon: const Icon(Icons.comment_outlined),
+                        label: Text('${report.comments}'),
+                      ),
                     ),
                   ),
                 ],
