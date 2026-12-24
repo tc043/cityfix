@@ -33,6 +33,9 @@ class _MapTabState extends State<MapTab> {
   static const _maxZoom = 18;
   static const _pinSize = 48.0;
 
+  /// Malaysia, where the map starts if the phone was never found.
+  static final _country = LatLngBounds(const LatLng(0.8, 99.6), const LatLng(7.4, 119.3));
+
   /// The server gives no more than this.
   static const _maxPins = 1000;
 
@@ -218,8 +221,11 @@ class _MapTabState extends State<MapTab> {
                 FlutterMap(
                   mapController: _map,
                   options: MapOptions(
-                    initialCenter: lastPlace ?? Settings.startPlace,
-                    initialZoom: lastPlace == null ? 12 : 14,
+                    initialCenter: lastPlace ?? _country.center,
+                    initialZoom: lastPlace == null ? 5 : 14,
+                    initialCameraFit: lastPlace == null
+                        ? CameraFit.bounds(bounds: _country, padding: const EdgeInsets.all(12))
+                        : null,
                     minZoom: 3,
                     maxZoom: _maxZoom.toDouble(),
                     // Turned by accident, there would be no way to get it straight again.

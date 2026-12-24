@@ -25,6 +25,8 @@ import 'support/slow_server.dart';
 
 const kualaLumpur = LatLng(3.139, 101.6869);
 const penang = LatLng(5.4141, 100.3288);
+const johorBahru = LatLng(1.4927, 103.7414);
+const sandakan = LatLng(5.8394, 118.1172);
 
 extension on Harness {
   /// Waits until the map has been still for long enough to ask for its pins.
@@ -41,6 +43,9 @@ extension on Harness {
 
   MapCamera get camera => MapCamera.of(tester.element(find.byType(MapCredit)));
   int get asked => server.requests['GET /api/pins'] ?? 0;
+  bool get showsCountry => camera.visibleBounds.containsBounds(
+    LatLngBounds.fromPoints(const [penang, johorBahru, sandakan]),
+  );
 
   Future<void> drag(Offset by) async {
     // Next to the pins, which are in the middle.
@@ -88,13 +93,38 @@ void main() {
     expect(app.asked, 1);
   });
 
-  testWidgets('starts in Kuala Lumpur if the user is nowhere, and says nothing', (tester) async {
-    final app = await Harness.start(tester, name: 'Ann');
+  testAllSizes('starts with the whole country if the user is nowhere', (tester, size, theme) async {
+    final app = await Harness.start(tester, name: 'Ann', size: size, theme: theme);
     app.device.place = null;
+    addReport(app.server, latitude: johorBahru.latitude, longitude: johorBahru.longitude);
+    addReport(app.server, latitude: sandakan.latitude, longitude: sandakan.longitude);
     await app.openMap();
-    expect(app.camera.center, kualaLumpur);
+    expect(app.showsCountry, isTrue);
+    expect(pin('Report, Pending'), findsNWidgets(2));
     expect(find.byType(SnackBar), findsNothing);
+    expect(app.asked, 1);
+  });
+
+  testWidgets('says that there is nothing', (tester) async {
+    final app = await Harness.start(tester, name: 'Ann');
+    await app.openMap();
     expect(find.text('Nothing is reported here.'), findsOneWidget);
+  });
+
+  testWidgets('goes from the country to the user when the place comes late', (tester) async {
+    final app = await Harness.start(tester, name: 'Ann');
+    final finding = Completer<void>();
+    app.device
+      ..place = penang
+      ..finding = finding.future;
+    await tester.tap(find.byIcon(Icons.map));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(app.showsCountry, isTrue);
+    finding.complete();
+    await app.still();
+    expect(app.camera.center, penang);
+    expect(app.camera.zoom, 15);
   });
 
   testWidgets('starts where the user was last time', (tester) async {
@@ -145,7 +175,7 @@ void main() {
     expect(button().onPressed, isNotNull);
     finding.complete();
     await app.still();
-    expect(app.camera.center, kualaLumpur);
+    expect(app.showsCountry, isTrue);
   });
 
   testWidgets('says why it does not know the place, and opens the settings', (tester) async {
@@ -224,11 +254,10 @@ void main() {
 
   testWidgets('a pin shows its status, and opens the report', (tester) async {
     final app = await Harness.start(tester, name: 'Ann');
-    app.device.place = null;
-    addReport(app.server, latitude: 3.17, description: 'Broken lamp');
-    addReport(app.server, latitude: 3.11, status: ReportStatus.inProgress);
-    addReport(app.server, latitude: 3.08, status: ReportStatus.resolved);
-    addReport(app.server, latitude: 3.2, status: ReportStatus.rejected);
+    addReport(app.server, latitude: 3.145, description: 'Broken lamp');
+    addReport(app.server, latitude: 3.135, status: ReportStatus.inProgress);
+    addReport(app.server, latitude: 3.13, status: ReportStatus.resolved);
+    addReport(app.server, latitude: 3.142, status: ReportStatus.rejected);
     await app.openMap();
     expect(pin('Report, In progress'), findsOneWidget);
     expect(pin('Report, Resolved'), findsOneWidget);
