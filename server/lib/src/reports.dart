@@ -7,9 +7,12 @@ import 'photos.dart';
 
 /// The reports, and what people do with them.
 class Reports {
-  Reports(this.db, {DateTime Function()? now}) : _now = now ?? DateTime.now;
+  Reports(this.db, {DateTime Function()? now, this.area}) : _now = now ?? DateTime.now;
 
   final Database db;
+
+  /// Where reports can be, or null for everywhere.
+  final Area? area;
   final DateTime Function() _now;
 
   static const pageLength = 20;
@@ -19,17 +22,32 @@ class Reports {
   /// A report that waited on a phone for longer than this counts from when it arrives.
   static const longestWait = Duration(days: 30);
 
+  /// How long after registering somebody can vote. Or whoever makes many accounts could use them at
+  /// once.
+  static const voteAfter = Duration(days: 1);
+
   /// The same words from the same user within this time are the same comment, sent once more.
   static const _sameComment = Duration(minutes: 10);
 
   static final _id = RegExp(r'^[A-Za-z0-9_-]{16,64}$');
 
+  /// The number of comments is without those of people whom the user has blocked. Most have blocked
+  /// nobody, and then nothing is counted.
   static const _select = '''
-    SELECT r.*, u.name AS author, u.avatar,
+    SELECT r.*, u.name AS author, u.avatar, u.role,
       EXISTS (SELECT 1 FROM votes v WHERE v.report_id = r.id AND v.user_id = ?1) AS voted,
-      r.user_id = ?1 AS mine
+      r.user_id = ?1 AS mine,
+      r.comments - iif(r.comments > 0 AND EXISTS (SELECT 1 FROM blocks WHERE user_id = ?1), (
+        SELECT count(*) FROM comments c
+        CROSS JOIN blocks b ON b.user_id = ?1 AND b.blocked_id = c.user_id
+        WHERE c.report_id = r.id
+      ), 0) AS shown_comments
     FROM reports r JOIN users u ON u.id = r.user_id
   ''';
+
+  /// Leaves out what [author] wrote, if the user has blocked them.
+  static String _notBlocked(String author) =>
+      'NOT EXISTS (SELECT 1 FROM blocks b WHERE b.user_id = ?1 AND b.blocked_id = $author)';
 
   Page<Report> list(
     Account user, {
@@ -46,7 +64,7 @@ class Reports {
     final from = after == null ? const <Object>[] : _cursor(after).skip(byVotes ? 0 : 1).toList();
     final order = [if (byVotes) 'r.votes', 'r.created_at', 'r.id'];
     final conditions = [
-      if (own) 'r.user_id = ?1',
+      own ? 'r.user_id = ?1' : _notBlocked('r.user_id'),
       if (status != null) "r.status = '${status.code}'",
       if (status == null && !mine) "r.status != 'rejected'",
       if (after != null) '(${order.join(', ')}) < (${byVotes ? '?2, ?3, ?4' : '?2, ?3'})',
@@ -77,20 +95,40 @@ class Reports {
     throw Refused.wrong('No such page');
   }
 
-  List<ReportPin> pins(double south, double west, double north, double east) {
+  /// The newest in this area with one of these statuses. Nobody gets the rejected ones here.
+  List<ReportPin> pins(
+    Account user,
+    double south,
+    double west,
+    double north,
+    double east, {
+    Iterable<ReportStatus> status = ReportStatus.known,
+  }) {
     // East of the date line, a map goes from 170 to -170.
     final between = west <= east
-        ? 'longitude BETWEEN ?3 AND ?4'
-        : '(longitude >= ?3 OR longitude <= ?4)';
+        ? 'longitude BETWEEN ?4 AND ?5'
+        : '(longitude >= ?4 OR longitude <= ?5)';
+    final codes = [
+      for (final one in status)
+        if (one != ReportStatus.rejected) "'${one.code}'",
+    ];
+    ResultSet from(String reports) => db.select(
+      '''
+      SELECT id, latitude, longitude, status FROM $reports
+      WHERE latitude BETWEEN ?2 AND ?3 AND $between AND status IN (${codes.join(', ')})
+        AND ${_notBlocked('r.user_id')}
+      ORDER BY created_at DESC LIMIT $maxPins
+      ''',
+      [user.id, south, north, west, east],
+    );
+    // Of a whole city, there are enough among the newest. That is quicker than looking at all.
+    var rows = from(
+      '(SELECT * FROM reports ORDER BY created_at DESC, id DESC LIMIT ${maxPins * 3}) r',
+    );
+    // SQLite would like to go by the status, and that is slow for a small area.
+    if (rows.length < maxPins) rows = from('reports r INDEXED BY reports_by_place');
     return [
-      for (final row in db.select(
-        '''
-        SELECT id, latitude, longitude, status FROM reports
-        WHERE latitude BETWEEN ?1 AND ?2 AND $between AND status != 'rejected'
-        ORDER BY created_at DESC LIMIT $maxPins
-        ''',
-        [south, north, west, east],
-      ))
+      for (final row in rows)
         ReportPin(
           id: row['id'] as String,
           latitude: row['latitude'] as double,
@@ -101,16 +139,33 @@ class Reports {
   }
 
   /// Everything that is about one report goes through here. A rejected one is only there for staff
-  /// and for who reported it.
-  Report one(Account user, String id) {
+  /// and for who reported it. One of somebody whom the user has blocked is there too: they got its ID
+  /// from a notice or a link.
+  Report one(Account user, String id, {bool withChanges = true}) {
     final row = db.first('$_select WHERE r.id = ?2', [user.id, id]);
-    final report = row == null ? null : _report(row);
+    final report = row == null ? null : _report(row, withChanges ? _changes(user, id) : null);
     if (report == null ||
         (report.status == ReportStatus.rejected && !report.mine && !user.role.isStaff)) {
       throw Refused(404, (t) => t.reportGone);
     }
     return report;
   }
+
+  List<StatusChange> _changes(Account user, String id) => [
+    for (final row in db.select(
+      '''
+      SELECT c.status, c.note, c.created_at, u.name FROM changes c
+      LEFT JOIN users u ON u.id = c.user_id WHERE c.report_id = ? ORDER BY c.id
+      ''',
+      [id],
+    ))
+      StatusChange(
+        status: ReportStatus.parse(row['status']),
+        note: row['note'] as String?,
+        by: user.role.isStaff ? row['name'] as String? : null,
+        at: _time(row['created_at']),
+      ),
+  ];
 
   /// Adds a report. If the user sent it before, it stays as it is.
   Report add(
@@ -129,6 +184,9 @@ class Reports {
     }
     if (checkPlace(latitude, longitude) case final message?) {
       throw Refused.invalid(message, field: 'place');
+    }
+    if (area case final area? when !area.contains(latitude, longitude)) {
+      throw Refused.invalid((t) => t.outsideArea, field: 'place');
     }
     final now = _now();
     final time = waited.isNegative || waited > longestWait ? now : now.subtract(waited);
@@ -160,14 +218,28 @@ class Reports {
     return one(user, id);
   }
 
-  void remove(Account user, String id) {
-    if (!one(user, id).mine && !user.role.isStaff) throw Refused.notAllowed();
-    db.execute('DELETE FROM reports WHERE id = ?', [id]);
+  void remove(Account user, String id, {String? reason}) {
+    final report = one(user, id);
+    final why = _whyRemove(user, mine: report.mine, reason: reason);
+    db.transaction(() {
+      db.execute('DELETE FROM reports WHERE id = ?', [id]);
+      if (!report.mine) {
+        _tell(report.author.id, NoticeKind.reportRemoved, text: report.description, note: why);
+      }
+    });
   }
 
-  Report setStatus(Account user, String id, ReportStatus status) {
+  /// Refuses if the user can't remove this, and gives what to tell its author.
+  static String? _whyRemove(Account user, {required bool mine, String? reason}) {
+    if (mine) return null;
+    if (!user.role.isStaff) throw Refused.notAllowed();
+    return reasonIn(reason, field: 'reason', needed: true);
+  }
+
+  Report setStatus(Account user, String id, ReportStatus status, {String? note}) {
     if (!user.role.isStaff) throw Refused.notAllowed();
     final report = one(user, id);
+    final said = reasonIn(note, field: 'note', needed: status == ReportStatus.rejected);
     if (report.status == status) return report;
     final now = _now().millisecondsSinceEpoch;
     db.transaction(() {
@@ -176,21 +248,29 @@ class Reports {
         status == ReportStatus.resolved ? now : null,
         id,
       ]);
+      db.execute(
+        'INSERT INTO changes (report_id, status, note, user_id, created_at) VALUES (?, ?, ?, ?, ?)',
+        [id, status.code, said, user.id, now],
+      );
       if (!report.mine) {
-        db.execute(
-          'INSERT INTO notices (user_id, report_id, status, created_at) VALUES (?, ?, ?, ?)',
-          [report.author.id, id, status.code, now],
-        );
+        _tell(report.author.id, NoticeKind.status, reportId: id, status: status, note: said);
       }
     });
     return one(user, id);
   }
 
   Report vote(Account user, String id, {required bool on}) {
-    one(user, id);
+    final report = one(user, id);
+    if (report.voted == on) return report;
+    if (on) {
+      if (report.mine) throw Refused(403, (t) => t.ownVote);
+      if (_now().difference(user.createdAt) < voteAfter) {
+        throw Refused(403, (t) => t.voteTooSoon);
+      }
+    }
     db.execute(
       on
-          ? 'INSERT OR IGNORE INTO votes (report_id, user_id) VALUES (?, ?)'
+          ? 'INSERT INTO votes (report_id, user_id) VALUES (?, ?)'
           : 'DELETE FROM votes WHERE report_id = ? AND user_id = ?',
       [id, user.id],
     );
@@ -199,19 +279,25 @@ class Reports {
 
   // -------------------------------------------------------------- comments
 
+  static const _selectComment = '''
+    SELECT c.*, u.name, u.avatar, u.role, c.user_id = ?1 AS mine
+    FROM comments c JOIN users u ON u.id = c.user_id
+  ''';
+
   Page<Comment> comments(Account user, String reportId, {String? after}) {
     one(user, reportId);
     final before = after == null ? null : int.tryParse(after);
     if (after != null && before == null) throw Refused.wrong('No such page');
     final rows = db.select(
       '''
-      SELECT c.*, u.name, u.avatar FROM comments c JOIN users u ON u.id = c.user_id
-      WHERE c.report_id = ?1 AND (?2 IS NULL OR c.id < ?2) ORDER BY c.id DESC LIMIT ?3
+      $_selectComment WHERE c.report_id = ?2 AND (?3 IS NULL OR c.id < ?3)
+        AND ${_notBlocked('c.user_id')}
+      ORDER BY c.id DESC LIMIT ${pageLength + 1}
       ''',
-      [reportId, before, pageLength + 1],
+      [user.id, reportId, before],
     );
     return Page([
-      for (final row in rows.take(pageLength)) _comment(user, row),
+      for (final row in rows.take(pageLength)) _comment(row),
     ], rows.length > pageLength ? '${rows[pageLength - 1]['id']}' : null);
   }
 
@@ -234,60 +320,99 @@ class Reports {
       );
       final id = db.lastInsertRowId;
       if (!report.mine) {
-        db.execute(
-          'INSERT INTO notices (user_id, report_id, comment_id, created_at) VALUES (?, ?, ?, ?)',
-          [report.author.id, reportId, id, now],
-        );
+        _tell(report.author.id, NoticeKind.comment, reportId: reportId, commentId: id);
       }
       return id;
     });
-    return _comment(user, _commentRow(id)!);
+    return comment(user, reportId, id);
   }
 
-  void removeComment(Account user, int id) {
-    final row = _commentRow(id);
+  void removeComment(Account user, int id, {String? reason}) {
+    final row = _commentRow(user, id);
     if (row == null) throw Refused(404, (t) => t.commentGone);
-    if (row['user_id'] != user.id && !user.role.isStaff) throw Refused.notAllowed();
-    db.execute('DELETE FROM comments WHERE id = ?', [id]);
+    final comment = _comment(row);
+    final why = _whyRemove(user, mine: comment.mine, reason: reason);
+    db.transaction(() {
+      db.execute('DELETE FROM comments WHERE id = ?', [id]);
+      if (!comment.mine) {
+        _tell(
+          comment.author.id,
+          NoticeKind.commentRemoved,
+          reportId: row['report_id'] as String,
+          text: comment.text,
+          note: why,
+        );
+      }
+    });
   }
 
-  Row? _commentRow(int id) => db.first(
-    'SELECT c.*, u.name, u.avatar FROM comments c JOIN users u ON u.id = c.user_id WHERE c.id = ?',
-    [id],
-  );
+  /// This comment on this report.
+  Comment comment(Account user, String reportId, int id) {
+    final row = _commentRow(user, id);
+    if (row?['report_id'] != reportId) throw Refused(404, (t) => t.commentGone);
+    return _comment(row!);
+  }
+
+  Row? _commentRow(Account user, int id) =>
+      db.first('$_selectComment WHERE c.id = ?2', [user.id, id]);
 
   // -------------------------------------------------------------- notices
 
-  ({List<Notice> notices, int unread, int flagged}) notices(Account user) {
+  void _tell(
+    String userId,
+    NoticeKind kind, {
+    String? reportId,
+    ReportStatus? status,
+    int? commentId,
+    String? text,
+    String? note,
+  }) => db.execute(
+    '''
+    INSERT INTO notices (user_id, kind, report_id, status, comment_id, text, note, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    ''',
+    [
+      ...[userId, kind.name, reportId, status?.code, commentId, text, note],
+      _now().millisecondsSinceEpoch,
+    ],
+  );
+
+  ({List<Notice> notices, int unread}) notices(Account user) {
+    // A notice of a comment goes with it, but the user may have blocked who wrote it.
+    final mine =
+        '''
+      notices n LEFT JOIN comments c ON c.id = n.comment_id
+      LEFT JOIN reports r ON r.id = n.report_id LEFT JOIN users u ON u.id = c.user_id
+      WHERE n.user_id = ?1 AND ${_notBlocked('c.user_id')}
+    ''';
     final rows = db.select(
       '''
-      SELECT n.*, r.description, u.name AS comment_by FROM notices n
-      JOIN reports r ON r.id = n.report_id
-      LEFT JOIN comments c ON c.id = n.comment_id
-      LEFT JOIN users u ON u.id = c.user_id
-      WHERE n.user_id = ? ORDER BY n.id DESC LIMIT $maxNotices
+      SELECT n.*, r.description, u.name AS comment_by, r.status = 'rejected' AS is_rejected,
+        r.user_id = ?1 AS mine
+      FROM $mine ORDER BY n.id DESC LIMIT $maxNotices
       ''',
       [user.id],
     );
-    final unread = db.first('SELECT count(*) AS n FROM notices WHERE user_id = ? AND read = 0', [
-      user.id,
-    ])!;
+    final unread = db.first('SELECT count(*) AS n FROM $mine AND n.read = 0', [user.id])!;
     return (
       notices: [
         for (final row in rows)
           Notice(
             id: row['id'] as int,
-            kind: row['status'] == null ? NoticeKind.comment : NoticeKind.status,
-            reportId: row['report_id'] as String,
-            text: row['description'] as String,
+            kind: NoticeKind.values.byName(row['kind'] as String),
+            // Not if the user can't open it: their comment may have been on one that was rejected.
+            reportId: row['is_rejected'] == 1 && row['mine'] != 1 && !user.role.isStaff
+                ? null
+                : row['report_id'] as String?,
+            text: (row['text'] ?? row['description'])! as String,
             status: ReportStatus.tryParse(row['status'] as String?),
+            note: row['note'] as String?,
             commentBy: row['comment_by'] as String?,
             createdAt: _time(row['created_at']),
             read: row['read'] == 1,
           ),
       ],
       unread: unread['n'] as int,
-      flagged: 0,
     );
   }
 
@@ -333,7 +458,7 @@ class Reports {
 
   static DateTime _time(Object? value) => DateTime.fromMillisecondsSinceEpoch(value! as int);
 
-  static Report _report(Row row) => Report(
+  static Report _report(Row row, [List<StatusChange>? changes]) => Report(
     id: row['id'] as String,
     description: row['description'] as String,
     latitude: row['latitude'] as double,
@@ -343,26 +468,26 @@ class Reports {
     photo: photoPath(row['photo']),
     createdAt: _time(row['created_at']),
     resolvedAt: row['resolved_at'] == null ? null : _time(row['resolved_at']),
-    author: Person(
-      id: row['user_id'] as String,
-      name: row['author'] as String,
-      avatar: photoPath(row['avatar']),
-    ),
+    author: _author(row, row['author']),
     votes: row['votes'] as int,
     voted: row['voted'] == 1,
-    comments: row['comments'] as int,
+    comments: row['shown_comments'] as int,
     mine: row['mine'] == 1,
+    changes: changes,
   );
 
-  static Comment _comment(Account user, Row row) => Comment(
+  static Comment _comment(Row row) => Comment(
     id: row['id'] as int,
     text: row['text'] as String,
     createdAt: _time(row['created_at']),
-    author: Person(
-      id: row['user_id'] as String,
-      name: row['name'] as String,
-      avatar: photoPath(row['avatar']),
-    ),
-    mine: row['user_id'] == user.id,
+    author: _author(row, row['name']),
+    mine: row['mine'] == 1,
+  );
+
+  static Person _author(Row row, Object? name) => Person(
+    id: row['user_id'] as String,
+    name: name! as String,
+    avatar: photoPath(row['avatar']),
+    isStaff: Role.parse(row['role']).isStaff,
   );
 }
