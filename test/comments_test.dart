@@ -288,6 +288,37 @@ void main() {
     expect(find.text('Only once'), findsOneWidget);
   });
 
+  testWidgets('count once when the page loads again before the answer', (tester) async {
+    final server = UnsteadyServer();
+    final harness = await Harness.start(tester, name: 'Ann', server: server);
+    final report = await harness.session.client.reportProblem('Hole');
+    await harness.openPage(ReportScreen(id: report.id));
+    await harness.type('Write a comment', 'Mine');
+    final sent = server.late['POST'] = Completer();
+    await tester.tap(sendButton);
+    await tester.pump();
+    server.late.remove('POST');
+    // The report is there again, with the new number, but the comments are not.
+    final comments = server.late['/comments'] = Completer();
+    harness.read<ReportEvents>().changed();
+    await tester.pump(const Duration(milliseconds: 100));
+    sent.complete();
+    await tester.pump(const Duration(milliseconds: 100));
+    comments.complete();
+    await harness.settle();
+    expect(find.text('Mine'), findsOneWidget);
+    expect(find.text('Comments (1)'), findsOneWidget);
+
+    final deleted = server.late['DELETE'] = Completer();
+    await harness.tap(deleteButton('Mine'));
+    await harness.tap('Delete');
+    await harness.pull();
+    expect(find.text('Comments (0)'), findsOneWidget);
+    deleted.complete();
+    await harness.settle();
+    expect(find.text('Comments (0)'), findsOneWidget);
+  });
+
   testWidgets('to a report that is gone lead back', (tester) async {
     final harness = await Harness.start(tester, name: 'Ann');
     final ben = await harness.server.join('Ben');

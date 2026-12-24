@@ -85,8 +85,10 @@ class _CommentsState extends State<Comments> {
     _showTitle();
   }
 
-  /// One more or less by the user. The page and the lists need not ask the server for that.
+  /// One more or less by the user. The page and the lists need not ask the server for that, unless
+  /// they are just doing so: then the number may count it already.
   void _changeCount(ReportEvents events, int by) {
+    if (_pager.loading) return events.changed();
     final report = widget.report;
     _count = report.comments + by;
     events.changed(Report.fromJson({...report.toJson(), 'comments': _count}), report);
@@ -147,7 +149,8 @@ class _CommentsState extends State<Comments> {
       failure = error;
     }
     _leaving.remove(comment.id);
-    if (failure == null) _changeCount(events, -1);
+    // The page may have loaded again meanwhile, without it.
+    if (failure == null && _pager.has(comment)) _changeCount(events, -1);
     if (!mounted) return;
     if (failure == null) {
       _pager.remove(comment);

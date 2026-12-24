@@ -510,6 +510,31 @@ void main() {
       expect((await harness.session.client.report(report.id)).voted, isFalse);
     });
 
+    testWidgets('that is answered late takes nothing back', (tester) async {
+      final server = UnsteadyServer();
+      final harness = await Harness.start(tester, name: 'Mo', role: Role.moderator, server: server);
+      final [report] = await addReports(await server.join('Ben'), 1);
+      await harness.openPage(ReportScreen(id: report.id));
+      final vote = server.late['/vote'] = Completer();
+      await harness.tap('0 votes');
+      await harness.type('Write a comment', 'Me too');
+      await harness.tap(find.byTooltip('Send'));
+      vote.complete();
+      await harness.settle();
+      expect(find.text('1 vote'), findsOneWidget);
+      expect(find.text('Comments (1)'), findsOneWidget);
+
+      // Nor does another status.
+      final status = server.late['/status'] = Completer();
+      await harness.tap('Change status');
+      await harness.tap(find.widgetWithText(MenuItemButton, 'Resolved'));
+      await harness.tap('1 vote');
+      status.complete();
+      await harness.settle();
+      expect(find.text('0 votes'), findsOneWidget);
+      expect(find.widgetWithText(StatusChip, 'Resolved'), findsOneWidget);
+    });
+
     testWidgets('goes back without a network, and says why', (tester) async {
       final harness = await Harness.start(tester, name: 'Ann');
       await addReports(await harness.server.join('Ben'), 1);

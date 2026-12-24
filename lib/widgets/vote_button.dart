@@ -36,6 +36,7 @@ class _VoteButtonState extends State<VoteButton> {
 
   Future<void> _vote() async {
     final events = context.read<ReportEvents>();
+    final before = widget.report;
     final (:voted, :votes) = _now;
     setState(() {
       _busy = true;
@@ -54,8 +55,11 @@ class _VoteButtonState extends State<VoteButton> {
     }
     _busy = false;
     if (mounted) setState(() {});
-    // After a no, everything loads again: the report may be gone.
-    if (report != null || isRefused) events.changed(report, widget.report);
+    // After a no, everything loads again: the report may be gone. Also if it has changed meanwhile:
+    // the answer may be older than that.
+    if (report != null || isRefused) {
+      events.changed(identical(widget.report, before) ? report : null, before);
+    }
   }
 
   @override
