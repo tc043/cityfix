@@ -8,18 +8,29 @@ import '../data/session.dart';
 import '../data/settings.dart';
 import '../widgets/avatar.dart';
 import '../widgets/messages.dart';
+import '../widgets/refresh_button.dart';
 import '../widgets/report_list.dart';
 import 'edit_profile_screen.dart';
 import 'notices_screen.dart';
 
 /// The account, the settings and the user's own reports.
-class ProfileTab extends StatelessWidget {
+class ProfileTab extends StatefulWidget {
   const ProfileTab({super.key});
 
   @override
+  State<ProfileTab> createState() => _ProfileTabState();
+}
+
+class _ProfileTabState extends State<ProfileTab> {
+  final _indicator = GlobalKey<RefreshIndicatorState>();
+
+  @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Profile')),
-    body: const ReportList(mine: true, header: _Header()),
+    appBar: AppBar(
+      title: const Text('Profile'),
+      actions: [RefreshButton(onPressed: () => _indicator.currentState?.show())],
+    ),
+    body: ReportList(indicator: _indicator, mine: true, header: const _Header()),
   );
 }
 

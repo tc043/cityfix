@@ -171,6 +171,9 @@ void main() {
     await app.settle();
 
     await app.tap(tab('Profile'));
+    await app.session.client.reportProblem('From another phone');
+    await app.tap(button);
+    expect(find.text('From another phone'), findsOneWidget);
     await app.tap('Notices');
     await ben.addComment(report.id, 'It is worse now');
     await app.tap(button);
