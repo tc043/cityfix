@@ -55,10 +55,10 @@ class _VoteButtonState extends State<VoteButton> {
     }
     _busy = false;
     if (mounted) setState(() {});
-    // After a no, everything loads again: the report may be gone. Also if it has changed meanwhile:
-    // the answer may be older than that.
+    // After a no, everything loads again: the report may be gone. Also if it may have changed
+    // meanwhile: the answer can be older than that.
     if (report != null || isRefused) {
-      events.changed(identical(widget.report, before) ? report : null, before);
+      events.changed(mounted && identical(widget.report, before) ? report : null, before);
     }
   }
 

@@ -357,6 +357,28 @@ void main() {
     expect(find.text('Comments (0)'), findsOneWidget);
   });
 
+  testWidgets('count all when the answer comes after the page was left', (tester) async {
+    final server = UnsteadyServer();
+    final harness = await Harness.start(tester, name: 'Ann', server: server);
+    final report = await harness.session.client.reportProblem('Hole');
+    await harness.openPage(ReportScreen(id: report.id));
+    await harness.type('Write a comment', 'First');
+    final sent = server.late['POST'] = Completer();
+    await tester.tap(sendButton);
+    await tester.pump();
+    await tester.binding.handlePopRoute();
+    await tester.pump(const Duration(seconds: 1));
+    await harness.tap('Leave');
+    server.late.clear();
+    await harness.openPage(ReportScreen(id: report.id));
+    await harness.type('Write a comment', 'Second');
+    await harness.tap(sendButton);
+    expect(find.text('Comments (2)'), findsOneWidget);
+    sent.complete();
+    await harness.settle();
+    expect(find.text('Comments (2)'), findsOneWidget);
+  });
+
   testWidgets('to a report that is gone lead back', (tester) async {
     final harness = await Harness.start(tester, name: 'Ann');
     final ben = await harness.server.join('Ben');
