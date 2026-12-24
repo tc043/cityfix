@@ -4,11 +4,14 @@ import 'dart:typed_data';
 import 'package:cityfix/data/device.dart';
 import 'package:cityfix/data/local_store.dart';
 import 'package:cityfix/data/no_store.dart';
+import 'package:cityfix/data/notices.dart';
 import 'package:cityfix/data/outbox.dart';
 import 'package:cityfix/data/photo.dart';
 import 'package:cityfix/data/report_events.dart';
 import 'package:cityfix/screens/edit_profile_screen.dart';
+import 'package:cityfix/screens/login_screen.dart';
 import 'package:cityfix/screens/report_form_screen.dart';
+import 'package:cityfix/widgets/forms.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
@@ -475,6 +478,58 @@ void main() {
       await harness.settle();
       expect(find.text('Reported. Thank you!'), findsOneWidget);
       expect(find.text('Hole'), findsOneWidget);
+    });
+  });
+
+  group('When the server ends the session', () {
+    Future<void> login(Harness harness) async {
+      expect(find.byType(LoginScreen), findsOneWidget);
+      expect(find.byType(ReportFormScreen), findsNothing);
+      await harness.type('Email', 'ann@example.org');
+      await harness.type('Password', 'password of Ann');
+      await harness.tap('Log in');
+    }
+
+    testWidgets('a half-written report is there again after the login', (tester) async {
+      final harness = await Harness.start(tester, name: 'Ann');
+      await harness.openForm();
+      await harness.type('What is the problem?', 'Hole');
+      await harness.tap('Choose a photo');
+      await harness.tapMap();
+      harness.server.db.execute('DELETE FROM sessions');
+      await tester.pump(Notices.interval);
+      await harness.settle();
+      await login(harness);
+      expect(find.text('Hole'), findsOneWidget);
+      expect(find.bySemanticsLabel('Your photo'), findsOneWidget);
+      expect(find.textContaining('to move the pin'), findsOneWidget);
+      await harness.tap(sendButton);
+      expect((await harness.reports).single.photo, isNotNull);
+    });
+
+    testWidgets('while it is sent, it is sent after the login', (tester) async {
+      final harness = await Harness.start(tester, name: 'Ann');
+      await harness.openForm();
+      await harness.type('What is the problem?', 'Hole');
+      harness.server.db.execute('DELETE FROM sessions');
+      await harness.tap(sendButton);
+      expect(find.textContaining('CityFix keeps it and sends it later'), findsOneWidget);
+      await login(harness);
+      expect(find.byType(ReportFormScreen), findsNothing);
+      expect((await harness.reports).single.description, 'Hole');
+    });
+
+    testWidgets('while it is sent from a browser, it is still there', (tester) async {
+      final harness = await Harness.start(tester, name: 'Ann');
+      await harness.openFormWith(NoStore());
+      await harness.type('What is the problem?', 'Hole');
+      harness.server.db.execute('DELETE FROM sessions');
+      await harness.tap(sendButton);
+      await login(harness);
+      expect(find.text('Hole'), findsOneWidget);
+      expect(find.byType(FormProblem), findsNothing);
+      await harness.tap(sendButton);
+      expect((await harness.reports).single.description, 'Hole');
     });
   });
 

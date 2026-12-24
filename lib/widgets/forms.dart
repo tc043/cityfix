@@ -33,7 +33,8 @@ mixin FormSender<T extends StatefulWidget> on State<T> {
     } on ApiException catch (error) {
       if (fields.contains(error.field)) {
         _refused[error.field!] = error.message;
-      } else {
+      } else if (!error.isLoggedOut) {
+        // Or the login is above this page now, and says it.
         problem = error.message;
       }
     } on Exception catch (error) {
@@ -56,14 +57,15 @@ mixin FormSender<T extends StatefulWidget> on State<T> {
     return false;
   }
 
-  /// Closes this page and any question above it, unless the user has left it already.
+  /// Closes this page and any question above it, but not the login that may be there. Does nothing
+  /// if the user has left the page already.
   void close([Object? result]) {
     if (!mounted) return;
     final route = ModalRoute.of(context);
     if (route == null || !route.isActive) return;
-    Navigator.of(context)
-      ..popUntil((other) => other == route)
-      ..pop(result);
+    final navigator = Navigator.of(context)
+      ..popUntil((above) => above == route || above is PageRoute);
+    route.isCurrent ? navigator.pop(result) : navigator.removeRoute(route);
   }
 }
 
