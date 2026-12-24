@@ -158,6 +158,7 @@ class _PlacePickerState extends State<PlacePicker> {
         ),
         if (widget.error case final error?)
           Semantics(
+            container: true,
             liveRegion: true,
             child: Text(error, style: TextStyle(color: theme.colorScheme.error)),
           ),

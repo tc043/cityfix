@@ -180,6 +180,23 @@ void main() {
     expect(find.byType(ReportScreen), findsNothing);
   });
 
+  testWidgets('that are on their way are not said to be lost', (tester) async {
+    final server = UnsteadyServer();
+    final harness = await Harness.start(tester, name: 'Ann', server: server);
+    final report = await harness.session.client.reportProblem('Hole');
+    await harness.openPage(ReportScreen(id: report.id));
+    await harness.type('Write a comment', 'Mine');
+    final sent = server.late['POST'] = Completer();
+    await tester.tap(sendButton);
+    await tester.pump();
+    await tester.binding.handlePopRoute();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('What you entered here will be lost.'), findsNothing);
+    expect(find.textContaining('still being sent'), findsOneWidget);
+    sent.complete();
+    await harness.settle();
+  });
+
   testWidgets('of the user can be deleted, those of others not', (tester) async {
     final harness = await Harness.start(tester, name: 'Ann');
     final ben = await harness.server.join('Ben');

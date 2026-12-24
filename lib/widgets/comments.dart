@@ -244,7 +244,13 @@ class _CommentsState extends State<Comments> {
     );
     return ListenableBuilder(
       listenable: _text,
-      builder: (_, page) => UnsavedGuard(unsaved: _text.text.trim().isNotEmpty, child: page!),
+      builder: (_, page) => UnsavedGuard(
+        unsaved: _text.text.trim().isNotEmpty,
+        text: _sending
+            ? 'Your comment is still being sent. If that fails, it will be lost.'
+            : 'What you entered here will be lost.',
+        child: page!,
+      ),
       child: page,
     );
   }
