@@ -6,7 +6,7 @@ sources:
   - resource: "dart tool/check.dart --android"
 generated:
   by: "claude-code"
-  at: "2026-12-24T02:45:00+00:00"
+  at: "2026-12-24T04:10:00+00:00"
 verified: []
 status: draft
 stale_after: "2027-01-23T00:00:00+00:00"
@@ -18,8 +18,8 @@ These are the results of 2026-12-24, on x86-64 Linux with Flutter 3.50.4:
 
 | Check, and its part of `tool/check.dart` | Result |
 | --- | --- |
-| Tests of the app (`test-app`) | 377 passed |
-| Tests of the server (`test-server`) and of what both use (`test-shared`) | 108 and 19 passed |
+| Tests of the app (`test-app`) | 440 passed |
+| Tests of the server (`test-server`) and of what both use (`test-shared`) | 109 and 19 passed |
 | The server as a program: accounts, a report with a photo, a role, a backup and a start from it (`real`) | passed |
 | The app for browsers builds (`web`) and starts in Chrome without the rest of the internet (`browser`) | passed |
 | Format and analyzer (`format`, `analyze`) | clean |
@@ -30,17 +30,26 @@ Without Android, this took 2 minutes on 4 processors.
 
 ## What this doesn't show
 
-- The Android app was built, but not started: there was no phone or emulator. So the camera, the location and
-  the address of a place are only checked with stand-ins, and the file on the phone only on Linux.
-- The versions for iPhone, macOS, Windows and Linux were not built. Their folders are what Flutter 3.50 makes,
-  with our names, texts, permissions and icons.
-- The check in Chrome only sees that the first page is there and not blank. By hand, logging in with the sample
-  data was tried as well.
-- Release builds were tried by hand: without a key it stops and says so, and with a key or with
-  `CITYFIX_DEBUG_KEY=1` it is signed with that one.
+- The Android app was built, but not started: there was no phone or emulator. So the camera, the location, the
+  address of a place and the way to the phone's settings are only checked with stand-ins.
+- The versions for iPhone, macOS and Windows were not built. Their folders are what Flutter 3.50 makes, with our
+  names, texts, permissions and icons.
 - The workflow on GitHub has not run yet.
 - The Docker image was not built, and the commands for it in
   [the server's README](../../../server/README.md) were not tried: there was no Docker.
+
+## Tried by hand
+
+These are not part of `tool/check.dart`, which only sees that the first page in Chrome is there and not blank.
+
+- In Chrome, with the real server: registering, a report with a photo, a status, a vote and comments from staff,
+  the notices about them, a server that goes away and comes back, a session that ends while a report is being
+  written, and two tabs with different users.
+- On Linux as a program, which keeps its data like a phone: a report was written without the server, and the
+  program killed. It opened again without the server, and sent the report by itself when that was back, with
+  the time when it was written.
+- For Android, release builds: without a key it stops and says so, and with a key or with `CITYFIX_DEBUG_KEY=1`
+  it is signed with that one.
 
 ## Known gaps
 

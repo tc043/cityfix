@@ -81,6 +81,10 @@ flutter build apk --dart-define=CITYFIX_SERVER=https://cityfix.example.org
 The app is in `build/app/outputs/flutter-apk/app-release.apk`. To try a release build without a key, put
 `CITYFIX_DEBUG_KEY=1` in front. Don't give that one to others.
 
+**For Linux**, with `flutter build linux` and the same `--dart-define`, on a computer that has
+[what Flutter needs for that](https://docs.flutter.dev/platform-integration/linux/setup). Take the whole folder
+`build/linux/x64/release/bundle` along.
+
 ## The old version
 
 Before version 2, CityFix kept its data in Firebase. Nothing of that is moved, and the app and the server

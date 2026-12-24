@@ -5,7 +5,7 @@ sources:
   - resource: index.md
 generated:
   by: "claude-code"
-  at: "2026-12-24T02:20:00+00:00"
+  at: "2026-12-24T04:10:00+00:00"
 verified: []
 status: draft
 ---
@@ -16,6 +16,8 @@ One line for each change to the project that changed the wiki, newest first. Git
 
 ## 2026-12-24
 
+- Two reviews of the app: a report, a login or a photo no longer gets lost or to somebody else, a vote is one
+  request, and the maps and cards work with a keyboard and a screen reader.
 - A review of the server: limits for what one person can take, a command `remove`, and files only it can read.
 - Created the wiki and [the decisions](../../decisions.md).
 - Added [`tool/check.dart`](../../../tool/check.dart), which checks everything, and the GitHub workflow.

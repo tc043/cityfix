@@ -7,7 +7,7 @@ sources:
   - resource: ../../../shared/lib/src/client.dart
 generated:
   by: "claude-code"
-  at: "2026-12-24T02:20:00+00:00"
+  at: "2026-12-24T04:10:00+00:00"
 verified: []
 status: draft
 ---
