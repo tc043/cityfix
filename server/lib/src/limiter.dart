@@ -13,24 +13,28 @@ class Limiter {
   final _counts = <String, int>{};
   late DateTime _start = _now();
 
-  /// Counts [what] once more, and refuses if it was done [most] times.
-  void count(String what, int most) {
+  /// Counts each thing in [most] once more, or refuses if one of them was done that often.
+  void count(Map<String, int> most) {
     final now = _now();
     // Somebody may also have set the clock back.
     if (now.difference(_start).abs() >= time) {
       _start = now;
       _counts.clear();
     }
-    final before = _counts[what] ?? 0;
-    if (before >= most) throw Refused(429, message);
-    _counts[what] = before + 1;
+    // All are looked at before one is counted. Or whoever is refused could go on to fill the memory
+    // with other things.
+    for (final MapEntry(key: what, value: often) in most.entries) {
+      if ((_counts[what] ?? 0) >= often) throw Refused(429, message);
+    }
+    for (final what in most.keys) {
+      _counts[what] = (_counts[what] ?? 0) + 1;
+    }
   }
 
-  /// Does [work], and counts it only if it is refused. [most] says how often, for each thing to
-  /// count.
+  /// Does [work], and counts it only if it is refused.
   Future<T> countWrong<T>(Map<String, int> most, Future<T> Function() work) async {
     // Counted before the work, or many could be tried at the same moment.
-    most.forEach(count);
+    count(most);
     var wrong = false;
     try {
       return await work();

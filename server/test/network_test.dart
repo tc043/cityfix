@@ -157,6 +157,40 @@ void main() {
     server.close();
   });
 
+  test('one user can not take all the room for photos', () async {
+    final server = TestServer();
+    final network = await listen(server.handler, 'localhost', 0);
+    final ann = CityFixClient(Uri.parse('http://localhost:${network.port}'));
+    final bob = CityFixClient(ann.server);
+    for (final (user, name) in [(ann, 'ann'), (bob, 'bob')]) {
+      await user.register(name: name, email: '$name@example.org', password: 'password');
+    }
+    final photo = Uint8List(100000)..setAll(0, jpeg);
+    await ann.setAvatar(photo);
+    // Uploads that never come to their end.
+    final sockets = [for (var i = 0; i < 5; i++) await Socket.connect('localhost', network.port)];
+    for (final socket in sockets) {
+      socket.write(
+        'PUT /api/me/avatar HTTP/1.1\r\nhost: x\r\ncontent-length: 7000000\r\n'
+        'authorization: Bearer ${ann.token}\r\n\r\n',
+      );
+      socket.add(Uint8List(6900000));
+      await socket.flush();
+    }
+    await expectLater(ann.setAvatar(photo), refused(503));
+    await ann.rename('Ann Marie');
+    await bob.setAvatar(photo);
+    for (final socket in sockets) {
+      socket.destroy();
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    await ann.setAvatar(photo);
+    ann.close();
+    bob.close();
+    await network.close(force: true);
+    server.close();
+  });
+
   group('the app for browsers', () {
     late Directory folder;
     late File script;

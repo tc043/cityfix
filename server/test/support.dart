@@ -12,8 +12,8 @@ import 'package:test/test.dart';
 export 'package:cityfix_server/testing.dart';
 export 'package:cityfix_shared/cityfix_shared.dart';
 
-/// The smallest thing that looks like a JPEG.
-const jpeg = [0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3];
+/// The smallest thing that looks like a JPEG: one pixel.
+const jpeg = [0xFF, 0xD8, 0xFF, 0xC0, 0, 11, 8, 0, 1, 0, 1, 1, 1, 17, 0];
 
 /// The start of a PNG of this size.
 Uint8List png(int width, int height) {
