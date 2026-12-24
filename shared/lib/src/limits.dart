@@ -20,7 +20,11 @@ const maxPasswordBytes = 72;
 const maxPhotoBytes = 5 * 1024 * 1024;
 const maxPhotoSide = 4096;
 
-final _email = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$');
+/// Without characters that show nothing: two addresses would look the same.
+final _email = RegExp(
+  r'^[^\s@\p{C}\p{DI}]+@[^\s@\p{C}\p{DI}]+\.[^\s@\p{C}\p{DI}]+$',
+  unicode: true,
+);
 
 /// Each check gives what is wrong, in words for the user, or null. The app shows it at the
 /// field, and the server checks again.
