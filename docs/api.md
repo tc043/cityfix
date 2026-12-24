@@ -18,7 +18,7 @@ JSON over HTTP. `shared/lib/src/client.dart` asks, `server/lib/src/api.dart` ans
   | 409 | It is taken: the email, or the ID of the report |
   | 413 | Too large |
   | 429 | Too many tries: wait |
-  | 503 | Very busy: try again in a minute |
+  | 503 | Very busy, or too much at the same moment from one user or address: try again in a minute |
 
 - Times are ISO 8601 in UTC. Photos are sent as base64 and come back as a path, such as `/photos/ID`.
 - A list gives `next` if there is more. Send it as `after` to get the next page.
@@ -29,7 +29,8 @@ JSON over HTTP. `shared/lib/src/client.dart` asks, `server/lib/src/api.dart` ans
 ## How much and how often
 
 How long a text may be is in `shared/lib/src/limits.dart`, in characters as people count them. A photo is a
-JPEG, PNG or WebP of at most 5 MB, and at most 4096 pixels on its longer side.
+JPEG, PNG or WebP of at most 5 MB, and at most 4096 pixels on its longer side. An email address has no
+characters that can't be seen.
 
 | What | At most |
 | --- | --- |
@@ -38,8 +39,14 @@ JPEG, PNG or WebP of at most 5 MB, and at most 4096 pixels on its longer side.
 | Wrong passwords when changing it, for one user | 10 in 15 minutes |
 | New accounts from one address | 30 in 15 minutes |
 | Reports, comments and avatars of one user | 200, 500 and 50 in a day |
+| Logins, new accounts and changes of a password at the same moment, from one address | 4 |
+| Photos that one user sends at the same moment | 4 of the largest size |
 | Devices on which a user is logged in | 20. One more logs out the one that was not used for longest |
 | Days that a user stays logged in without using the app | 90 |
+
+New accounts, reports, comments and avatars count also when they are refused. All counts of 15 minutes start
+again together, and so do those of a day. So twice as many can come around that moment. They also start again
+with the server.
 
 ## Accounts
 
@@ -66,7 +73,7 @@ A report is `pending`, `in_progress`, `resolved` or `rejected`. Only who reporte
 | `GET /api/reports?status=&sort=newest\|votes&mine=1&after=` | `reports`, `next`. Without `status`, the rejected ones are left out, unless they are asked for with `mine` |
 | `GET /api/pins?south=&west=&north=&east=` | `pins` for the map: the newest 1000 in this area, without the rejected ones |
 | `GET /api/reports/ID` | report |
-| `PUT /api/reports/ID` with `description`, `latitude`, `longitude`, `address`, `createdAt`, `photo` | report. The app makes up the ID, so sending it twice adds it once |
+| `PUT /api/reports/ID` with `description`, `latitude`, `longitude`, `address`, `createdAt`, `photo` | report. The app makes up the ID, so sending it twice adds it once. After a `DELETE`, it is added again |
 | `DELETE /api/reports/ID` | Its author and staff can do this |
 | `PUT /api/reports/ID/status` with `status` | report. Only for staff |
 | `PUT` or `DELETE /api/reports/ID/vote` | report. A user has one vote |

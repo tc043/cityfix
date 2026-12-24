@@ -22,7 +22,7 @@ spread over several.
 The app shows what a user may do, but the server checks each request. Nobody can make themselves or others an
 admin over the network. The first admin is made like any other, by whoever has the server.
 
-It costs: an admin can't make moderators in the app.
+It costs: an admin can't make moderators in the app, nor remove somebody's account.
 
 ## D-3. The server is in Dart
 
@@ -59,7 +59,8 @@ It costs: nobody hears of anything while the app is closed.
 The server sends none, so it needs no mail account. Who forgot their password asks the admin, who runs
 `reset-password`. An email address is only a name to log in with, and nobody checks whose it is.
 
-It costs: the admin has to tell a real owner from somebody else. Anyone can register with any address.
+It costs: the admin has to tell a real owner from somebody else, by the name and the day of registration that
+the command prints. Anyone can register with any address.
 
 ## D-8. Plain http only to local addresses
 
