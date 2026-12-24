@@ -11,8 +11,8 @@ import 'avatar.dart';
 import 'content_width.dart';
 import 'long_text_field.dart';
 import 'messages.dart';
-import 'out_of_date.dart';
 import 'pager_end.dart';
+import 'problem.dart';
 
 /// The comments on a report, newest first, below its [header]. The field for a new one stays at the
 /// bottom while the rest scrolls.
@@ -190,9 +190,9 @@ class _CommentsState extends State<Comments> {
                       ),
                       if (_pager.items != null && _pager.error != null)
                         SliverPadding(
-                          padding: sides,
+                          padding: sides + const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                           sliver: SliverToBoxAdapter(
-                            child: OutOfDate(
+                            child: ProblemLine(
                               _pager.error!,
                               onRetry: _pager.loading ? null : _pager.load,
                             ),

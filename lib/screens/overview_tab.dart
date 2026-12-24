@@ -84,12 +84,7 @@ class _OverviewTabState extends State<OverviewTab> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   spacing: 12,
                   children: [
-                    if (error != null)
-                      ProblemLine(
-                        error,
-                        note: 'This is from before.',
-                        onRetry: _loading ? null : _load,
-                      ),
+                    if (error != null) ProblemLine(error, onRetry: _loading ? null : _load),
                     if (stats.total == 0) const _Nothing() else ..._numbers(stats, constraints),
                   ],
                 ),

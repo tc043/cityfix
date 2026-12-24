@@ -10,8 +10,8 @@ import '../data/pager.dart';
 import '../data/report_events.dart';
 import '../data/session.dart';
 import 'content_width.dart';
-import 'out_of_date.dart';
 import 'pager_end.dart';
+import 'problem.dart';
 import 'report_card.dart';
 import 'waiting_card.dart';
 
@@ -145,7 +145,10 @@ class _ReportListState extends State<ReportList> {
     final above = [
       ?widget.header,
       if (_pager.items != null && _pager.error != null)
-        OutOfDate(_pager.error!, onRetry: _pager.loading ? null : _pulled)
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          child: ProblemLine(_pager.error!, onRetry: _pager.loading ? null : _pulled),
+        )
       else if (_old)
         const LinearProgressIndicator(),
       for (final report in waiting)

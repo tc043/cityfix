@@ -12,7 +12,6 @@ import '../data/session.dart';
 import '../widgets/avatar.dart';
 import '../widgets/comments.dart';
 import '../widgets/messages.dart';
-import '../widgets/out_of_date.dart';
 import '../widgets/place.dart';
 import '../widgets/problem.dart';
 import '../widgets/report_photo.dart';
@@ -200,7 +199,7 @@ class _ReportScreenState extends State<ReportScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: 12,
         children: [
-          if (_error != null) OutOfDate(_error!, onRetry: _loading ? null : _loadAll),
+          if (_error != null) ProblemLine(_error!, onRetry: _loading ? null : _loadAll),
           if (report.photo case final photo?) _buildPhoto(photo),
           Wrap(
             spacing: 12,

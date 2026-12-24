@@ -27,14 +27,11 @@ class Problem extends StatelessWidget {
   );
 }
 
-/// The same in a line, for a page that still has something else to show.
+/// The same in a line, for a page that still shows what it had before.
 class ProblemLine extends StatelessWidget {
-  const ProblemLine(this.error, {super.key, this.note, required this.onRetry});
+  const ProblemLine(this.error, {super.key, required this.onRetry});
 
   final Object error;
-
-  /// What this means for the page.
-  final String? note;
 
   /// Null while it tries already.
   final VoidCallback? onRetry;
@@ -56,7 +53,7 @@ class ProblemLine extends StatelessWidget {
               const SizedBox(width: 12),
               Expanded(
                 child: Text(
-                  [describeError(error), ?note].join(' '),
+                  '${describeError(error)} What you see here may be out of date.',
                   style: TextStyle(color: colors.onErrorContainer),
                 ),
               ),

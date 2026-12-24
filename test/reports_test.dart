@@ -4,6 +4,7 @@ import 'package:cityfix/data/outbox.dart';
 import 'package:cityfix/data/report_events.dart';
 import 'package:cityfix/screens/report_form_screen.dart';
 import 'package:cityfix/screens/report_screen.dart';
+import 'package:cityfix/widgets/problem.dart';
 import 'package:cityfix/widgets/report_card.dart';
 import 'package:cityfix/widgets/report_list.dart';
 import 'package:cityfix/widgets/report_photo.dart';
@@ -497,7 +498,7 @@ void main() {
       await harness.pull();
       expect(find.textContaining('may be out of date'), findsOneWidget);
       await harness.scrollTo(find.byType(FlutterMap));
-      await harness.scrollTo(find.text('Try again').last);
+      await harness.scrollTo(find.byType(ProblemLine).last);
     });
 
     testWidgets('opens from its card, with what is new about it', (tester) async {
