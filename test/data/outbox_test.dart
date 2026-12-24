@@ -244,8 +244,9 @@ void main() {
     expect(phone.waiting, ['Pothole']);
     await tester.pump();
     expect(phone.arrived, ['Pothole']);
-    // The first request gives up.
+    // The first request gives up, and nobody is there any more to try again.
     await tester.pump(const Duration(minutes: 2));
+    expect(phone.sent, 2);
   });
 
   outboxTest('keeps the reports of a user from the next one', (tester, phone) async {
@@ -358,6 +359,39 @@ void main() {
     phone.server.offline = false;
     expect(await phone.outbox.send(report('Pothole')), isTrue);
   });
+
+  outboxTest('goes on if the phone gets full while reports wait', (tester, phone) async {
+    phone.close();
+    final store = phone.store = StoreThatGetsFull();
+    await phone.open();
+    phone.server.offline = true;
+    final bad = report('Bad');
+    await phone.outbox.send(bad);
+    await phone.outbox.send(report('Pothole'));
+    store.full = true;
+    phone.server.offline = false;
+    phone.network.before = (request) async =>
+        request.url.path.endsWith(bad.id) ? refusal(400, 'Not in this city') : null;
+    await phone.outbox.sendWaiting();
+    expect(phone.outbox.refused, {bad.id: 'Not in this city'});
+    expect(phone.arrived, ['Pothole']);
+    expect(phone.waiting, ['Bad']);
+    phone.outbox.remove(bad.id);
+    expect(phone.waiting, isEmpty);
+  });
+}
+
+class StoreThatGetsFull extends FullStore {
+  bool full = false;
+
+  void _write() => full ? throw StateError('Full') : null;
+
+  @override
+  void addWaiting(String owner, NewReport report) => _write();
+  @override
+  void removeWaiting(String id) => _write();
+  @override
+  void setRefused(String id, String reason) => _write();
 }
 
 class FullStore extends NoStore {
