@@ -534,6 +534,38 @@ void main() {
       expect(find.byType(ReportList), findsOneWidget);
     });
 
+    // While the page slides away, there is nothing left of it to close.
+    for (final deletes in [true, false]) {
+      testWidgets('that goes while the user goes back closes only its page: '
+          '${deletes ? 'deleted here' : 'by somebody else'}', (tester) async {
+        final server = UnsteadyServer();
+        final harness = await Harness.start(tester, name: 'Ann', server: server);
+        final [report] = await addReports(harness.session.client, 1);
+        await harness.tap('Reports');
+        if (deletes) {
+          await harness.tap('Problem 1');
+          await harness.tap(find.byTooltip('Delete this report'));
+        } else {
+          await harness.session.client.removeReport(report.id);
+        }
+        final wait =
+            server.late['${deletes ? 'DELETE' : 'GET'} ${TestServer.address}/api/reports/'] =
+                Completer();
+        await tester.tap(find.text(deletes ? 'Delete' : 'Problem 1'));
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        await tester.pageBack();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(find.byType(ReportScreen), findsOneWidget, reason: 'it is on its way out');
+        wait.complete();
+        await harness.settle();
+        expect(find.byType(ReportScreen), findsNothing);
+        expect(find.byType(ReportList), findsOneWidget);
+        expect(shown(tester), isEmpty);
+      });
+    }
+
     testWidgets('that can not be loaded can be tried again', (tester) async {
       final harness = await Harness.start(tester, name: 'Ann');
       final [report] = await addReports(await harness.server.join('Ben'), 1);

@@ -89,10 +89,9 @@ class _ReportScreenState extends State<ReportScreen> {
     _gone = true;
     showMessage(context, message);
     final route = ModalRoute.of(context)!;
-    if (route.isCurrent) {
-      Navigator.pop(context);
-    } else {
-      // The photo, the map or a question is open above this page.
+    // Not if the user has gone back already and the page only slides away. The photo, the map or a
+    // question may be open above it.
+    if (route.isActive) {
       Navigator.of(context)
         ..popUntil((above) => above == route)
         ..pop();
