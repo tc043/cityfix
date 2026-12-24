@@ -5,15 +5,20 @@ import 'package:cityfix/data/device.dart';
 import 'package:cityfix/data/report_events.dart';
 import 'package:cityfix/screens/map_tab.dart';
 import 'package:cityfix/screens/report_screen.dart';
+import 'package:cityfix/theme.dart';
 import 'package:cityfix/widgets/map_tiles.dart';
 import 'package:cityfix/widgets/pin_groups.dart';
+import 'package:cityfix/widgets/place.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import 'support/contrast.dart';
 import 'support/harness.dart';
+import 'support/real_things.dart';
 import 'support/rows.dart';
 import 'support/sizes.dart';
 import 'support/slow_server.dart';
@@ -45,6 +50,29 @@ extension on Harness {
 }
 
 Finder pin(String label) => find.bySemanticsLabel(label);
+
+class _Tiles extends TileProvider {
+  _Tiles(this.picture);
+
+  final Uint8List picture;
+
+  @override
+  ImageProvider getImage(TileCoordinates coordinates, TileLayer options) => MemoryImage(picture);
+}
+
+/// What a map shows at some places.
+Future<List<Color>> _colorsAt(WidgetTester tester, List<Offset> places) async {
+  final colors = await tester.runAsync(() async {
+    final image = await captureImage(tester.element(find.byType(FlutterMap)));
+    final bytes = (await image.toByteData())!;
+    return [
+      for (final Offset(:dx, :dy) in places)
+        // They come as RGBA.
+        Color(bytes.getUint32((dy.round() * image.width + dx.round()) * 4) >> 8 | 0xFF000000),
+    ];
+  });
+  return colors!;
+}
 
 void main() {
   testWidgets('starts where the user is, and asks once', (tester) async {
@@ -345,6 +373,46 @@ void main() {
     await app.tap(find.byTooltip('My location'));
     expect(find.text(NoPlace.denied.message), findsOneWidget);
   });
+
+  for (final brightness in Brightness.values) {
+    testWidgets('a pin can be seen in ${brightness.name} mode, also without the pictures', (
+      tester,
+    ) async {
+      await tester.runAsync(loadFonts);
+      final theme = cityFixTheme(brightness);
+      for (final picture in [onePixel, Uint8List(1)]) {
+        await tester.pumpWidget(
+          Provider<TileProvider?>.value(
+            key: UniqueKey(),
+            value: _Tiles(picture),
+            child: MaterialApp(
+              theme: theme,
+              home: Builder(
+                builder: (context) => FlutterMap(
+                  options: const MapOptions(initialCenter: penang),
+                  children: [
+                    const MapTiles(),
+                    MarkerLayer(markers: [placePin(context, penang)]),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        // Beside the hole in the pin, and beside the pin.
+        final corner = tester.getTopLeft(find.byIcon(Icons.location_pin));
+        final [pin, map] = await _colorsAt(tester, [
+          corner + const Offset(16, 14),
+          corner + const Offset(-20, 14),
+        ]);
+        expect(contrast(pin, map), greaterThanOrEqualTo(3));
+        expect(contrast(map, theme.colorScheme.onSurface), greaterThanOrEqualTo(4.5));
+      }
+    });
+  }
 
   group('groupPins', () {
     ReportPin at(double latitude, double longitude) => ReportPin(

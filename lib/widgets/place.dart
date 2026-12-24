@@ -53,24 +53,20 @@ class PlaceLine extends StatelessWidget {
   }
 }
 
-/// A pin with its tip at [point]. The map is light in dark mode too, so the pin is always dark.
-Marker placePin(BuildContext context, LatLng point) {
-  final colors = Theme.of(context).colorScheme;
-  final isDark = colors.brightness == Brightness.dark;
-  return Marker(
-    point: point,
-    width: 48,
-    height: 48,
-    // The tip of the icon is at 22 of its 24 parts.
-    alignment: const Alignment(0, -5 / 6),
-    child: Icon(
-      Icons.location_pin,
-      size: 48,
-      color: isDark ? colors.errorContainer : colors.error,
-      semanticLabel: 'The place of the problem',
-    ),
-  );
-}
+/// A pin with its tip at [point].
+Marker placePin(BuildContext context, LatLng point) => Marker(
+  point: point,
+  width: 48,
+  height: 48,
+  // The tip of the icon is at 22 of its 24 parts.
+  alignment: const Alignment(0, -5 / 6),
+  child: Icon(
+    Icons.location_pin,
+    size: 48,
+    color: Theme.of(context).colorScheme.error,
+    semanticLabel: 'The place of the problem',
+  ),
+);
 
 /// A small map that shows where something is. A tap opens a large one to look around: this one
 /// stands in a page that scrolls, and would catch the finger.

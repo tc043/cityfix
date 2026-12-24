@@ -193,7 +193,6 @@ class _MapTabState extends State<MapTab> {
   @override
   Widget build(BuildContext context) {
     final lastPlace = context.read<Settings>().lastPlace;
-    final colors = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(title: const Text('Map')),
       body: Column(
@@ -208,7 +207,6 @@ class _MapTabState extends State<MapTab> {
                     initialZoom: lastPlace == null ? 12 : 14,
                     minZoom: 3,
                     maxZoom: _maxZoom.toDouble(),
-                    backgroundColor: colors.surfaceContainerHighest,
                     // Turned by accident, there would be no way to get it straight again.
                     interactionOptions: const InteractionOptions(
                       flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
