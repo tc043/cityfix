@@ -5,6 +5,10 @@ Rules for changing this repo, for people and agents. Read before editing.
 **Keep this file current.** If you change the layout, the tools or the rules, change the matching line
 here in the same change.
 
+- Where things are, and what the last checks gave: [`docs/agent/wiki/index.md`](docs/agent/wiki/index.md).
+- Why it is built this way: [`docs/decisions.md`](docs/decisions.md).
+- Run and build it: [`README.md`](README.md).
+
 ## The three parts
 
 - The root is the Flutter app: `lib/data` (session, store, outbox, notices), `lib/screens` and
@@ -23,14 +27,28 @@ here in the same change.
   runs the whole app against the real server in memory. Test what the user sees, not how it is built.
 - Nothing before `runApp` may wait for the network, and every page needs a way on when there is none.
 - No secrets in the repo, not even for a minute: git keeps them.
+- A choice that someone could reasonably undo goes into [decisions](docs/decisions.md), and a new file into
+  the [code map](docs/agent/wiki/code-map.md).
+- A new permission goes into the texts in `ios/Runner/Info.plist` and `macos/Runner/Info.plist` too, and
+  one for Android into `_permissions` in `tool/check.dart`.
+- Never hand-edit the icons in `android`, `ios`, `macos`, `web` and `windows`: `dart run tool/icons.dart`
+  makes them from the logo.
 
 ## Writing code
 
 - Lines are up to 100 characters: `dart format --line-length 100`. The analyzer has nothing to say.
 - Import `package:material_ui/material_ui.dart`, not `package:flutter/material.dart`: Flutter has moved
   its widgets there.
-- Take colours from the theme (`lib/theme.dart`). A fixed white or grey can't be read in dark mode.
+- Take colors from the theme (`lib/theme.dart`). A fixed white or grey can't be read in dark mode.
 - After an `await`, check `mounted` before you use a `context` or call `setState`.
 - Whatever has to be cleaned up is: controllers, timers, listeners.
 - The phone is only reached through `lib/data/device.dart`, so that tests can take its place.
 - Say each thing in one place, in short and plain words. Comments say why, not what.
+
+## Before committing
+
+- `dart tool/check.dart` (`--list` shows the parts, and their names run only those). After a change in
+  `android/`, a permission or a package, `--android` too: it needs the Android SDK.
+- If results or known gaps changed, update [`status.md`](docs/agent/wiki/status.md), and add a line to
+  [`log.md`](docs/agent/wiki/log.md).
+- Keep answers and documents short and plain. Say each thing in one place.
