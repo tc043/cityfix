@@ -255,6 +255,15 @@ void main() {
       }
       await harness.openPage(page);
       expect(find.text('Waiting to be sent'), findsNWidgets(2));
+      // Their photos are not decoded again whenever the list is.
+      ImageProvider photo() => tester.widget<Image>(find.byType(Image).first).image;
+      final before = photo();
+      harness.read<ReportEvents>().changed();
+      await harness.settle();
+      expect(
+        await photo().obtainKey(ImageConfiguration.empty),
+        await before.obtainKey(ImageConfiguration.empty),
+      );
       expect(find.text('First'), findsOneWidget);
       expect(find.text('3.10000, 101.60000'), findsNWidgets(2));
       await harness.tap(find.byTooltip('Remove this report'));

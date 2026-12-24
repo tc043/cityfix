@@ -61,14 +61,14 @@ class WaitingCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 spacing: 8,
                 children: [
-                  if (report.photo case final photo?)
+                  // The same bytes every time: from a copy, it would be decoded again.
+                  if (report.photo case final Uint8List photo)
                     ClipRRect(
                       borderRadius: BorderRadius.circular(8),
                       child: Image.memory(
-                        Uint8List.fromList(photo),
+                        photo,
                         height: 100,
-                        cacheHeight: 300,
-                        gaplessPlayback: true,
+                        cacheHeight: (100 * MediaQuery.devicePixelRatioOf(context)).round(),
                         semanticLabel: 'Photo of the problem',
                       ),
                     ),
