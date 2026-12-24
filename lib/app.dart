@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_map/flutter_map.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -33,28 +35,67 @@ class CityFixApp extends StatefulWidget {
   State<CityFixApp> createState() => _CityFixAppState();
 }
 
-class _CityFixAppState extends State<CityFixApp> {
-  final _navigator = GlobalKey<NavigatorState>();
-  late bool _loggedIn = widget.session.account != null;
+class _CityFixAppState extends State<CityFixApp> with WidgetsBindingObserver {
+  final _messenger = GlobalKey<ScaffoldMessengerState>();
+  var _navigator = GlobalKey<NavigatorState>();
+  String? _owner;
+  bool _inFront = true;
+
+  // What starts to work when the app does, and not when a page first needs it.
+  late final Settings _settings;
+  late final ReportEvents _events;
+  late final Notices _notices;
+  late final Outbox _outbox;
 
   @override
   void initState() {
     super.initState();
-    widget.session.addListener(_sessionChanged);
+    final CityFixApp(:session, :store) = widget;
+    _owner = store.owner = session.owner;
+    session.addListener(_sessionChanged);
+    WidgetsBinding.instance.addObserver(this);
+    _settings = Settings(session.preferences);
+    _events = ReportEvents();
+    _notices = Notices(session);
+    _outbox = Outbox(session, store, _events);
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     widget.session.removeListener(_sessionChanged);
+    _outbox.dispose();
+    _notices.dispose();
+    _events.dispose();
+    _settings.dispose();
     super.dispose();
   }
 
-  /// Leaves no page of the last user open above the login.
+  /// Another user, or none, gets a new navigator, so that no page, dialog or menu of the last one
+  /// stays open. Nothing happens to it for any other reason: a form would lose what is in it.
   void _sessionChanged() {
-    final loggedIn = widget.session.account != null;
-    if (loggedIn == _loggedIn) return;
-    _loggedIn = loggedIn;
-    _navigator.currentState?.popUntil((route) => route.isFirst);
+    final owner = widget.session.owner;
+    if (owner == _owner) return;
+    setState(() {
+      _owner = widget.store.owner = owner;
+      _navigator = GlobalKey();
+    });
+    if (owner != null) return;
+    _messenger.currentState?.clearSnackBars();
+    if (widget.session.expired) {
+      _messenger.currentState?.showSnackBar(const SnackBar(content: Text('Please log in again')));
+    }
+  }
+
+  /// While nobody looked, the role of the user may have changed, or the network come back.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final inFront = state == AppLifecycleState.resumed || state == AppLifecycleState.inactive;
+    if (inFront == _inFront) return;
+    _inFront = inFront;
+    if (!inFront) return;
+    unawaited(widget.session.refresh());
+    unawaited(_outbox.sendWaiting());
   }
 
   @override
@@ -64,23 +105,20 @@ class _CityFixAppState extends State<CityFixApp> {
       Provider.value(value: widget.store),
       Provider.value(value: widget.device),
       Provider.value(value: widget.tiles),
-      ChangeNotifierProvider(create: (_) => Settings(widget.session.preferences)),
-      ChangeNotifierProvider(create: (_) => ReportEvents()),
-      ChangeNotifierProvider(create: (_) => Notices(widget.session)),
-      ChangeNotifierProvider(
-        create: (context) => Outbox(widget.session, widget.store, context.read<ReportEvents>()),
-      ),
+      ChangeNotifierProvider.value(value: _settings),
+      ChangeNotifierProvider.value(value: _events),
+      ChangeNotifierProvider.value(value: _notices),
+      ChangeNotifierProvider.value(value: _outbox),
     ],
     builder: (context, _) => MaterialApp(
       title: 'CityFix',
       debugShowCheckedModeBanner: false,
       navigatorKey: _navigator,
+      scaffoldMessengerKey: _messenger,
       theme: cityFixTheme(Brightness.light),
       darkTheme: cityFixTheme(Brightness.dark),
       themeMode: context.select((Settings settings) => settings.themeMode),
-      home: context.select((Session session) => session.account != null)
-          ? const HomeScreen()
-          : const LoginScreen(),
+      home: _owner == null ? const LoginScreen() : const HomeScreen(),
     ),
   );
 }

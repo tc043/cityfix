@@ -6,17 +6,23 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'notifier.dart';
+
 /// Who is logged in, and the [client] that talks to the server for them. It is kept on the device,
 /// so the app opens without a network.
-class Session extends ChangeNotifier {
+class Session extends Notifier {
   Session(this.preferences, {this.httpClient}) {
-    final account = preferences.getString(_accountKey);
-    _connect(Uri.tryParse(preferences.getString(_serverKey) ?? '') ?? defaultServer);
-    client.token = preferences.getString(_tokenKey);
-    if (client.token != null && account != null) {
-      _account = Account.fromJson(jsonDecode(account) as Json);
-      unawaited(refresh());
+    _connect(CityFixClient(_keptServer ?? defaultServer, client: httpClient));
+    final token = _text(_tokenKey);
+    if (token == null) return;
+    try {
+      _account = Account.fromJson(jsonDecode(_text(_accountKey) ?? '') as Json);
+    } on Object {
+      // Broken, or written by an app that kept it in another way: the user has to log in again.
+      return;
     }
+    client.token = token;
+    unawaited(refresh());
   }
 
   static const _tokenKey = 'token';
@@ -28,15 +34,27 @@ class Session extends ChangeNotifier {
   /// What to use in place of the network, in tests.
   final http.Client? httpClient;
 
+  /// Every login has a client of its own. So whatever is still under way for one user goes on in
+  /// their name, or fails, but never becomes something that the next user did.
   late CityFixClient client;
   Account? _account;
+  int _entries = 0;
+  Future<void> _saved = Future.value();
 
   Account? get account => _account;
+
+  /// The user and the server, for what is kept on the device: nobody else may see it, and it goes
+  /// to no other server. Users have other IDs on another server, unless it is a copy.
+  String? get owner => _account == null ? null : '${_account!.id} ${server.origin}';
+
+  /// Whether it was the server that ended the last session, and not the user.
+  bool get expired => _expired;
+  bool _expired = false;
 
   /// Set it when building the app: `--dart-define=CITYFIX_SERVER=https://cityfix.example.org`.
   static Uri get defaultServer {
     const built = String.fromEnvironment('CITYFIX_SERVER');
-    if (built.isNotEmpty) return Uri.parse(built);
+    if (built.isNotEmpty) return Uri.parse(built.contains('://') ? built : 'https://$built');
     // The server hands out the app for browsers itself.
     if (kIsWeb && kReleaseMode) return Uri.base.resolve('/');
     // To the Android emulator, the computer that it runs on is not localhost.
@@ -46,36 +64,57 @@ class Session extends ChangeNotifier {
 
   Uri get server => client.server;
 
-  /// Goes to another server. Nobody is logged in there yet.
-  Future<void> changeServer(Uri server) async {
-    await _forget();
-    client.close();
-    _connect(server);
-    await preferences.setString(_serverKey, '$server');
-    notifyListeners();
+  /// Goes to another server, at an address with http or https. Nobody is logged in there yet.
+  Future<void> changeServer(Uri server) {
+    if (!_isServer(server)) throw ArgumentError.value(server, 'server', 'Not the address of one');
+    _leave(server);
+    return _save();
   }
 
-  Future<void> login({required String email, required String password}) async =>
-      _enter(await client.login(email: email, password: password));
+  /// If the user goes elsewhere before the server answers, or tries again, nobody is logged in by
+  /// this any more, and it ends without an error.
+  Future<void> login({required String email, required String password}) =>
+      _enter((client) => client.login(email: email, password: password));
 
-  Future<void> register({
-    required String name,
-    required String email,
-    required String password,
-  }) async => _enter(await client.register(name: name, email: email, password: password));
+  /// As [login].
+  Future<void> register({required String name, required String email, required String password}) =>
+      _enter((client) => client.register(name: name, email: email, password: password));
+
+  Future<void> _enter(Future<Account> Function(CityFixClient) ask) async {
+    final entry = ++_entries;
+    final client = CityFixClient(server, client: httpClient);
+    final Account account;
+    try {
+      account = await ask(client);
+    } on Object {
+      client.close();
+      if (entry != _entries) return;
+      rethrow;
+    }
+    if (entry != _entries) return unawaited(_logout(client));
+    unawaited(_logout(this.client));
+    _connect(client);
+    _account = account;
+    _expired = false;
+    notifyListeners();
+    await _save();
+  }
 
   /// Works without a network too: the server then forgets the session by itself, after a while.
-  Future<void> logout() async {
-    unawaited(client.logout().then((_) {}, onError: (_) {}));
-    await _forget();
-    notifyListeners();
+  Future<void> logout() {
+    _leave(server);
+    return _save();
   }
 
   /// Asks the server for the account, in case it changed there.
   Future<void> refresh() async {
+    final before = _account;
+    if (before == null) return;
     try {
-      accountChanged(await client.me());
-    } on Exception {
+      final now = await client.me();
+      // What the user changed meanwhile is newer than this answer.
+      if (identical(_account, before)) accountChanged(now);
+    } on Object {
       // Without a network, what is known has to do.
     }
   }
@@ -84,30 +123,73 @@ class Session extends ChangeNotifier {
   void accountChanged(Account account) {
     if (_account?.id != account.id) return;
     _account = account;
-    unawaited(preferences.setString(_accountKey, jsonEncode(account.toJson())));
     notifyListeners();
+    unawaited(_save());
   }
 
-  void _connect(Uri server) {
-    client = CityFixClient(server, client: httpClient);
-    client.onLoggedOut = () async {
-      if (_account == null) return;
-      await _forget();
-      notifyListeners();
+  void _connect(CityFixClient client) {
+    this.client = client;
+    client.onLoggedOut = () {
+      client.token = null;
+      if (!identical(client, this.client) || _account == null) return;
+      _leave(server, expired: true);
+      unawaited(_save());
     };
   }
 
-  Future<void> _enter(Account account) async {
-    _account = account;
-    await preferences.setString(_tokenKey, client.token!);
-    await preferences.setString(_accountKey, jsonEncode(account.toJson()));
+  void _leave(Uri server, {bool expired = false}) {
+    final last = client;
+    _entries++;
+    _account = null;
+    _expired = expired;
+    _connect(CityFixClient(server, client: httpClient));
     notifyListeners();
+    unawaited(_logout(last));
   }
 
-  Future<void> _forget() async {
-    _account = null;
-    client.token = null;
-    await preferences.remove(_tokenKey);
-    await preferences.remove(_accountKey);
+  /// Tells the server that nobody needs this session any more, if it can be reached.
+  static Future<void> _logout(CityFixClient client) async {
+    try {
+      if (client.token != null) await client.logout();
+    } on Exception {
+      // It ends by itself after a while.
+    } finally {
+      client.close();
+    }
+  }
+
+  /// Keeps what is true at the end, however many changes come at once. If the device can't keep it,
+  /// the app works on, and the user has to log in again next time.
+  Future<void> _save() => _saved = _saved.then((_) async {
+    try {
+      final account = _account;
+      await _put(_serverKey, server == defaultServer ? null : '$server');
+      await _put(_tokenKey, account == null ? null : client.token);
+      await _put(_accountKey, account == null ? null : jsonEncode(account.toJson()));
+    } on Object catch (error) {
+      debugPrint('The session could not be kept: $error');
+    }
+  });
+
+  Future<void> _put(String key, String? value) =>
+      value == null ? preferences.remove(key) : preferences.setString(key, value);
+
+  Uri? get _keptServer {
+    final server = Uri.tryParse(_text(_serverKey) ?? '');
+    return server != null && _isServer(server) ? server : null;
+  }
+
+  static bool _isServer(Uri uri) =>
+      (uri.isScheme('http') || uri.isScheme('https')) && uri.host.isNotEmpty;
+
+  String? _text(String key) => switch (preferences.get(key)) {
+    final String text => text,
+    _ => null,
+  };
+
+  @override
+  void dispose() {
+    client.close();
+    super.dispose();
   }
 }
