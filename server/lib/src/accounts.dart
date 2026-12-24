@@ -147,16 +147,17 @@ class Accounts {
     final row = db.first('SELECT user_id, used_at FROM sessions WHERE token = ?', [_digest(token)]);
     if (row == null) return null;
     final usedAt = DateTime.fromMillisecondsSinceEpoch(row['used_at'] as int);
-    if (now.difference(usedAt) > sessionLength) {
-      logout(token);
-      return null;
-    }
+    if (now.difference(usedAt) > sessionLength) return null; // The next login removes it.
     // Once in an hour is enough.
     if (now.difference(usedAt) > const Duration(hours: 1)) {
-      db.execute('UPDATE sessions SET used_at = ? WHERE token = ?', [
-        now.millisecondsSinceEpoch,
-        _digest(token),
-      ]);
+      try {
+        db.execute('UPDATE sessions SET used_at = ? WHERE token = ?', [
+          now.millisecondsSinceEpoch,
+          _digest(token),
+        ]);
+      } on SqliteException {
+        // The disk may be full. That is no reason to keep people from reading.
+      }
     }
     return account(row['user_id'] as String);
   }
@@ -178,7 +179,7 @@ class Accounts {
 
   /// Changes the password and logs out every device but the one with [token].
   Future<void> changePassword(String id, String current, String password, String token) async {
-    _checkNew(password);
+    checkNew(password);
     const wrong = Refused.invalid('This is not your password', field: 'current');
     final old = _hashOf(id);
     if (old == null || !await passwords.check(current, old)) throw wrong;
@@ -193,12 +194,13 @@ class Accounts {
 
   /// Sets a password without asking for the old one, and logs out every device.
   Future<void> setPassword(String id, String password) async {
-    _checkNew(password);
+    checkNew(password);
     final hash = await passwords.hash(password);
     db.transaction(() => _setHash(id, hash));
   }
 
-  static void _checkNew(String password) {
+  /// Refuses a [password] that nobody can have.
+  static void checkNew(String password) {
     if (checkPassword(password) case final problem?) {
       throw Refused.invalid(problem, field: 'password');
     }

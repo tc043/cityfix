@@ -108,7 +108,7 @@ What the pages are made of, in `lib/widgets`:
 
 | File | What it is |
 | --- | --- |
-| [`server/bin/cityfix_server.dart`](../../../server/bin/cityfix_server.dart) | The command line: starts the server, gives roles and new passwords, makes backups |
+| [`server/bin/cityfix_server.dart`](../../../server/bin/cityfix_server.dart) | The command line: starts the server, gives roles and new passwords, removes accounts, makes backups |
 | [`server/lib/cityfix_server.dart`](../../../server/lib/cityfix_server.dart) | What the command line and the tests use |
 | [`server/lib/testing.dart`](../../../server/lib/testing.dart) | The real server in memory, for the tests of the app and the server |
 | [`server/lib/src/api.dart`](../../../server/lib/src/api.dart) | Answers each request: who asks, what is in it, and who may do that |

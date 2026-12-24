@@ -44,8 +44,17 @@ void main() {
   });
 
   /// Runs a command to its end, and gives what it printed.
-  Future<String> run(List<String> arguments, int exitCode, Object? words, {String? file}) async {
-    final result = await Process.run(program, ['--data', file ?? data, ...arguments]);
+  Future<String> run(
+    List<String> arguments,
+    int exitCode,
+    Object? words, {
+    String? file,
+    Map<String, String>? environment,
+  }) async {
+    final result = await Process.run(program, [
+      ...['--data', file ?? data],
+      ...arguments,
+    ], environment: environment);
     final said = '${result.stdout}${result.stderr}'.trim();
     expect(said, isNot(anyOf(contains('#0'), contains('Unhandled'), contains('Exception'))));
     expect(said, words, reason: '$arguments');
@@ -83,19 +92,84 @@ void main() {
     final ann = await join(server, 'ann');
     await ann.send(pothole('1'));
     await expectLater(ann.setStatus(reportId('1'), ReportStatus.resolved), refused(403));
-    await run(['role', 'ANN@example.org', 'moderator'], 0, contains('is now: moderator'));
+    final today = '${DateTime.now()}'.split(' ').first;
+    final who = 'ann (ann@example.org), registered on $today';
+    await run(['role', 'ANN@example.org', 'moderator'], 0, '$who, is now: moderator');
     await ann.setStatus(reportId('1'), ReportStatus.resolved);
     await run(['role', 'ann@example.org', 'user'], 0, contains('is now: user'));
     await expectLater(ann.setStatus(reportId('1'), ReportStatus.pending), refused(403));
 
-    final said = await run(['reset-password', 'ann@example.org'], 0, contains('new password'));
-    final password = RegExp(r'password is (\S+)\.').firstMatch(said)![1]!;
+    // The name may not tell the terminal what to do.
+    await ann.rename('ann\u001B[2K');
+    final said = await run(['reset-password', 'ann@example.org'], 0, contains('ann?[2K ('));
+    // On a line of its own, or what comes after it would be taken for a part of it.
+    final password = said.split('\n')[2].trim();
+    expect(password, matches(RegExp(r'^[\w-]{12}$')));
     await expectLater(ann.me(), refused(401));
     await expectLater(
       server.login(email: 'ann@example.org', password: 'password of ann'),
       refused(403),
     );
     await server.login(email: 'ann@example.org', password: password);
+  });
+
+  test('remove first says who that is, and then leaves nothing of them', () async {
+    final (_, server) = await serve();
+    final [ann, bob, eve] = [
+      for (final name in ['ann', 'bob', 'eve']) await join(server, name),
+    ];
+    await eve.setAvatar(jpeg);
+    await eve.send(pothole('of-eve', photo: jpeg));
+    await ann.addComment(reportId('of-eve'), 'Is this true?');
+    await ann.send(pothole('of-ann'));
+    for (final user in [bob, eve]) {
+      await user.vote(reportId('of-ann'), on: true);
+      await user.addComment(reportId('of-ann'), 'By the way');
+    }
+    await eve.addComment(reportId('of-ann'), 'Buy my watches');
+
+    await run(
+      ['remove', 'eve@example.org'],
+      1,
+      allOf(
+        startsWith('This is eve (eve@example.org), registered on 20'),
+        contains('Reports: 1, comments: 2.\nWith --yes'),
+      ),
+    );
+    await eve.me();
+    await run(['remove', 'EVE@example.org', '--yes'], 0, startsWith('Removed eve ('));
+
+    await expectLater(eve.me(), refused(401));
+    await expectLater(ann.report(reportId('of-eve')), refused(404));
+    final left = await ann.report(reportId('of-ann'));
+    expect((left.votes, left.comments), (1, 1));
+    expect((await ann.comments(left.id)).items.single.author.name, 'bob');
+    expect((await ann.notices()).unread, 1);
+    await run(['remove', 'eve@example.org', '--yes'], 1, contains('Nobody has registered'));
+    final db = openDatabase(data);
+    for (final (table, count) in [
+      ...[('users', 2), ('sessions', 2), ('reports', 1), ('votes', 1), ('comments', 1)],
+      ...[('notices', 1), ('photos', 0)],
+    ]) {
+      expect(db.first('SELECT count(*) AS n FROM $table')!['n'], count, reason: table);
+    }
+    db.close();
+  });
+
+  test('nobody else can read the database and its backups', () async {
+    final (_, server) = await serve();
+    await join(server, 'ann');
+    await run(['backup', '$data.copy'], 0, contains('Copied'));
+    for (final path in [data, '$data-wal', '$data.copy']) {
+      expect(FileStat.statSync(path).modeString(), 'rw-------', reason: path);
+    }
+    // One that is there already stays as whoever runs the server wants it.
+    await Process.run('chmod', ['640', '$data.copy']);
+    await run(['role', 'ann@example.org', 'admin'], 0, contains('admin'), file: '$data.copy');
+    expect(FileStat.statSync('$data.copy').modeString(), 'rw-r-----');
+    // It goes on without the program that does this.
+    final nothing = {'PATH': folder.path};
+    await run(['sample'], 0, contains('Log in'), file: '$data.other', environment: nothing);
   });
 
   test('a backup is made while people report, and can be started from', () async {
@@ -157,6 +231,15 @@ void main() {
 
   test('says what is wrong in plain words', () async {
     final missing = '${folder.path}/no/x.db';
+    // Such as from a setting that is not set. SQLite would forget everything at the end.
+    for (final command in ['serve', 'sample']) {
+      for (final blank in ['', ' ']) {
+        await run([command], 1, contains('is blank'), file: blank);
+      }
+      final result = await Process.run(program, [command], environment: {'CITYFIX_DATA': ''});
+      expect(result.exitCode, 1);
+      expect(result.stderr, contains('is blank'));
+    }
     for (final command in [
       ['role', 'ann@example.org', 'admin'],
       ['reset-password', 'ann@example.org'],
@@ -196,10 +279,17 @@ void main() {
     for (final wrong in [
       ['serve', '--port', 'x'],
       ['serve', '--port', '65536'],
+      ['serve', '9090'],
+      ['sample', 'please'],
       ['role', 'ann@example.org', 'king'],
+      ['role', 'ann@example.org', 'admin', 'please'],
       ['role'],
       ['reset-password'],
+      ['reset-password', 'ann@example.org', 'secret'],
+      ['remove'],
+      ['remove', 'ann@example.org', 'yes'],
       ['backup'],
+      ['backup', ''],
       ['dance'],
     ]) {
       await run(wrong, 64, contains('Usage:'));

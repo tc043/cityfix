@@ -119,11 +119,48 @@ void main() {
     });
 
     test('many tries at the same moment are no way around the limit', () async {
-      final answers = await Future.wait([
-        for (var i = 0; i < 30; i++) login('ann@example.org', 'wrong $i'),
-      ]);
+      Future<List<int>> tryMany() =>
+          Future.wait([for (var i = 0; i < 30; i++) login('ann@example.org', 'wrong $i')]);
+      // Of those that come together, the server looks only at a few.
+      final answers = [for (var i = 0; i < 5; i++) ...await tryMany()];
       expect(answers.where((status) => status == 403), hasLength(10));
-      expect(answers.where((status) => status == 429), hasLength(20));
+      expect(await tryMany(), everyElement(429));
+    });
+
+    test('from one address is done for four at the same moment, so that others get in', () async {
+      final ann = server.client();
+      await ann.login(email: 'ann@example.org', password: 'password of Ann');
+      Future<int> post(String path, Json body) async => (await server.ask(
+        'POST',
+        path,
+        token: ann.token,
+        body: body,
+        headers: {'x-forwarded-for': '10.0.0.1'},
+      )).statusCode;
+      final bob = {'name': 'Bob', 'email': 'bob@example.org', 'password': 'password of Bob'};
+      final change = {'current': 'password of Ann', 'password': 'password of Ann'};
+      Future<void> whileBusy(int count, Future<void> Function() then) async {
+        if (count == 0) return then();
+        final going = passwords.during(
+          () => login('ann@example.org', 'password of Ann'),
+          () => whileBusy(count - 1, then),
+        );
+        expect(await going, 200);
+      }
+
+      await whileBusy(3, () async => expect(await login('ann@example.org', 'wrong'), 403));
+      await whileBusy(4, () async {
+        for (var i = 0; i < 40; i++) {
+          expect(await login('ann@example.org', 'wrong'), 503);
+          expect(await post('/api/register', bob), 503);
+          expect(await post('/api/me/password', change), 503);
+        }
+        expect(await login('ann@example.org', 'password of Ann', from: '10.0.0.2'), 200);
+      });
+      // Those did not count as tries.
+      expect(await login('ann@example.org', 'password of Ann'), 200);
+      expect(await post('/api/register', bob), 200);
+      expect(await post('/api/me/password', change), 200);
     });
 
     test('an address is what the proxy says, and a customer in IPv6', () async {
@@ -200,7 +237,8 @@ void main() {
       }
       clock.pass(const Duration(days: 90, hours: 1));
       await expectLater(ann.me(), refused(401));
-      expect(server.count('sessions'), 0);
+      await server.join('Bob');
+      expect(server.count('sessions'), 1);
     });
 
     test('the one not used for the longest time makes way for the 21st', () async {
@@ -245,9 +283,12 @@ void main() {
       Future<void> change(String current, String password) =>
           ann.changePassword(current: current, password: password);
       await expectLater(change('wrong', 'a new password'), refused(400, field: 'current'));
-      await expectLater(change('password of Ann', 'short'), refused(400, field: 'password'));
+      for (var i = 0; i < 20; i++) {
+        // That is no wrong password.
+        await expectLater(change('password of Ann', 'short'), refused(400, field: 'password'));
+      }
       await tablet.me();
-      for (var i = 0; i < 8; i++) {
+      for (var i = 0; i < 9; i++) {
         await expectLater(change('wrong', 'a new password'), refused(400));
       }
       await expectLater(change('password of Ann', 'a new password'), refused(429));

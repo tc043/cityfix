@@ -19,7 +19,7 @@ These are the results of 2026-12-24, on x86-64 Linux with Flutter 3.50.4:
 | Check, and its part of `tool/check.dart` | Result |
 | --- | --- |
 | Tests of the app (`test-app`) | 377 passed |
-| Tests of the server (`test-server`) and of what both use (`test-shared`) | 100 and 19 passed |
+| Tests of the server (`test-server`) and of what both use (`test-shared`) | 108 and 19 passed |
 | The server as a program: accounts, a report with a photo, a role, a backup and a start from it (`real`) | passed |
 | The app for browsers builds (`web`) and starts in Chrome without the rest of the internet (`browser`) | passed |
 | Format and analyzer (`format`, `analyze`) | clean |
@@ -39,6 +39,8 @@ Without Android, this took 2 minutes on 4 processors.
 - Release builds were tried by hand: without a key it stops and says so, and with a key or with
   `CITYFIX_DEBUG_KEY=1` it is signed with that one.
 - The workflow on GitHub has not run yet.
+- The Docker image was not built, and the commands for it in
+  [the server's README](../../../server/README.md) were not tried: there was no Docker.
 
 ## Known gaps
 

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:cityfix_shared/cityfix_shared.dart';
@@ -22,10 +23,12 @@ String addPhoto(Database db, String base64Text) {
     throw const Refused.invalid('This is not a photo', field: 'photo');
   }
   final type = _typeOf(bytes);
-  if (type == null) {
+  final side = photoSide(bytes);
+  // One that does not say how large it is could be so large that no phone can show it.
+  if (type == null || side == 0) {
     throw const Refused.invalid('Please choose a JPEG, PNG or WebP photo', field: 'photo');
   }
-  if (bytes.length > maxPhotoBytes || photoSide(bytes) > maxPhotoSide) throw tooLarge;
+  if (bytes.length > maxPhotoBytes || side > maxPhotoSide) throw tooLarge;
   final id = randomId();
   db.execute('INSERT INTO photos (id, type, bytes) VALUES (?, ?, ?)', [id, type, bytes]);
   return id;
@@ -49,34 +52,28 @@ bool _has(Uint8List bytes, int at, List<int> expected) {
   return true;
 }
 
-/// The longer side of the photo in pixels, or 0 if it is broken and does not say. That one shows
-/// nothing, and does no harm.
+/// The longer side of the photo in pixels, or 0 if that can't be read.
 int photoSide(Uint8List bytes) {
   final data = ByteData.sublistView(bytes);
   final (int width, int height) = switch (_typeOf(bytes)) {
     'image/png' when bytes.length >= 24 => (data.getUint32(16), data.getUint32(20)),
-    'image/webp' when bytes.length >= 30 => switch (ascii.decode(
-      bytes.sublist(12, 16),
-      allowInvalid: true,
-    )) {
-      'VP8 ' => (
-        data.getUint16(26, Endian.little) & 0x3FFF,
-        data.getUint16(28, Endian.little) & 0x3FFF,
-      ),
-      'VP8L' => (
-        (data.getUint32(21, Endian.little) & 0x3FFF) + 1,
-        (data.getUint32(21, Endian.little) >> 14 & 0x3FFF) + 1,
-      ),
-      'VP8X' => (
-        (data.getUint32(24, Endian.little) & 0xFFFFFF) + 1,
-        (data.getUint32(26, Endian.little) >> 8) + 1,
-      ),
-      _ => (0, 0),
-    },
+    'image/webp' when _has(bytes, 12, ascii.encode('VP8 ')) && bytes.length >= 30 => (
+      data.getUint16(26, Endian.little) & 0x3FFF,
+      data.getUint16(28, Endian.little) & 0x3FFF,
+    ),
+    // Of one color, the whole photo can be 28 bytes long.
+    'image/webp' when _has(bytes, 12, ascii.encode('VP8L')) && bytes.length >= 25 => (
+      (data.getUint32(21, Endian.little) & 0x3FFF) + 1,
+      (data.getUint32(21, Endian.little) >> 14 & 0x3FFF) + 1,
+    ),
+    'image/webp' when _has(bytes, 12, ascii.encode('VP8X')) && bytes.length >= 30 => (
+      (data.getUint32(24, Endian.little) & 0xFFFFFF) + 1,
+      (data.getUint32(26, Endian.little) >> 8) + 1,
+    ),
     'image/jpeg' => _jpegSize(data),
     _ => (0, 0),
   };
-  return width > height ? width : height;
+  return width == 0 || height == 0 ? 0 : max(width, height);
 }
 
 (int, int) _jpegSize(ByteData data) {

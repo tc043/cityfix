@@ -22,8 +22,17 @@ const _maxBodyWithPhoto = maxPhotoBytes * 4 ~/ 3 + _maxBody;
 /// Of a body that is too large, this much is read and thrown away.
 const _maxSkipped = 4 * _maxBodyWithPhoto;
 
-/// How much of all bodies may be in memory while they arrive.
+/// How much of all bodies may be in memory while they arrive, and how much of one user's. Nobody
+/// is to keep the others out.
 const _maxArriving = 20 * _maxBodyWithPhoto;
+const _maxArrivingOfOne = 4 * _maxBodyWithPhoto;
+
+/// How many passwords of one address are hashed or wait for it at the same moment. It takes long,
+/// and there is place for few.
+const _maxPasswords = 4;
+
+/// A photo is sent in parts of this size.
+const _photoPart = 256 * 1024;
 
 const _security = {
   'x-content-type-options': 'nosniff',
@@ -99,7 +108,7 @@ class _Api {
       ..put(
         '/api/me/avatar',
         _user(maxBody: _maxBodyWithPhoto, (_, user, body) {
-          _today.count('avatar ${user.id}', 50);
+          _today.count({'avatar ${user.id}': 50});
           accounts.setAvatar(user.id, _string(body, 'photo'));
           return _me(user);
         }),
@@ -183,7 +192,7 @@ class _Api {
       ..post(
         '/api/reports/<id>/comments',
         _user((request, user, body) {
-          _today.count('comment ${user.id}', 500);
+          _today.count({'comment ${user.id}': 500});
           return _json(reports.addComment(user, _id(request), _string(body, 'text')).toJson());
         }),
       )
@@ -202,8 +211,12 @@ class _Api {
   final Limiter _today;
   final _router = Router(notFoundHandler: (_) => _error(404, 'There is nothing here'));
 
-  /// How many bytes of bodies are in memory.
+  /// How many bytes of bodies are in memory, and how many of these are from which user.
   int _arriving = 0;
+  final _arrivingOf = <String?, int>{};
+
+  /// How many passwords are under way, by address.
+  final _passwords = <String, int>{};
 
   Future<Response> answer(Request request) async {
     try {
@@ -229,13 +242,13 @@ class _Api {
 
   Future<Response> _register(Request request) async {
     final body = _object(await _bytes(request, _maxBody));
-    _tries.count('register ${_network(request)}', 30);
+    final (name, email) = (_string(body, 'name'), _string(body, 'email'));
+    final password = _string(body, 'password');
     return _entered(
-      await accounts.register(
-        _string(body, 'name'),
-        _string(body, 'email'),
-        _string(body, 'password'),
-      ),
+      await _withPassword(request, () {
+        _tries.count({'register ${_network(request)}': 30});
+        return accounts.register(name, email, password);
+      }),
     );
   }
 
@@ -248,7 +261,30 @@ class _Api {
     // Only wrong passwords count, so a whole office can log in from one address. They count for
     // the address, or somebody else could keep a user out by trying theirs all day.
     final most = {'login $network ${email.toLowerCase()}': 10, 'login $network': 100};
-    return _entered(await _tries.countWrong(most, () => accounts.login(email, password)));
+    return _entered(
+      await _tries.countWrong(
+        most,
+        () => _withPassword(request, () => accounts.login(email, password)),
+      ),
+    );
+  }
+
+  /// Does [work] with a password, unless this address has too many of them under way.
+  Future<T> _withPassword<T>(Request request, Future<T> Function() work) async {
+    final network = _network(request);
+    if ((_passwords[network] ?? 0) >= _maxPasswords) throw const Refused.busy();
+    _passwords[network] = (_passwords[network] ?? 0) + 1;
+    try {
+      return await work();
+    } finally {
+      _less(_passwords, network, 1);
+    }
+  }
+
+  /// Takes [count] away from what is counted for [who], and forgets who has nothing left.
+  static void _less<K>(Map<K, int> counts, K who, int count) {
+    final rest = (counts.remove(who) ?? 0) - count;
+    if (rest > 0) counts[who] = rest;
   }
 
   Response _entered((String, Account) entered) =>
@@ -257,9 +293,14 @@ class _Api {
   Future<Response> _changePassword(Request request, Account user, Json body) async {
     final current = _string(body, 'current');
     final password = _string(body, 'password');
-    await _tries.countWrong({
-      'password ${user.id}': 10,
-    }, () => accounts.changePassword(user.id, current, password, _token(request)!));
+    // Before the tries are counted: this says nothing about the current one.
+    Accounts.checkNew(password);
+    final token = _token(request)!;
+    await _tries.countWrong(
+      {'password ${user.id}': 10},
+      () =>
+          _withPassword(request, () => accounts.changePassword(user.id, current, password, token)),
+    );
     return _json({});
   }
 
@@ -315,7 +356,7 @@ class _Api {
     final waited = body['waited'] ?? 0;
     if (waited is! int) throw const Refused.invalid('waited has to be a number', field: 'waited');
     if ((body['latitude'], body['longitude']) case (final num latitude, final num longitude)) {
-      _today.count('report ${user.id}', 200);
+      _today.count({'report ${user.id}': 200});
       final report = reports.add(
         user,
         _id(request),
@@ -332,17 +373,34 @@ class _Api {
   }
 
   Response _photo(Request request) {
-    final row = db.first('SELECT type, bytes FROM photos WHERE id = ?', [_id(request)]);
+    final id = _id(request);
+    final row = db.first('SELECT type, length(bytes) AS length FROM photos WHERE id = ?', [id]);
     if (row == null) return _error(404, 'There is no such photo');
+    final length = row['length'] as int;
     return Response.ok(
-      row['bytes'],
+      _photoParts(id, length),
       headers: {
         'content-type': row['type'] as String,
+        'content-length': '$length',
         // Another photo has another ID.
         'cache-control': 'public, max-age=31536000, immutable',
         'content-security-policy': "default-src 'none'",
       },
     );
+  }
+
+  /// The next part is read when the one before is sent. Or whoever asks for photos and does not
+  /// take them would fill the memory.
+  Stream<List<int>> _photoParts(String id, int length) async* {
+    for (var at = 1; at <= length; at += _photoPart) {
+      final row = db.first('SELECT substr(bytes, ?, ?) AS part FROM photos WHERE id = ?', [
+        at,
+        _photoPart,
+        id,
+      ]);
+      if (row == null) return; // It was removed meanwhile.
+      yield row['part'] as Uint8List;
+    }
   }
 
   // -------------------------------------------------------------- helpers
@@ -352,7 +410,7 @@ class _Api {
     final token = _token(request);
     Account? user() => token == null ? null : accounts.withToken(token);
     final before = user();
-    final bytes = await _bytes(request, before == null ? 0 : maxBody);
+    final bytes = await _bytes(request, before == null ? 0 : maxBody, user: before?.id);
     // While that arrived, they may have been logged out or got another role. From here until the
     // data is changed, nothing else runs.
     final now = before == null ? null : user();
@@ -386,7 +444,7 @@ class _Api {
 
   /// What comes with a request, or null if it is more than [most]. That is read all the same,
   /// since the other side looks for the answer only when it has sent everything.
-  Future<Uint8List?> _bytes(Request request, int most) async {
+  Future<Uint8List?> _bytes(Request request, int most, {String? user}) async {
     if ((request.contentLength ?? 0) > _maxSkipped) return null;
     final bytes = BytesBuilder();
     var length = 0, kept = 0;
@@ -396,16 +454,20 @@ class _Api {
         length += chunk.length;
         if (length > _maxSkipped) break;
         // Without a photo, everyone still gets through.
-        busy |= _arriving > _maxArriving && length > _maxBody;
+        busy |=
+            length > _maxBody &&
+            (_arriving > _maxArriving || (_arrivingOf[user] ?? 0) > _maxArrivingOfOne);
         if (busy || length > most) continue;
         bytes.add(chunk);
         kept += chunk.length;
         _arriving += chunk.length;
+        _arrivingOf[user] = (_arrivingOf[user] ?? 0) + chunk.length;
       }
     } on IOException {
       throw const Refused.invalid('The end of the request is missing');
     } finally {
       _arriving -= kept;
+      _less(_arrivingOf, user, kept);
     }
     if (busy) throw const Refused.busy();
     return length > most ? null : bytes.takeBytes();

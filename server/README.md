@@ -18,6 +18,7 @@ dart test
 
 ```sh
 dart build cli --output out                       # makes out/bundle: take the whole folder along
+sudo install -d -m 700 -o "$USER" /var/lib/cityfix /backups    # only for the user that runs it
 out/bundle/bin/cityfix_server --data /var/lib/cityfix/cityfix.db serve
 ```
 
@@ -31,8 +32,9 @@ It makes the file if there is none. Below, `cityfix_server` is this program.
 | `serve --web FOLDER` | Also hands out the app for browsers: `build/web`, from `flutter build web` |
 | `serve --behind-proxy` | Believes the proxy in front who asks. See below |
 
-The file has the emails and the password hashes of all users: only the user that runs the server should
-be able to read it. Anyone can register, so keep an eye on the free space of the disk.
+The file has the emails and the password hashes of all users, so the server makes it, and each backup, so
+that only its own user can read them. On Windows, the folder has to keep others out. Anyone can register,
+so keep an eye on the free space of the disk.
 
 ### On the internet, only behind HTTPS
 
@@ -51,9 +53,9 @@ cityfix.example.org {
 cityfix_server --data /var/lib/cityfix/cityfix.db serve --host 127.0.0.1 --behind-proxy --web build/web
 ```
 
-- With `--behind-proxy`, the limit on wrong passwords counts for the address in `X-Forwarded-For`. Without
-  it, all users would share one limit. Use it only if nobody can get past the proxy, because anyone else
-  could make that address up.
+- With `--behind-proxy`, the limits on passwords count for the address in `X-Forwarded-For`. Without it, all
+  users would share them. Use it only if nobody can get past the proxy, because anyone else could make that
+  address up.
 - A proxy must let 8 MB through for a photo. Caddy does; nginx needs `client_max_body_size 8m;` and
   `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`.
 - The app and the server have to be at the top of the address: `/api` and `/photos` are not looked for in
@@ -79,13 +81,28 @@ All of these work while the server runs, and count at once.
 ```sh
 cityfix_server --data FILE role ann@example.org admin      # or moderator, or user
 cityfix_server --data FILE reset-password ann@example.org  # prints a new one, and logs Ann out
+cityfix_server --data FILE remove ann@example.org          # says who that is. With --yes, removes all of Ann's
 cityfix_server --data FILE backup /backups/2026-05-20.db   # not a copy by hand: that can miss the newest
 ```
 
 - **The first admin** registers in the app like everyone, and then gets the role as above. Moderators and
   admins can do the same: change the status of reports and remove what others wrote.
+- Nobody checks whose an email address is: the name and the day of registration that `role` and
+  `reset-password` print have to be those of the person you mean.
+- **A new password** does not help right after ten wrong ones: from the same address, the login works again
+  after a quarter of an hour.
+- **`remove`** takes the account with its reports, photos, comments and votes, for good. Older backups still
+  have them.
+- **Backup with Docker**: the program can only write to `/data`, so take the file from there. This follows
+  from the `Dockerfile`; it has not been tried.
+  ```sh
+  docker exec cityfix cityfix_server backup /data/2026-05-20.db
+  docker cp cityfix:/data/2026-05-20.db /backups/
+  docker exec cityfix rm /data/2026-05-20.db
+  ```
 - **Restore**: stop the server, move `FILE`, `FILE-wal` and `FILE-shm` away, copy the backup to `FILE`, start
   the server.
 - **Update**: back up, replace the program, start it. It brings the file up to date by itself, and an older
   program can't open it any more.
-- `GET /api/health` answers `{"ok":true}` as long as the server and its database work.
+- `GET /api/health` answers `{"ok":true}` as long as the server can read the database. When the disk is full,
+  people can still read, but not log in or write.

@@ -4,7 +4,10 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:cityfix_server/cityfix_server.dart';
+import 'package:cityfix_server/src/errors.dart';
+import 'package:cityfix_server/src/limiter.dart';
 import 'package:http/http.dart' as http;
+import 'package:shelf/shelf.dart' show Request;
 import 'package:test/test.dart';
 
 import 'support.dart';
@@ -270,19 +273,38 @@ void main() {
         await expectLater(ann.setAvatar(photo(more, 1)), refused(413, field: 'photo'));
         await expectLater(ann.setAvatar(photo(1, more)), refused(413, field: 'photo'));
       }
+      // All of a WebP with 16383 black pixels on each side. It takes 1 GB to show it.
+      final black = base64Decode('UklGRhQAAABXRUJQVlA4TAgAAAAv/r//D4iICA==');
+      await expectLater(ann.setAvatar(black), refused(413, field: 'photo'));
     });
 
-    test('that is broken does no harm', () async {
+    test('that does not say how large it is is refused', () async {
       for (final broken in [
         [0xFF, 0xD8, 0xFF],
         [0xFF, 0xD8, for (var i = 0; i < 50; i++) 0xFF],
         [0xFF, 0xD8, 0xFF, 0xE0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
         [0xFF, 0xD8, 0xFF, 0xE0, 0xFF, 0xFF, 0, 0, 0, 0, 0, 0],
         png(1, 1).sublist(0, 8),
+        png(1, 0),
         webp('ABCD', []),
+        webp('VP8L', [0x2F, 0, 0, 0, 0]).sublist(0, 24),
+        webp('VP8X', List.filled(10, 0)).sublist(0, 29),
       ]) {
-        expect((await send(broken)).statusCode, 200);
+        await expectLater(ann.setAvatar(broken), refused(400, field: 'photo'));
       }
+    });
+
+    test('is read part by part, as it is sent', () async {
+      final photo = Uint8List(maxPhotoBytes)..setAll(0, jpeg);
+      final path = Uri.parse((await ann.setAvatar(photo)).avatar!);
+      final answer = await server.handler(Request('GET', TestServer.address.resolveUri(path)));
+      final parts = StreamIterator(answer.read());
+      expect(await parts.moveNext(), isTrue);
+      expect(parts.current.length, lessThan(maxPhotoBytes / 10));
+      expect(parts.current, photo.sublist(0, parts.current.length));
+      // There is nothing in memory to go on with.
+      await ann.removeAvatar();
+      expect(await parts.moveNext(), isFalse);
     });
   });
 
@@ -294,6 +316,15 @@ void main() {
     await (await server.join('Bob')).send(pothole('200', at: clock.time));
     clock.pass(const Duration(days: 1));
     await ann.send(pothole('201', at: clock.time));
+  });
+
+  test('what is refused for one reason does not count for the others', () {
+    final limiter = Limiter(const Duration(minutes: 1), 'Too many', clock.call);
+    limiter.count({'address': 1});
+    for (var i = 0; i < 3; i++) {
+      expect(() => limiter.count({'account': 1, 'address': 1}), throwsA(isA<Refused>()));
+    }
+    limiter.count({'account': 1});
   });
 
   test('asking only for the head gives no body', () async {
@@ -322,6 +353,16 @@ void main() {
       expect(log, startsWith('POST /api/login: no such table: users (1)'));
       expect(log, isNot(anyOf(contains('ann@example.org'), contains('pw'))));
       await logOf(() async => expect((await ask('GET', '/api/health')).$1, 500));
+    });
+
+    test('can not be written, people can still read', () async {
+      await ann.send(pothole('1', at: clock.time));
+      // As when the disk is full.
+      server.db.execute('''
+        CREATE TRIGGER full BEFORE UPDATE ON sessions BEGIN SELECT RAISE(ABORT, 'full'); END;
+      ''');
+      clock.pass(const Duration(hours: 2));
+      expect((await ann.reports()).items, hasLength(1));
     });
 
     test('is being written by another program for too long, that says so', () async {

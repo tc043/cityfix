@@ -27,6 +27,11 @@ void main() {
     for (final bad in ['', 'ann', '@b.org', 'a@b', 'a@b.', 'a@@b.org', 'a b@c.org', 'a@b c.org']) {
       expect(checkEmail(bad), 'Please enter a valid email address', reason: bad);
     }
+    for (final unseen in ['\u0000', '\u001B', '\u00AD', '\u200B', '\u202E', '\uFE0F', '\u3164']) {
+      for (final bad in ['a${unseen}b@c.org', 'ab@c${unseen}d.org', 'ab@cd.or${unseen}g']) {
+        expect(checkEmail(bad), isNotNull, reason: Uri.encodeFull(bad));
+      }
+    }
     final longest = '${'a' * (maxEmailLength - 6)}@b.org';
     expect(checkEmail(longest), isNull);
     expect(checkEmail('a$longest'), 'This email address is too long');

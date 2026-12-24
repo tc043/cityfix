@@ -1,11 +1,18 @@
+import 'dart:io';
+
 import 'package:sqlite3/sqlite3.dart';
 
 import 'errors.dart';
+
+/// Tells the files of CityFix from those of other programs. It is "City" in ASCII.
+const _application = 0x43697479;
 
 /// Each entry takes the database one version further. Never change one that is on `main`: add
 /// another, or the files that people have are left behind.
 const _versions = [
   '''
+  PRAGMA application_id = $_application;
+
   CREATE TABLE photos (
     id TEXT PRIMARY KEY,
     type TEXT NOT NULL,
@@ -120,14 +127,33 @@ Database openDatabase([String? path]) => _open(path, update: true);
 /// Opens the file at [path], and leaves an old one as it is.
 Database openAsItIs(String path) => _open(path, update: false);
 
+/// Makes an empty file at [path] that only this user can read, if there is none. SQLite takes it for
+/// a new database, and gives the files beside it the same rights.
+void makePrivateFile(String path) {
+  final file = File(path);
+  if (file.existsSync()) return;
+  try {
+    file.createSync();
+    if (!Platform.isWindows) Process.runSync('chmod', ['600', '--', path]);
+  } on IOException {
+    // If there can be no file, SQLite says why. If there is no chmod, the folder has to do.
+  }
+}
+
 Database _open(String? path, {required bool update}) {
   Database? db;
   try {
+    if (update && path != null) makePrivateFile(path);
     db = path == null ? sqlite3.openInMemory() : sqlite3.open(path);
     // The command line may change something while the server runs.
     db.execute('PRAGMA busy_timeout = 5000');
-    db.execute('PRAGMA journal_mode = WAL');
     db.execute('PRAGMA foreign_keys = ON');
+    // Nothing is changed in a file before it is clear whose it is. First the tables, then the number:
+    // another CityFix may be making both right now.
+    if (db.first('SELECT 1 FROM sqlite_schema') != null &&
+        db.first('PRAGMA application_id')!.values.single != _application) {
+      throw Problem('$path belongs to another program.');
+    }
     if (update) _update(db, path);
     return db;
   } on SqliteException catch (error) {
@@ -145,20 +171,17 @@ Database _open(String? path, {required bool update}) {
 }
 
 void _update(Database db, String? path) {
+  if (db.userVersion > _versions.length) {
+    throw Problem('A newer CityFix has used $path. Please update this one.');
+  }
+  db.execute('PRAGMA journal_mode = WAL');
   if (db.userVersion == _versions.length) return;
-  // Two programs may open a new file at the same moment, so look only when the other is done.
+  // Two programs may open a new file at the same moment, so look again when the other is done.
   db.transaction(() {
-    final version = db.userVersion;
-    if (version > _versions.length) {
-      throw Problem('A newer CityFix has used $path. Please update this one.');
+    for (var version = db.userVersion; version < _versions.length; version++) {
+      db.execute(_versions[version]);
+      db.userVersion = version + 1;
     }
-    if (version == 0 && db.first('SELECT 1 FROM sqlite_schema') != null) {
-      throw Problem('$path belongs to another program.');
-    }
-    for (final sql in _versions.skip(version)) {
-      db.execute(sql);
-    }
-    db.userVersion = _versions.length;
   });
 }
 

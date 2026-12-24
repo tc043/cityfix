@@ -12,7 +12,7 @@ import 'package:cityfix_shared/cityfix_shared.dart';
 import 'package:http/http.dart' as http;
 
 const _password = 'only for this check';
-const _jpeg = [0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3];
+const _jpeg = [0xFF, 0xD8, 0xFF, 0xC0, 0, 11, 8, 0, 1, 0, 1, 1, 1, 17, 0];
 const _id = 'report-of-the-check';
 
 Future<void> main(List<String> arguments) async {
