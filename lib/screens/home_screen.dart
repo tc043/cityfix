@@ -68,7 +68,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final wide = MediaQuery.sizeOf(context).width >= 600;
+    final Size(:width, :height) = MediaQuery.sizeOf(context);
+    final wide = width >= 600;
     final unread = context.select((Notices notices) => notices.unread);
     Widget icon(int tab) => Badge.count(
       count: unread,
@@ -122,7 +123,7 @@ class _HomeScreenState extends State<HomeScreen> {
         floatingActionButton: _tab <= 1
             ? FloatingActionButton.extended(
                 heroTag: null,
-                isExtended: MediaQuery.sizeOf(context).height >= 480,
+                isExtended: height >= 480 && width > MediaQuery.textScalerOf(context).scale(160),
                 tooltip: 'Report a problem',
                 onPressed: _report,
                 icon: const Icon(Icons.add),

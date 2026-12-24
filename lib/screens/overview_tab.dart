@@ -267,17 +267,32 @@ class _Spread extends StatelessWidget {
                 spacing: 12,
                 children: [
                   StatusMark(status),
-                  Expanded(child: Text(status.label)),
-                  Text(
-                    NumberFormat.decimalPattern().format(count),
-                    style: theme.textTheme.titleMedium,
-                  ),
-                  SizedBox(
-                    width: MediaQuery.textScalerOf(context).scale(44),
-                    child: Text(
-                      _share(count, stats.total),
-                      textAlign: TextAlign.end,
-                      style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
+                  Expanded(
+                    // With large letters, the numbers go below the name.
+                    child: Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(status.label),
+                        Wrap(
+                          alignment: WrapAlignment.end,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Text(
+                              NumberFormat.decimalPattern().format(count),
+                              style: theme.textTheme.titleMedium,
+                            ),
+                            SizedBox(
+                              width: MediaQuery.textScalerOf(context).scale(48),
+                              child: Text(
+                                _share(count, stats.total),
+                                textAlign: TextAlign.end,
+                                style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
                     ),
                   ),
                 ],

@@ -2,6 +2,7 @@ import 'package:cityfix/data/report_events.dart';
 import 'package:cityfix/screens/overview_tab.dart';
 import 'package:cityfix/widgets/trend_chart.dart';
 import 'package:fl_chart/fl_chart.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -274,6 +275,34 @@ void main() {
         expect(dates[i].right, lessThanOrEqualTo(chart.right + 1));
       }
     }
+  });
+
+  testWidgets('fits a very small screen with very large letters', (tester) async {
+    final server = TestServer();
+    await server.join('Ben');
+    for (var i = 0; i < 12; i++) {
+      addReport(server, status: ReportStatus.inProgress);
+    }
+    final app = await Harness.start(
+      tester,
+      name: 'Ann',
+      server: server,
+      size: const Size(280, 560),
+      textScale: 3.2,
+    );
+    await tester.drag(find.byType(SingleChildScrollView).first, const Offset(0, -9000));
+    await app.settle();
+    final count = find.descendant(
+      of: find.ancestor(of: find.text('In progress'), matching: find.byType(Wrap)),
+      matching: find.text('12'),
+    );
+    expect(
+      tester.renderObject<RenderParagraph>(count).size.height,
+      lessThan(100),
+      reason: 'a line',
+    );
+    final button = tester.getRect(find.byType(FloatingActionButton));
+    expect(button.left, greaterThanOrEqualTo(0));
   });
 
   test('a year may start on the first of a month', () {
