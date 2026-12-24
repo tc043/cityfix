@@ -21,6 +21,7 @@ class FakeLocation extends GeolocatorPlatform {
   Future<LocationPermission> Function() request = () async => LocationPermission.whileInUse;
   Future<Position> Function() current = () async => position(3.139, 101.6869);
   Future<Position?> Function() last = () async => null;
+  Future<bool> Function(String which) open = (_) async => true;
 
   @override
   Future<bool> isLocationServiceEnabled() => enabled();
@@ -32,6 +33,10 @@ class FakeLocation extends GeolocatorPlatform {
   Future<Position> getCurrentPosition({LocationSettings? locationSettings}) => current();
   @override
   Future<Position?> getLastKnownPosition({bool forceLocationManager = false}) => last();
+  @override
+  Future<bool> openAppSettings() => open('app');
+  @override
+  Future<bool> openLocationSettings() => open('location');
 
   static Position position(double latitude, double longitude, {Duration age = Duration.zero}) =>
       Position(
@@ -191,6 +196,21 @@ void main() {
       expect(time, lessThanOrEqualTo(const Duration(seconds: 33)));
     });
   });
+
+  test('opens the settings that are the reason', () async {
+    final opened = <String>[];
+    final phone = GeolocatorPlatform.instance = FakeLocation();
+    phone.open = (which) async {
+      opened.add(which);
+      return true;
+    };
+    await device.openSettings(NoPlace.off);
+    await device.openSettings(NoPlace.denied);
+    expect(opened, ['location', 'app']);
+    phone.open = (_) => throw UnsupportedError('Not here');
+    await device.openSettings(NoPlace.denied);
+  });
+
   group('addressOf', () {
     const place = LatLng(3.139, 101.6869);
     void finds(Future<List<addresses.Placemark>> Function(double, double) find) =>

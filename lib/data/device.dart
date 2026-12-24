@@ -10,7 +10,7 @@ import 'photo.dart';
 /// Why the app does not know where the user is.
 enum NoPlace {
   off('Location is turned off on this device.'),
-  denied('CityFix may not use your location.'),
+  denied('CityFix may not use your location. You can allow it in the settings.'),
   notFound("Your location can't be found right now.");
 
   const NoPlace(this.message);
@@ -76,6 +76,20 @@ class Device {
       return age < const Duration(minutes: 15) ? _latLng(last) : null;
     } on Object {
       return null;
+    }
+  }
+
+  /// Whether [openSettings] can do it. A page can't open the settings of its browser.
+  bool get hasSettings => !kIsWeb;
+
+  /// Opens the settings where the user can turn on what [locate] did not get.
+  Future<void> openSettings(NoPlace reason) async {
+    try {
+      await (reason == NoPlace.off
+          ? Geolocator.openLocationSettings()
+          : Geolocator.openAppSettings());
+    } on Object {
+      // The message has said it as well.
     }
   }
 

@@ -2,8 +2,8 @@ import 'dart:async';
 
 import 'package:cityfix/data/outbox.dart';
 import 'package:cityfix/data/report_events.dart';
-import 'package:cityfix/screens/report_form_screen.dart';
 import 'package:cityfix/screens/login_screen.dart';
+import 'package:cityfix/screens/report_form_screen.dart';
 import 'package:cityfix/screens/report_screen.dart';
 import 'package:cityfix/widgets/problem.dart';
 import 'package:cityfix/widgets/report_card.dart';

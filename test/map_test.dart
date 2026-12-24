@@ -5,21 +5,28 @@ import 'package:cityfix/data/device.dart';
 import 'package:cityfix/data/report_events.dart';
 import 'package:cityfix/screens/map_tab.dart';
 import 'package:cityfix/screens/report_screen.dart';
+import 'package:cityfix/theme.dart';
 import 'package:cityfix/widgets/map_tiles.dart';
 import 'package:cityfix/widgets/pin_groups.dart';
+import 'package:cityfix/widgets/place.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import 'support/contrast.dart';
 import 'support/harness.dart';
+import 'support/real_things.dart';
 import 'support/rows.dart';
 import 'support/sizes.dart';
 import 'support/slow_server.dart';
 
 const kualaLumpur = LatLng(3.139, 101.6869);
 const penang = LatLng(5.4141, 100.3288);
+const johorBahru = LatLng(1.4927, 103.7414);
+const sandakan = LatLng(5.8394, 118.1172);
 
 extension on Harness {
   /// Waits until the map has been still for long enough to ask for its pins.
@@ -36,6 +43,14 @@ extension on Harness {
 
   MapCamera get camera => MapCamera.of(tester.element(find.byType(MapCredit)));
   int get asked => server.requests['GET /api/pins'] ?? 0;
+  bool get showsCountry => camera.visibleBounds.containsBounds(
+    LatLngBounds.fromPoints(const [penang, johorBahru, sandakan]),
+  );
+
+  Future<void> press(LogicalKeyboardKey key, {String? character}) async {
+    await tester.sendKeyEvent(key, character: character);
+    await still();
+  }
 
   Future<void> drag(Offset by) async {
     // Next to the pins, which are in the middle.
@@ -45,6 +60,29 @@ extension on Harness {
 }
 
 Finder pin(String label) => find.bySemanticsLabel(label);
+
+class _Tiles extends TileProvider {
+  _Tiles(this.picture);
+
+  final Uint8List picture;
+
+  @override
+  ImageProvider getImage(TileCoordinates coordinates, TileLayer options) => MemoryImage(picture);
+}
+
+/// What a map shows at some places.
+Future<List<Color>> _colorsAt(WidgetTester tester, List<Offset> places) async {
+  final colors = await tester.runAsync(() async {
+    final image = await captureImage(tester.element(find.byType(FlutterMap)));
+    final bytes = (await image.toByteData())!;
+    return [
+      for (final Offset(:dx, :dy) in places)
+        // They come as RGBA.
+        Color(bytes.getUint32((dy.round() * image.width + dx.round()) * 4) >> 8 | 0xFF000000),
+    ];
+  });
+  return colors!;
+}
 
 void main() {
   testWidgets('starts where the user is, and asks once', (tester) async {
@@ -60,13 +98,38 @@ void main() {
     expect(app.asked, 1);
   });
 
-  testWidgets('starts in Kuala Lumpur if the user is nowhere, and says nothing', (tester) async {
-    final app = await Harness.start(tester, name: 'Ann');
+  testAllSizes('starts with the whole country if the user is nowhere', (tester, size, theme) async {
+    final app = await Harness.start(tester, name: 'Ann', size: size, theme: theme);
     app.device.place = null;
+    addReport(app.server, latitude: johorBahru.latitude, longitude: johorBahru.longitude);
+    addReport(app.server, latitude: sandakan.latitude, longitude: sandakan.longitude);
     await app.openMap();
-    expect(app.camera.center, kualaLumpur);
+    expect(app.showsCountry, isTrue);
+    expect(pin('Report, Pending'), findsNWidgets(2));
     expect(find.byType(SnackBar), findsNothing);
+    expect(app.asked, 1);
+  });
+
+  testWidgets('says that there is nothing', (tester) async {
+    final app = await Harness.start(tester, name: 'Ann');
+    await app.openMap();
     expect(find.text('Nothing is reported here.'), findsOneWidget);
+  });
+
+  testWidgets('goes from the country to the user when the place comes late', (tester) async {
+    final app = await Harness.start(tester, name: 'Ann');
+    final finding = Completer<void>();
+    app.device
+      ..place = penang
+      ..finding = finding.future;
+    await tester.tap(find.byIcon(Icons.map));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(app.showsCountry, isTrue);
+    finding.complete();
+    await app.still();
+    expect(app.camera.center, penang);
+    expect(app.camera.zoom, 15);
   });
 
   testWidgets('starts where the user was last time', (tester) async {
@@ -117,18 +180,96 @@ void main() {
     expect(button().onPressed, isNotNull);
     finding.complete();
     await app.still();
-    expect(app.camera.center, kualaLumpur);
+    expect(app.showsCountry, isTrue);
   });
 
-  testWidgets('says why it does not know the place', (tester) async {
+  testWidgets('says why it does not know the place, and opens the settings', (tester) async {
     final app = await Harness.start(tester, name: 'Ann');
     app.device.place = null;
     await app.openMap();
-    for (final reason in NoPlace.values) {
+    Future<void> ask(NoPlace reason) async {
       app.device.reason = reason;
       await app.tap(find.byTooltip('My location'));
       expect(find.text(reason.message), findsOneWidget);
     }
+
+    for (final reason in [NoPlace.off, NoPlace.denied]) {
+      await ask(reason);
+      await app.tap('Open settings');
+      expect(app.device.settingsFor, reason);
+      expect(find.byType(SnackBar), findsNothing);
+    }
+    // It goes away by itself too.
+    await ask(NoPlace.denied);
+    await tester.pump(const Duration(seconds: 10));
+    await app.settle();
+    expect(find.byType(SnackBar), findsNothing);
+
+    await ask(NoPlace.notFound);
+    expect(find.text('Open settings'), findsNothing);
+    app.device.hasSettings = false;
+    await tester.pump(const Duration(seconds: 4));
+    await app.settle();
+    await ask(NoPlace.denied);
+    expect(find.text('Open settings'), findsNothing);
+  });
+
+  testWidgets('works with the keyboard alone', (tester) async {
+    final app = await Harness.start(tester, name: 'Ann');
+    addReport(app.server, latitude: kualaLumpur.latitude + 0.001, description: 'Broken lamp');
+    addReport(app.server, latitude: kualaLumpur.latitude + 0.004);
+    await app.openMap();
+    final node = Focus.of(tester.element(find.byType(MapCredit)));
+    for (var i = 0; i < 20 && !node.hasPrimaryFocus; i++) {
+      await app.press(LogicalKeyboardKey.tab);
+    }
+    final frame = find.descendant(
+      of: find.byType(MapCredit),
+      matching: find.byWidgetPredicate(
+        (w) => w is DecoratedBox && (w.decoration as BoxDecoration).border != null,
+      ),
+    );
+    expect(frame, findsOneWidget);
+    await app.press(LogicalKeyboardKey.arrowLeft);
+    expect(app.camera.center.longitude, lessThan(kualaLumpur.longitude));
+    await app.press(LogicalKeyboardKey.minus, character: '-');
+    expect(app.camera.zoom, 14);
+    await app.press(LogicalKeyboardKey.equal, character: '+');
+    expect(app.camera.zoom, 15);
+
+    // From one pin to the next, and into the report.
+    final pins = {for (final pin in pin('Report, Pending').evaluate()) pin.widget};
+    expect(pins, hasLength(2));
+    final seen = <Widget>{};
+    for (var i = 0; i < 2; i++) {
+      await app.press(LogicalKeyboardKey.tab);
+      expect(node.hasFocus && !node.hasPrimaryFocus, isTrue);
+      FocusManager.instance.primaryFocus!.context!.visitAncestorElements((above) {
+        if (pins.contains(above.widget)) seen.add(above.widget);
+        return true;
+      });
+    }
+    expect(seen, pins);
+    expect(frame, findsNothing);
+    await app.press(LogicalKeyboardKey.enter);
+    expect(find.text('Broken lamp'), findsOneWidget);
+  });
+
+  testWidgets('has a name and pins for a screen reader', (tester) async {
+    final semantics = tester.ensureSemantics();
+    final app = await Harness.start(tester, name: 'Ann');
+    addReport(app.server);
+    addReport(app.server);
+    addReport(app.server, latitude: kualaLumpur.latitude + 0.003);
+    await app.openMap();
+    expect(find.semantics.byLabel('Map\n© OpenStreetMap contributors'), findsOne);
+    for (final label in ['Report, Pending', '2 reports']) {
+      expect(
+        tester.getSemantics(pin(label)),
+        isSemantics(label: label, isButton: true, hasTapAction: true, isFocusable: true),
+      );
+    }
+    semantics.dispose();
   });
 
   testWidgets('asks a moment after the map stops moving, for what is in view', (tester) async {
@@ -176,11 +317,10 @@ void main() {
 
   testWidgets('a pin shows its status, and opens the report', (tester) async {
     final app = await Harness.start(tester, name: 'Ann');
-    app.device.place = null;
-    addReport(app.server, latitude: 3.17, description: 'Broken lamp');
-    addReport(app.server, latitude: 3.11, status: ReportStatus.inProgress);
-    addReport(app.server, latitude: 3.08, status: ReportStatus.resolved);
-    addReport(app.server, latitude: 3.2, status: ReportStatus.rejected);
+    addReport(app.server, latitude: 3.145, description: 'Broken lamp');
+    addReport(app.server, latitude: 3.135, status: ReportStatus.inProgress);
+    addReport(app.server, latitude: 3.13, status: ReportStatus.resolved);
+    addReport(app.server, latitude: 3.142, status: ReportStatus.rejected);
     await app.openMap();
     expect(pin('Report, In progress'), findsOneWidget);
     expect(pin('Report, Resolved'), findsOneWidget);
@@ -199,6 +339,14 @@ void main() {
     await tester.binding.handlePopRoute();
     await app.still();
     expect(find.byType(FlutterMap), findsOneWidget);
+  });
+
+  testWidgets('a pin without an address shows its coordinates', (tester) async {
+    final app = await Harness.start(tester, name: 'Ann');
+    addReport(app.server, address: null);
+    await app.openMap();
+    await app.tap(pin('Report, Pending'));
+    expect(find.text('3.13900, 101.68690'), findsOneWidget);
   });
 
   testWidgets('a pin whose report was removed goes away', (tester) async {
@@ -344,6 +492,63 @@ void main() {
     app.device.place = null;
     await app.tap(find.byTooltip('My location'));
     expect(find.text(NoPlace.denied.message), findsOneWidget);
+  });
+
+  for (final brightness in Brightness.values) {
+    testWidgets('a pin can be seen in ${brightness.name} mode, also without the pictures', (
+      tester,
+    ) async {
+      await tester.runAsync(loadFonts);
+      final theme = cityFixTheme(brightness);
+      for (final picture in [onePixel, Uint8List(1)]) {
+        await tester.pumpWidget(
+          Provider<TileProvider?>.value(
+            key: UniqueKey(),
+            value: _Tiles(picture),
+            child: MaterialApp(
+              theme: theme,
+              home: Builder(
+                builder: (context) => FlutterMap(
+                  options: const MapOptions(initialCenter: penang),
+                  children: [
+                    const MapTiles(),
+                    MarkerLayer(markers: [placePin(context, penang)]),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        // Beside the hole in the pin, and beside the pin.
+        final corner = tester.getTopLeft(find.byIcon(Icons.location_pin));
+        final [pin, map] = await _colorsAt(tester, [
+          corner + const Offset(16, 14),
+          corner + const Offset(-20, 14),
+        ]);
+        expect(contrast(pin, map), greaterThanOrEqualTo(3));
+        expect(contrast(map, theme.colorScheme.onSurface), greaterThanOrEqualTo(4.5));
+      }
+    });
+  }
+
+  testWidgets('a small map is one stop for the keyboard, and opens a large one', (tester) async {
+    await tester.pumpWidget(
+      Provider<TileProvider?>.value(
+        value: _Tiles(onePixel),
+        child: const MaterialApp(home: Scaffold(body: SmallMap(penang))),
+      ),
+    );
+    for (var i = 0; i < 3; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      expect(Focus.of(tester.element(find.byType(MapCredit))).hasFocus, isFalse);
+    }
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(find.text('Place'), findsOneWidget);
   });
 
   group('groupPins', () {

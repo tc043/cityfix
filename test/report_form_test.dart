@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:cityfix/data/device.dart';
 import 'package:cityfix/data/local_store.dart';
@@ -12,6 +11,8 @@ import 'package:cityfix/screens/edit_profile_screen.dart';
 import 'package:cityfix/screens/login_screen.dart';
 import 'package:cityfix/screens/report_form_screen.dart';
 import 'package:cityfix/widgets/forms.dart';
+import 'package:cityfix/widgets/map_tiles.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
@@ -79,10 +80,9 @@ extension on Harness {
     await wait();
   }
 
-  /// A tap on the map could be the first of two, and the address is asked for a moment later.
+  /// A tap on the map could be the first of two.
   Future<void> wait() async {
     await tester.pump(const Duration(milliseconds: 400));
-    await tester.pump(const Duration(seconds: 1));
     await settle();
   }
 
@@ -238,23 +238,104 @@ void main() {
       expect(find.textContaining(NoPlace.off.message), findsNothing);
     });
 
-    testWidgets('has its address asked for once, and does not wait for it', (tester) async {
-      final device = SlowDevice()
-        ..place = null
-        ..findingAddress = Completer();
-      final harness = await Harness.start(tester, name: 'Ann', device: device);
+    testWidgets('opens the settings if they are the reason', (tester) async {
+      final harness = await Harness.start(tester, name: 'Ann');
+      final device = harness.device..place = null;
+      await harness.openForm();
+      for (final reason in [NoPlace.off, NoPlace.denied]) {
+        device.reason = reason;
+        await harness.tap('My location');
+        await harness.tap('Open settings');
+        expect(device.settingsFor, reason);
+      }
+      device.reason = NoPlace.notFound;
+      await harness.tap('My location');
+      expect(find.text('Open settings'), findsNothing);
+      device
+        ..reason = NoPlace.denied
+        ..hasSettings = false;
+      await harness.tap('My location');
+      expect(find.text('Open settings'), findsNothing);
+    });
+
+    testWidgets('can be chosen with the keyboard alone', (tester) async {
+      final harness = await Harness.start(tester, name: 'Ann');
+      harness.device.place = null;
       await harness.openForm();
       await harness.type('What is the problem?', 'Hole');
-      await tester.ensureVisible(map);
-      await harness.settle();
-      for (var i = 0; i < 4; i++) {
-        await tester.tapAt(tester.getCenter(map) + Offset(20.0 * i, 0));
-        await tester.pump(const Duration(milliseconds: 400));
+      Future<void> press(LogicalKeyboardKey key, {String? character}) async {
+        await tester.sendKeyEvent(key, character: character);
+        await harness.settle();
       }
-      await harness.wait();
-      expect(device.asked, hasLength(1));
+
+      Future<void> tabTo(Finder what) async {
+        for (var i = 0; i < 20 && !Focus.of(tester.element(what)).hasPrimaryFocus; i++) {
+          await press(LogicalKeyboardKey.tab);
+        }
+        expect(Focus.of(tester.element(what)).hasPrimaryFocus, isTrue);
+      }
+
+      final start = harness.center;
+      await tabTo(find.byType(MapCredit));
+      await press(LogicalKeyboardKey.arrowUp);
+      expect(harness.center.latitude, greaterThan(start.latitude));
+      final zoom = MapCamera.of(tester.element(find.byType(MapCredit))).zoom;
+      await press(LogicalKeyboardKey.equal, character: '+');
+      expect(MapCamera.of(tester.element(find.byType(MapCredit))).zoom, zoom + 1);
+      final chosen = harness.center;
+      await tabTo(find.text('Put the pin in the middle'));
+      await press(LogicalKeyboardKey.enter);
+      expect(pin, findsOneWidget);
+      await tabTo(sendButton);
+      await press(LogicalKeyboardKey.enter);
+      final report = (await harness.reports).single;
+      expect(report.latitude, closeTo(chosen.latitude, 1e-9));
+      expect(report.longitude, closeTo(chosen.longitude, 1e-9));
+    });
+
+    testWidgets('is on a map with a name, and a screen reader says what is wrong', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final harness = await Harness.start(tester, name: 'Ann');
+      harness.device.place = null;
+      await harness.openForm();
+      final named = find.semantics.byLabel('Map\n© OpenStreetMap contributors');
+      expect(named, findsOne);
+      await harness.type('What is the problem?', 'Hole');
       await harness.tap(sendButton);
-      expect((await harness.reports).single.address, isNull);
+      expect(
+        tester.getSemantics(find.text('Please tap the map where the problem is.')),
+        isSemantics(isLiveRegion: true),
+      );
+      // To tap the map without saying where is to tap its middle.
+      tester.semantics.tap(named);
+      await harness.wait();
+      await harness.tap(sendButton);
+      final report = (await harness.reports).single;
+      expect(report.latitude, closeTo(3.139, 1e-3));
+      expect(report.longitude, closeTo(101.6869, 1e-3));
+      semantics.dispose();
+    });
+
+    testWidgets('has its address asked for at once, and does not wait for it', (tester) async {
+      final device = SlowDevice()..place = null;
+      final harness = await Harness.start(tester, name: 'Ann', device: device);
+      for (final isSlow in [false, true]) {
+        if (isSlow) device.findingAddress = Completer();
+        await harness.openForm();
+        await harness.type('What is the problem?', 'Hole');
+        await tester.ensureVisible(map);
+        await harness.settle();
+        await tester.tapAt(tester.getCenter(map));
+        await tester.pump(const Duration(milliseconds: 300));
+        await tester.ensureVisible(sendButton);
+        await tester.pump();
+        await tester.tap(sendButton);
+        await harness.settle();
+        expect((await harness.reports).first.address, isSlow ? isNull : device.address);
+        // The message lies on the button for a moment.
+        await tester.pump(const Duration(seconds: 5));
+        await harness.settle();
+      }
       device.findingAddress!.complete();
       await harness.settle();
     });
@@ -266,13 +347,15 @@ void main() {
       final harness = await Harness.start(tester, name: 'Ann', device: device);
       await harness.openForm();
       await harness.tapMap();
-      await tester.tapAt(tester.getCenter(map) - const Offset(80, 0));
-      await tester.pump(const Duration(milliseconds: 400));
-      device.findingAddress!.complete();
-      await tester.pump();
-      await tester.pump();
+      final first = device.findingAddress!;
+      final second = device.findingAddress = Completer();
+      await harness.tapMap(const Offset(-80, 0));
+      expect(device.asked, hasLength(2));
+      first.complete();
+      await harness.settle();
       expect(find.text(device.address!), findsNothing);
-      await harness.wait();
+      second.complete();
+      await harness.settle();
       expect(find.text(device.address!), findsOneWidget);
     });
   });

@@ -33,6 +33,9 @@ class _MapTabState extends State<MapTab> {
   static const _maxZoom = 18;
   static const _pinSize = 48.0;
 
+  /// Malaysia, where the map starts if the phone was never found.
+  static final _country = LatLngBounds(const LatLng(0.8, 99.6), const LatLng(7.4, 119.3));
+
   /// The server gives no more than this.
   static const _maxPins = 1000;
 
@@ -93,6 +96,11 @@ class _MapTabState extends State<MapTab> {
     };
     if (_groupedAt != null && _groupedAt != event.camera.zoom.floor()) setState(_group);
     _loadSoon();
+  }
+
+  void _zoom(double steps) {
+    _touched = true;
+    _map.move(_map.camera.center, _map.camera.zoom + steps);
   }
 
   void _loadSoon() {
@@ -164,9 +172,24 @@ class _MapTabState extends State<MapTab> {
       context.read<Settings>().lastPlace = place;
       setState(() => _me = place);
       if (asked || !_touched) _map.move(place, max(_map.camera.zoom, 15));
-    } on Exception catch (error) {
+    } on TimeoutException {
+      // Nobody asked.
+    } on NoPlaceException catch (error) {
       if (!asked || !mounted) return;
-      showMessage(context, describeError(error), isError: true);
+      final NoPlaceException(:reason) = error;
+      final device = context.read<Device>();
+      showMessage(
+        context,
+        reason.message,
+        isError: true,
+        action: reason != NoPlace.notFound && device.hasSettings
+            ? SnackBarAction(
+                label: 'Open settings',
+                textColor: Theme.of(context).colorScheme.onErrorContainer,
+                onPressed: () => device.openSettings(reason),
+              )
+            : null,
+      );
     } finally {
       if (mounted) setState(() => _locating = false);
     }
@@ -197,7 +220,6 @@ class _MapTabState extends State<MapTab> {
   @override
   Widget build(BuildContext context) {
     final lastPlace = context.read<Settings>().lastPlace;
-    final colors = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(title: const Text('Map')),
       body: Column(
@@ -205,41 +227,52 @@ class _MapTabState extends State<MapTab> {
           Expanded(
             child: Stack(
               children: [
-                FlutterMap(
-                  mapController: _map,
-                  options: MapOptions(
-                    initialCenter: lastPlace ?? Settings.startPlace,
-                    initialZoom: lastPlace == null ? 12 : 14,
-                    minZoom: 3,
-                    maxZoom: _maxZoom.toDouble(),
-                    backgroundColor: colors.surfaceContainerHighest,
-                    // Turned by accident, there would be no way to get it straight again.
-                    interactionOptions: const InteractionOptions(
-                      flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
-                    ),
-                    onMapReady: _ready,
-                    onMapEvent: _moved,
-                  ),
-                  children: [
-                    MapTiles(key: ValueKey(_back)),
-                    if (_me case final me?)
-                      MarkerLayer(
-                        markers: [Marker(point: me, width: 24, height: 24, child: const _Me())],
+                ZoomKeys(
+                  onZoom: _zoom,
+                  child: FlutterMap(
+                    mapController: _map,
+                    options: MapOptions(
+                      initialCenter: lastPlace ?? _country.center,
+                      initialZoom: lastPlace == null ? 5 : 14,
+                      initialCameraFit: lastPlace == null
+                          ? CameraFit.bounds(bounds: _country, padding: const EdgeInsets.all(12))
+                          : null,
+                      minZoom: 3,
+                      maxZoom: _maxZoom.toDouble(),
+                      interactionOptions: const InteractionOptions(
+                        // Turned by accident, there would be no way to get it straight again.
+                        flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
+                        // Or it would show that it has the keyboard to who only uses a mouse.
+                        keyboardOptions: KeyboardOptions(autofocus: false),
                       ),
-                    MarkerLayer(
-                      markers: [
-                        for (final group in _groups)
-                          Marker(
-                            key: ValueKey(group.pins.first.id),
-                            point: group.place,
-                            width: _pinSize,
-                            height: _pinSize,
-                            child: _Pin(group, onTap: () => _open(group)),
-                          ),
-                      ],
+                      onMapReady: _ready,
+                      onMapEvent: _moved,
                     ),
-                    const MapCredit(),
-                  ],
+                    children: [
+                      MapTiles(key: ValueKey(_back)),
+                      if (_me case final me?)
+                        MarkerLayer(
+                          markers: [Marker(point: me, width: 24, height: 24, child: const _Me())],
+                        ),
+                      // One for all pins: what lights up when the keyboard is on one.
+                      Material(
+                        type: MaterialType.transparency,
+                        child: MarkerLayer(
+                          markers: [
+                            for (final group in _groups)
+                              Marker(
+                                key: ValueKey(group.pins.first.id),
+                                point: group.place,
+                                width: _pinSize,
+                                height: _pinSize,
+                                child: _Pin(group, onTap: () => _open(group)),
+                              ),
+                          ],
+                        ),
+                      ),
+                      const MapCredit(),
+                    ],
+                  ),
                 ),
                 if (_loading) const Align(alignment: Alignment.topCenter, child: _Progress()),
                 Align(
@@ -298,25 +331,25 @@ class _Pin extends StatelessWidget {
     final count = group.pins.length;
     final status = group.pins.first.status;
     return Semantics(
+      container: true,
       button: true,
       label: count == 1 ? 'Report, ${status.label}' : '$count reports',
-      excludeSemantics: true,
-      onTap: onTap,
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: onTap,
-          child: Center(
-            // The ring keeps it apart from the map and from its neighbors.
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: colors.surface,
-                shape: BoxShape.circle,
-                boxShadow: const [BoxShadow(color: Colors.black38, blurRadius: 3)],
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(2),
+      child: InkWell(
+        onTap: onTap,
+        customBorder: const CircleBorder(),
+        // Around the sign, so it has to be strong.
+        focusColor: colors.primary,
+        child: Center(
+          // The ring keeps it apart from the map and from its neighbors.
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: colors.surface,
+              shape: BoxShape.circle,
+              boxShadow: const [BoxShadow(color: Colors.black38, blurRadius: 3)],
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(2),
+              child: ExcludeSemantics(
                 child: count == 1 ? StatusMark(status, size: 28) : _Count(count),
               ),
             ),

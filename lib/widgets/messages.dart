@@ -5,7 +5,12 @@ import 'package:material_ui/material_ui.dart';
 import '../data/device.dart';
 import '../data/photo.dart';
 
-void showMessage(BuildContext context, String message, {bool isError = false}) {
+void showMessage(
+  BuildContext context,
+  String message, {
+  bool isError = false,
+  SnackBarAction? action,
+}) {
   final colors = Theme.of(context).colorScheme;
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
@@ -13,6 +18,10 @@ void showMessage(BuildContext context, String message, {bool isError = false}) {
       SnackBar(
         content: Text(message, style: isError ? TextStyle(color: colors.onErrorContainer) : null),
         backgroundColor: isError ? colors.errorContainer : null,
+        action: action,
+        // Or it would stay until the user does something, also on other pages.
+        persist: false,
+        duration: Duration(seconds: action == null ? 4 : 10),
       ),
     );
 }
