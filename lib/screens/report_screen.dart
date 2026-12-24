@@ -1,15 +1,269 @@
+import 'dart:async';
+
 import 'package:cityfix_shared/cityfix_shared.dart';
+import 'package:intl/intl.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+
+import '../data/report_events.dart';
+import '../data/session.dart';
+import '../widgets/avatar.dart';
+import '../widgets/comments.dart';
+import '../widgets/messages.dart';
+import '../widgets/out_of_date.dart';
+import '../widgets/place.dart';
+import '../widgets/problem.dart';
+import '../widgets/report_photo.dart';
+import '../widgets/status_chip.dart';
+import '../widgets/vote_button.dart';
 
 /// One report with its map, status, votes and comments.
-class ReportScreen extends StatelessWidget {
-  const ReportScreen({super.key, required this.id, this.report});
+class ReportScreen extends StatefulWidget {
+  const ReportScreen({super.key, required this.id, this.report, this.atComments = false});
 
   final String id;
 
-  /// The report, if it is loaded already.
+  /// The report, if it is loaded already. It is shown until the server has answered.
   final Report? report;
 
+  /// Whether to scroll to the comments at first.
+  final bool atComments;
+
   @override
-  Widget build(BuildContext context) => const Placeholder();
+  State<ReportScreen> createState() => _ReportScreenState();
+}
+
+class _ReportScreenState extends State<ReportScreen> {
+  late final ReportEvents _events;
+  late Report? _report = widget.report;
+  Object? _error;
+  bool _loading = false;
+
+  /// Goes up with every question, so that a late answer to an earlier one is known as such.
+  int _question = 0;
+
+  /// Whether the status is being changed, or the report deleted.
+  bool _busy = false;
+  bool _gone = false;
+
+  CityFixClient get _client => context.read<Session>().client;
+
+  @override
+  void initState() {
+    super.initState();
+    _events = context.read<ReportEvents>()..addListener(_load);
+    unawaited(_load());
+  }
+
+  @override
+  void dispose() {
+    _events.removeListener(_load);
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    if (_gone) return;
+    final question = ++_question;
+    setState(() => _loading = true);
+    Report? report;
+    Object? failure;
+    try {
+      report = await _client.report(widget.id);
+    } on Exception catch (error) {
+      failure = error;
+    }
+    if (!mounted || _gone || question != _question) return;
+    if (_isGone(failure)) return _leave(describeError(failure!));
+    setState(() {
+      _loading = false;
+      _report = report ?? _report;
+      _error = failure;
+    });
+  }
+
+  static bool _isGone(Object? error) => error is ApiException && error.statusCode == 404;
+
+  /// Goes back, since there is no such report any more.
+  void _leave(String message) {
+    _gone = true;
+    showMessage(context, message);
+    final route = ModalRoute.of(context)!;
+    if (route.isCurrent) {
+      Navigator.pop(context);
+    } else {
+      // The photo, the map or a question is open above this page.
+      Navigator.of(context)
+        ..popUntil((above) => above == route)
+        ..pop();
+    }
+    _events.changed();
+  }
+
+  /// Does one thing at a time that changes the report.
+  Future<void> _change(Future<void> Function() change) async {
+    setState(() => _busy = true);
+    try {
+      await change();
+    } on Exception catch (error) {
+      if (!mounted || _gone) return;
+      if (_isGone(error)) return _leave(describeError(error));
+      showMessage(context, describeError(error), isError: true);
+    }
+    if (mounted) setState(() => _busy = false);
+  }
+
+  Future<void> _setStatus(ReportStatus status) => _change(() async {
+    final report = await _client.setStatus(widget.id, status);
+    if (mounted) setState(() => _report = report);
+    _events.changed();
+  });
+
+  Future<void> _delete() async {
+    final sure = await confirm(
+      context,
+      title: 'Delete this report?',
+      text: "Its comments and votes go with it. This can't be undone.",
+      action: 'Delete',
+    );
+    if (!sure || !mounted) return;
+    await _change(() async {
+      await _client.removeReport(widget.id);
+      if (mounted) {
+        _leave('Report deleted');
+      } else {
+        _events.changed();
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isStaff = context.select((Session session) => session.account?.role.isStaff ?? false);
+    final report = _report;
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Report'),
+        actions: [
+          if (report != null && (report.mine || isStaff))
+            IconButton(
+              tooltip: 'Delete this report',
+              onPressed: _busy ? null : _delete,
+              icon: const Icon(Icons.delete_outline),
+            ),
+        ],
+      ),
+      body: report != null
+          ? Comments(
+              report: report,
+              onRefresh: _load,
+              startHere: widget.atComments,
+              header: _buildDetails(report, isStaff: isStaff),
+            )
+          : _error != null && !_loading
+          ? SingleChildScrollView(child: Problem(_error!, onRetry: _load))
+          : const Center(child: CircularProgressIndicator()),
+    );
+  }
+
+  Widget _buildDetails(Report report, {required bool isStaff}) {
+    final theme = Theme.of(context);
+    final gray = TextStyle(color: theme.colorScheme.onSurfaceVariant);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 12,
+        children: [
+          if (_error != null) OutOfDate(_error!, onRetry: _loading ? null : _load),
+          if (report.photo case final photo?) _buildPhoto(photo),
+          Wrap(
+            spacing: 12,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              StatusChip(report.status),
+              if (report.resolvedAt case final time?)
+                Text('Resolved on ${_fullTime(time)}', style: gray),
+              if (isStaff) _StatusMenu(report.status, onChosen: _busy ? null : _setStatus),
+            ],
+          ),
+          Text(report.description, style: theme.textTheme.bodyLarge),
+          Row(
+            spacing: 12,
+            children: [
+              Avatar(report.author),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(report.author.name, style: theme.textTheme.titleSmall),
+                    Text(_fullTime(report.createdAt), style: gray),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          PlaceLine.of(report),
+          SmallMap(LatLng(report.latitude, report.longitude)),
+          VoteButton(report, long: true),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPhoto(String photo) => Stack(
+    children: [
+      ReportPhoto(photo, height: 240),
+      Positioned.fill(
+        child: Semantics(
+          button: true,
+          label: 'Open the photo',
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(8),
+              onTap: () => unawaited(
+                Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(builder: (_) => PhotoScreen(photo)),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ],
+  );
+
+  static String _fullTime(DateTime time) => DateFormat('d MMM y, HH:mm').format(time);
+}
+
+/// Lets staff choose another status.
+class _StatusMenu extends StatelessWidget {
+  const _StatusMenu(this.status, {required this.onChosen});
+
+  final ReportStatus status;
+
+  /// Null while a change is on its way.
+  final ValueChanged<ReportStatus>? onChosen;
+
+  @override
+  Widget build(BuildContext context) => MenuAnchor(
+    menuChildren: [
+      for (final choice in ReportStatus.values)
+        MenuItemButton(
+          leadingIcon: Icon(
+            choice == status ? Icons.radio_button_checked : Icons.radio_button_unchecked,
+          ),
+          onPressed: onChosen == null || choice == status ? null : () => onChosen!(choice),
+          child: Text(choice.label),
+        ),
+    ],
+    builder: (context, menu, _) => OutlinedButton.icon(
+      onPressed: onChosen == null ? null : () => menu.isOpen ? menu.close() : menu.open(),
+      icon: const Icon(Icons.edit_outlined),
+      label: const Text('Change status'),
+    ),
+  );
 }

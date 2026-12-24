@@ -1,0 +1,547 @@
+import 'dart:async';
+
+import 'package:cityfix/data/outbox.dart';
+import 'package:cityfix/data/report_events.dart';
+import 'package:cityfix/screens/report_form_screen.dart';
+import 'package:cityfix/screens/report_screen.dart';
+import 'package:cityfix/widgets/report_card.dart';
+import 'package:cityfix/widgets/report_list.dart';
+import 'package:cityfix/widgets/report_photo.dart';
+import 'package:cityfix/widgets/status_chip.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'support/harness.dart';
+import 'support/reports.dart';
+import 'support/sizes.dart';
+import 'support/unsteady_server.dart';
+
+/// Problem 1 is the oldest.
+Future<List<Report>> addReports(CityFixClient user, int count) async {
+  final now = DateTime.now();
+  return [
+    for (var i = 1; i <= count; i++)
+      await user.reportProblem('Problem $i', at: now.subtract(Duration(minutes: count - i))),
+  ];
+}
+
+/// The descriptions in the list from top to bottom, as far as they are built.
+List<String> shown(WidgetTester tester) => [
+  for (final card in tester.widgetList<ReportCard>(find.byType(ReportCard)))
+    card.report.description,
+];
+
+Finder voteButton(String count) => find.descendant(
+  of: find.byTooltip(RegExp('Vote for this|Take back your vote')),
+  matching: find.text(count),
+);
+
+void main() {
+  group('The list', () {
+    testAllSizes('fits', (tester, size, theme) async {
+      final server = TestServer();
+      final other = await server.join('Max');
+      await other.rename(longName);
+      final harness = await Harness.start(
+        tester,
+        name: 'Ann',
+        server: server,
+        size: size,
+        theme: theme,
+      );
+      await harness.tap('Reports');
+      expect(find.text('Nothing has been reported yet.'), findsOneWidget);
+      await other.reportProblem(longText, address: longText, photo: onePixel);
+      final report = await other.reportProblem('Short', photo: onePixel);
+      await other.vote(report.id, on: true);
+      await harness.pull();
+      await harness.scrollTo(find.textContaining('very deep hole'));
+      expect(find.textContaining('very deep hole'), findsWidgets);
+      harness.server.offline = true;
+      await harness.pull();
+      expect(find.textContaining('may be out of date'), findsOneWidget);
+      await harness.tap('Resolved');
+      await harness.scrollTo(find.text('Try again'));
+      expect(find.textContaining("Can't reach CityFix"), findsOneWidget);
+    });
+
+    testWidgets('goes on to the last of 45 reports, each once', (tester) async {
+      final harness = await Harness.start(tester, name: 'Ann');
+      await addReports(await harness.server.join('Ben'), 45);
+      await harness.tap('Reports');
+      final seen = <String>{};
+      for (var i = 0; i < 100 && !seen.contains('Problem 1'); i++) {
+        seen.addAll(shown(tester));
+        await tester.drag(find.byType(ReportList), const Offset(0, -400));
+        await harness.settle();
+      }
+      expect(seen, {for (var i = 45; i >= 1; i--) 'Problem $i'});
+      expect(harness.server.requests['GET /api/reports'], 3);
+    });
+
+    testWidgets('fills a screen that is higher than a page', (tester) async {
+      final harness = await Harness.start(tester, name: 'Ann', size: const Size(800, 6000));
+      await addReports(await harness.server.join('Ben'), 45);
+      await harness.tap('Reports');
+      expect(shown(tester).length, greaterThan(20));
+    });
+
+    testWidgets('can be pulled when it is empty', (tester) async {
+      final harness = await Harness.start(tester, name: 'Ann');
+      await harness.tap('Reports');
+      await addReports(await harness.server.join('Ben'), 1);
+      await harness.pull();
+      expect(shown(tester), ['Problem 1']);
+    });
+
+    testWidgets('keeps what is loaded when it can not load again or go on', (tester) async {
+      final harness = await Harness.start(tester, name: 'Ann');
+      final ben = await harness.server.join('Ben');
+      await addReports(ben, 30);
+      await harness.tap('Reports');
+      harness.server.offline = true;
+      await harness.pull();
+      expect(find.textContaining('may be out of date'), findsOneWidget);
+      expect(find.text('Problem 30'), findsOneWidget);
+      await harness.scrollTo(find.text('Problem 11'));
+      await harness.scrollTo(find.text('Try again'));
+      harness.server.offline = false;
+      await harness.tap('Try again');
+      await harness.scrollTo(find.text('Problem 1'));
+    });
+
+    testWidgets('stays where it is when something changes', (tester) async {
+      final harness = await Harness.start(tester, name: 'Ann');
+      final reports = await addReports(await harness.server.join('Ben'), 45);
+      await harness.tap('Reports');
+      await harness.scrollTo(find.text('Problem 20'));
+      final before = tester.getTopLeft(find.text('Problem 20'));
+      await (await harness.server.join('Cleo')).vote(reports[19].id, on: true);
+      harness.read<ReportEvents>().changed();
+      await harness.settle();
+      expect(tester.getTopLeft(find.text('Problem 20')), before);
+      final card = find.ancestor(of: find.text('Problem 20'), matching: find.byType(ReportCard));
+      expect(find.descendant(of: card, matching: voteButton('1')), findsOneWidget);
+    });
+
+    testWidgets('filters by status and sorts by votes', (tester) async {
+      final harness = await Harness.start(tester, name: 'Ann');
+      final ben = await harness.server.join('Ben');
+      final staff = await harness.server.join('Mo', role: Role.moderator);
+      final reports = await addReports(ben, 5);
+      await staff.setStatus(reports[0].id, ReportStatus.inProgress);
+      await staff.setStatus(reports[1].id, ReportStatus.resolved);
+      await staff.setStatus(reports[2].id, ReportStatus.rejected);
+      await ben.vote(reports[3].id, on: true);
+      await harness.tap('Reports');
+      expect(shown(tester), ['Problem 5', 'Problem 4', 'Problem 2', 'Problem 1']);
+      await harness.tap(find.byTooltip('Sort'));
+      await harness.tap(find.widgetWithText(CheckedPopupMenuItem<ReportSort>, 'Most votes first'));
+      expect(shown(tester), ['Problem 4', 'Problem 5', 'Problem 2', 'Problem 1']);
+      await harness.tap(find.widgetWithText(ChoiceChip, 'In progress'));
+      expect(shown(tester), ['Problem 1']);
+      await harness.tap(find.widgetWithText(ChoiceChip, 'Resolved'));
+      expect(shown(tester), ['Problem 2']);
+      await harness.tap(find.widgetWithText(ChoiceChip, 'Pending'));
+      expect(shown(tester), ['Problem 4', 'Problem 5']);
+      await harness.tap(find.widgetWithText(ChoiceChip, 'My rejected'));
+      expect(find.text('No reports are rejected.'), findsOneWidget);
+    });
+
+    testWidgets('has a report once that lost a vote between two pages', (tester) async {
+      final harness = await Harness.start(tester, name: 'Ann');
+      final ben = await harness.server.join('Ben');
+      final reports = await addReports(ben, 25);
+      await ben.vote(reports[0].id, on: true);
+      await harness.tap('Reports');
+      await harness.tap(find.byTooltip('Sort'));
+      await harness.tap(find.widgetWithText(CheckedPopupMenuItem<ReportSort>, 'Most votes first'));
+      expect(shown(tester).first, 'Problem 1');
+      harness.server.requests.clear();
+      await ben.vote(reports[0].id, on: false);
+      await harness.scrollTo(find.text('Problem 2'));
+      await tester.drag(find.byType(ReportList), const Offset(0, -600));
+      await harness.settle();
+      expect(harness.server.requests['GET /api/reports'], 1);
+      expect(shown(tester).last, 'Problem 2');
+    });
+
+    testWidgets('shows staff the rejected reports of others', (tester) async {
+      final harness = await Harness.start(tester, name: 'Mo', role: Role.moderator);
+      final reports = await addReports(await harness.server.join('Ben'), 2);
+      await harness.session.client.setStatus(reports[0].id, ReportStatus.rejected);
+      await harness.tap('Reports');
+      await harness.tap(find.widgetWithText(ChoiceChip, 'Rejected'));
+      expect(shown(tester), ['Problem 1']);
+    });
+
+    testWidgets('does not show a late answer to an old question', (tester) async {
+      final server = UnsteadyServer();
+      final harness = await Harness.start(tester, name: 'Ann', server: server);
+      final reports = await addReports(await server.join('Ben'), 3);
+      await (await server.join(
+        'Mo',
+        role: Role.moderator,
+      )).setStatus(reports[0].id, ReportStatus.resolved);
+      await harness.tap('Reports');
+      final wait = server.late['status=pending'] = Completer();
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Pending'));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      await harness.tap(find.widgetWithText(ChoiceChip, 'Resolved'));
+      expect(shown(tester), ['Problem 1']);
+      wait.complete();
+      await harness.settle();
+      expect(shown(tester), ['Problem 1']);
+    });
+
+    testWidgets('shows the last reports without a network, and says so', (tester) async {
+      final harness = await Harness.start(tester, name: 'Ann');
+      await addReports(await harness.server.join('Ben'), 2);
+      await harness.tap('Reports');
+      harness.server.offline = true;
+      await harness.open();
+      await harness.tap('Reports');
+      expect(shown(tester), ['Problem 2', 'Problem 1']);
+      expect(find.textContaining('may be out of date'), findsOneWidget);
+      // They are not the answer to anything else.
+      await harness.tap(find.widgetWithText(ChoiceChip, 'Pending'));
+      expect(shown(tester), isEmpty);
+      await harness.tap(find.widgetWithText(ChoiceChip, 'All'));
+      harness.server.offline = false;
+      await harness.tap('Try again');
+      expect(shown(tester), ['Problem 2', 'Problem 1']);
+      expect(find.textContaining('may be out of date'), findsNothing);
+    });
+
+    testWidgets('opens the form', (tester) async {
+      final harness = await Harness.start(tester, name: 'Ann');
+      await harness.tap('Reports');
+      await harness.tap(find.byTooltip('Report a problem'));
+      expect(find.byType(ReportFormScreen), findsOneWidget);
+    });
+  });
+
+  group("One's own reports", () {
+    const page = Scaffold(body: ReportList(mine: true, header: Text('About me')));
+
+    testWidgets('are there, also the rejected ones', (tester) async {
+      final harness = await Harness.start(tester, name: 'Ann');
+      final mine = await addReports(harness.session.client, 2);
+      await (await harness.server.join('Ben')).reportProblem('Not mine');
+      final staff = await harness.server.join('Mo', role: Role.moderator);
+      await staff.setStatus(mine[0].id, ReportStatus.rejected);
+      await harness.openPage(page);
+      expect(find.text('About me'), findsOneWidget);
+      expect(shown(tester), ['Problem 2', 'Problem 1']);
+      expect(find.widgetWithText(StatusChip, 'Rejected'), findsOneWidget);
+    });
+
+    testWidgets('that wait are on top, and can be removed', (tester) async {
+      final harness = await Harness.start(tester, name: 'Ann', offline: true);
+      final outbox = harness.read<Outbox>();
+      for (final name in ['First', 'Second']) {
+        await outbox.send(
+          NewReport(
+            id: '$name-0123456789abcdef',
+            description: name,
+            latitude: 3.1,
+            longitude: 101.6,
+            createdAt: DateTime.now(),
+            photo: onePixel,
+          ),
+        );
+      }
+      await harness.openPage(page);
+      expect(find.text('Waiting to be sent'), findsNWidgets(2));
+      expect(find.text('First'), findsOneWidget);
+      expect(find.text('3.10000, 101.60000'), findsNWidgets(2));
+      await harness.tap(find.byTooltip('Remove this report'));
+      await harness.tap('Cancel');
+      expect(find.text('First'), findsOneWidget);
+      await harness.tap(find.byTooltip('Remove this report'));
+      await harness.tap('Remove');
+      expect(find.text('First'), findsNothing);
+      expect(outbox.waiting.single.description, 'Second');
+      // A pull sends the other one.
+      harness.server.offline = false;
+      await harness.pull();
+      expect(find.text('Waiting to be sent'), findsNothing);
+      expect(shown(tester), ['Second']);
+    });
+
+    testWidgets('that the server refuses say why', (tester) async {
+      final server = UnsteadyServer();
+      final harness = await Harness.start(tester, name: 'Ann', server: server, offline: true);
+      final outbox = harness.read<Outbox>();
+      await outbox.send(
+        NewReport(
+          id: '0123456789abcdef',
+          description: 'Hole',
+          latitude: 3.1,
+          longitude: 101.6,
+          createdAt: DateTime.now(),
+        ),
+      );
+      await harness.openPage(page);
+      server
+        ..offline = false
+        ..refused = 'PUT';
+      await harness.pull();
+      expect(find.text('Not accepted: Not today'), findsOneWidget);
+      expect(find.text('Waiting to be sent'), findsNothing);
+      await harness.tap(find.byTooltip('Remove this report'));
+      await harness.tap('Remove');
+      expect(find.text('Hole'), findsNothing);
+    });
+
+    testWidgets('are there once when only the answer got lost', (tester) async {
+      final server = UnsteadyServer();
+      final harness = await Harness.start(tester, name: 'Ann', server: server);
+      server.lost = 'PUT';
+      final outbox = harness.read<Outbox>();
+      await outbox.send(
+        NewReport(
+          id: '0123456789abcdef',
+          description: 'Hole',
+          latitude: 3.1,
+          longitude: 101.6,
+          createdAt: DateTime.now(),
+        ),
+      );
+      expect(outbox.waiting, hasLength(1));
+      await harness.openPage(page);
+      expect(find.text('Hole'), findsOneWidget);
+      expect(find.text('Waiting to be sent'), findsNothing);
+    });
+
+    testAllSizes('fit', (tester, size, theme) async {
+      final harness = await Harness.start(
+        tester,
+        name: 'Ann',
+        size: size,
+        theme: theme,
+        offline: true,
+      );
+      await harness.read<Outbox>().send(
+        NewReport(
+          id: '0123456789abcdef',
+          description: longText,
+          latitude: 3.1,
+          longitude: 101.6,
+          address: longText,
+          createdAt: DateTime.now(),
+          photo: onePixel,
+        ),
+      );
+      await harness.openPage(page);
+      await harness.scrollTo(find.text('Try again'));
+      harness.server.offline = false;
+      await harness.tap('Try again');
+      expect(find.byType(ReportCard), findsNothing);
+    });
+  });
+
+  group('A vote on a card', () {
+    testWidgets('counts at once, and can be taken back', (tester) async {
+      final server = UnsteadyServer();
+      final harness = await Harness.start(tester, name: 'Ann', server: server);
+      final [report] = await addReports(await server.join('Ben'), 1);
+      await harness.tap('Reports');
+      final wait = server.late['/vote'] = Completer();
+      await tester.tap(find.byTooltip('Vote for this'));
+      await tester.pump();
+      expect(voteButton('1'), findsOneWidget);
+      // Off until the answer is there, so that a second tap does nothing.
+      await tester.tap(find.byTooltip('Take back your vote'));
+      wait.complete();
+      server.late.clear();
+      await harness.settle();
+      expect(voteButton('1'), findsOneWidget);
+      expect((await harness.session.client.report(report.id)).voted, isTrue);
+      await harness.tap(find.byTooltip('Take back your vote'));
+      expect(voteButton('0'), findsOneWidget);
+      expect((await harness.session.client.report(report.id)).voted, isFalse);
+    });
+
+    testWidgets('goes back without a network, and says why', (tester) async {
+      final harness = await Harness.start(tester, name: 'Ann');
+      await addReports(await harness.server.join('Ben'), 1);
+      await harness.tap('Reports');
+      harness.server.offline = true;
+      await harness.tap(find.byTooltip('Vote for this'));
+      expect(voteButton('0'), findsOneWidget);
+      expect(find.textContaining("Can't reach CityFix"), findsOneWidget);
+    });
+
+    testWidgets('on a report that is gone says so and drops it', (tester) async {
+      final harness = await Harness.start(tester, name: 'Ann');
+      final ben = await harness.server.join('Ben');
+      final reports = await addReports(ben, 2);
+      await harness.tap('Reports');
+      await ben.removeReport(reports[1].id);
+      await harness.tap(find.byTooltip('Vote for this'));
+      expect(find.text('This report is no longer there'), findsOneWidget);
+      expect(shown(tester), ['Problem 1']);
+    });
+
+    testWidgets('adds to those of others', (tester) async {
+      final harness = await Harness.start(tester, name: 'Ann');
+      final ben = await harness.server.join('Ben');
+      final [report] = await addReports(ben, 1);
+      await harness.tap('Reports');
+      await ben.vote(report.id, on: true);
+      await (await harness.server.join('Cleo')).vote(report.id, on: true);
+      await harness.tap(find.byTooltip('Vote for this'));
+      expect(voteButton('3'), findsOneWidget);
+    });
+  });
+
+  group('A report', () {
+    testAllSizes('fits', (tester, size, theme) async {
+      final server = TestServer();
+      final other = await server.join('Max');
+      await other.rename(longName);
+      final harness = await Harness.start(
+        tester,
+        name: 'Mo',
+        role: Role.admin,
+        server: server,
+        size: size,
+        theme: theme,
+      );
+      final report = await other.reportProblem(longText, address: longText, photo: onePixel);
+      await harness.session.client.setStatus(report.id, ReportStatus.resolved);
+      await harness.openPage(ReportScreen(id: report.id, report: report));
+      expect(find.textContaining('Resolved on'), findsOneWidget);
+      server.offline = true;
+      await harness.pull();
+      expect(find.textContaining('may be out of date'), findsOneWidget);
+      await harness.scrollTo(find.byType(FlutterMap));
+      await harness.scrollTo(find.text('Try again').last);
+    });
+
+    testWidgets('opens from its card, with what is new about it', (tester) async {
+      final harness = await Harness.start(tester, name: 'Ann');
+      final ben = await harness.server.join('Ben');
+      final report = await ben.reportProblem(longText, address: 'Jalan Ampang', photo: onePixel);
+      await harness.tap('Reports');
+      await ben.vote(report.id, on: true);
+      await harness.tap(find.textContaining('very deep hole'));
+      expect(find.text(longText.trim()), findsOneWidget);
+      expect(find.text('Jalan Ampang'), findsOneWidget);
+      expect(find.text('Ben'), findsOneWidget);
+      await harness.scrollTo(find.text('1 vote'));
+      await harness.tap('1 vote');
+      expect(find.text('2 votes'), findsOneWidget);
+      await tester.pageBack();
+      await harness.settle();
+      expect(voteButton('2'), findsOneWidget);
+    });
+
+    testWidgets('shows its photo and its place in full', (tester) async {
+      final harness = await Harness.start(tester, name: 'Ann');
+      final report = await harness.session.client.reportProblem('Hole', photo: onePixel);
+      await harness.openPage(ReportScreen(id: report.id));
+      await harness.tap(find.bySemanticsLabel('Open the photo'));
+      expect(find.byType(PhotoScreen), findsOneWidget);
+      expect(find.byType(InteractiveViewer), findsOneWidget);
+      await tester.pageBack();
+      await harness.settle();
+      await harness.tap(find.bySemanticsLabel('Open the map'));
+      expect(tester.getSize(find.byType(FlutterMap)).height, greaterThan(600));
+    });
+
+    testWidgets('gets another status from staff, everywhere', (tester) async {
+      final harness = await Harness.start(tester, name: 'Mo', role: Role.moderator);
+      await addReports(await harness.server.join('Ben'), 1);
+      await harness.tap('Reports');
+      await harness.tap('Problem 1');
+      for (final status in ['In progress', 'Rejected', 'Pending', 'Resolved']) {
+        await harness.tap('Change status');
+        await harness.tap(find.widgetWithText(MenuItemButton, status));
+        expect(find.widgetWithText(StatusChip, status), findsOneWidget);
+        expect(
+          find.textContaining('Resolved on'),
+          status == 'Resolved' ? findsOneWidget : findsNothing,
+        );
+      }
+      await tester.pageBack();
+      await harness.settle();
+      expect(find.widgetWithText(StatusChip, 'Resolved'), findsOneWidget);
+    });
+
+    testWidgets('of somebody else can not be changed or deleted', (tester) async {
+      final harness = await Harness.start(tester, name: 'Ann');
+      final [report] = await addReports(await harness.server.join('Ben'), 1);
+      await harness.openPage(ReportScreen(id: report.id));
+      expect(find.text('Problem 1'), findsOneWidget);
+      expect(find.byTooltip('Delete this report'), findsNothing);
+      expect(find.text('Change status'), findsNothing);
+    });
+
+    testWidgets('of the user can be deleted, after a question', (tester) async {
+      final harness = await Harness.start(tester, name: 'Ann');
+      await addReports(harness.session.client, 2);
+      await harness.tap('Reports');
+      await harness.tap('Problem 2');
+      expect(find.text('Change status'), findsNothing);
+      await harness.tap(find.byTooltip('Delete this report'));
+      await harness.tap('Cancel');
+      expect(find.byType(ReportScreen), findsOneWidget);
+      await harness.tap(find.byTooltip('Delete this report'));
+      await harness.tap('Delete');
+      expect(find.byType(ReportScreen), findsNothing);
+      expect(find.text('Report deleted'), findsOneWidget);
+      expect(shown(tester), ['Problem 1']);
+    });
+
+    testWidgets('stays when it can not be deleted', (tester) async {
+      final harness = await Harness.start(tester, name: 'Ann');
+      final [report] = await addReports(harness.session.client, 1);
+      await harness.openPage(ReportScreen(id: report.id));
+      harness.server.offline = true;
+      await harness.tap(find.byTooltip('Delete this report'));
+      await harness.tap('Delete');
+      expect(find.textContaining("Can't reach CityFix"), findsOneWidget);
+      expect(find.byType(ReportScreen), findsOneWidget);
+    });
+
+    testWidgets('that is gone says so, goes back and leaves the list', (tester) async {
+      final harness = await Harness.start(tester, name: 'Ann');
+      final ben = await harness.server.join('Ben');
+      final reports = await addReports(ben, 2);
+      await harness.tap('Reports');
+      await ben.removeReport(reports[1].id);
+      await harness.tap('Problem 2');
+      expect(find.text('This report is no longer there'), findsOneWidget);
+      expect(find.byType(ReportScreen), findsNothing);
+      expect(shown(tester), ['Problem 1']);
+    });
+
+    testWidgets('that goes while something is open above it closes both', (tester) async {
+      final harness = await Harness.start(tester, name: 'Ann');
+      final [report] = await addReports(harness.session.client, 1);
+      await harness.tap('Reports');
+      await harness.tap('Problem 1');
+      await harness.tap(find.byTooltip('Delete this report'));
+      await harness.session.client.removeReport(report.id);
+      harness.read<ReportEvents>().changed();
+      await harness.settle();
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.byType(ReportScreen), findsNothing);
+      expect(find.byType(ReportList), findsOneWidget);
+    });
+
+    testWidgets('that can not be loaded can be tried again', (tester) async {
+      final harness = await Harness.start(tester, name: 'Ann');
+      final [report] = await addReports(await harness.server.join('Ben'), 1);
+      harness.server.offline = true;
+      await harness.openPage(ReportScreen(id: report.id));
+      harness.server.offline = false;
+      await harness.tap('Try again');
+      expect(find.text('Problem 1'), findsOneWidget);
+    });
+  });
+}

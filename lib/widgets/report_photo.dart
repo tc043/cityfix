@@ -33,3 +33,28 @@ class ReportPhoto extends StatelessWidget {
     );
   }
 }
+
+/// The whole photo, to look at closely.
+class PhotoScreen extends StatelessWidget {
+  const PhotoScreen(this.path, {super.key});
+
+  final String path;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Photo')),
+    body: InteractiveViewer(
+      maxScale: 8,
+      child: SizedBox.expand(
+        child: Image.network(
+          '${context.read<Session>().client.photoUrl(path)}',
+          fit: BoxFit.contain,
+          semanticLabel: 'Photo of the problem',
+          loadingBuilder: (_, photo, progress) =>
+              progress == null ? photo : const Center(child: CircularProgressIndicator()),
+          errorBuilder: (_, _, _) => const Center(child: Text("The photo can't be loaded.")),
+        ),
+      ),
+    ),
+  );
+}
