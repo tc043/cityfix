@@ -163,6 +163,7 @@ What they use, in `test/support`:
 | [`test/support/harness.dart`](../../../test/support/harness.dart) | Runs the whole app with the real server and a phone that does as told |
 | [`test/support/real_things.dart`](../../../test/support/real_things.dart) | The real fonts, and photos that can be seen |
 | [`test/support/sizes.dart`](../../../test/support/sizes.dart) | Runs a test on every screen that the app has to work on |
+| [`test/support/contrast.dart`](../../../test/support/contrast.dart) | Measures whether a text can be read on what is behind it |
 | [`test/support/reports.dart`](../../../test/support/reports.dart) | Reports and screens for the tests of the lists |
 | [`test/support/rows.dart`](../../../test/support/rows.dart) | Puts old reports straight into the database |
 | [`test/support/network.dart`](../../../test/support/network.dart) | A network where requests get stuck |
