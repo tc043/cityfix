@@ -1,0 +1,8 @@
+# The image of the server needs no more than these.
+*
+!server
+!shared
+**/.dart_tool
+**/build
+**/test
+**/*.db*
