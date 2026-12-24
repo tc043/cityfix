@@ -210,12 +210,7 @@ class _MapTabState extends State<MapTab> {
     }
     final report = await showPinCard(context, group.pins);
     if (report == null || !mounted) return;
-    await Navigator.push(
-      context,
-      MaterialPageRoute<void>(
-        builder: (_) => ReportScreen(id: report.id, report: report),
-      ),
-    );
+    await Navigator.push(context, ReportScreen.route(report.id, report: report));
   }
 
   @override

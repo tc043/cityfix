@@ -230,6 +230,15 @@ abstract interface class AppTexts implements Texts {
   // (end)
 
   // Links, the map and versions that do not fit.
+  String get copyLink;
+  String get linkCopied;
+
+  /// There is no report in this part of the map with one of these statuses. The user has turned the
+  /// others off.
+  String nothingHereThatIs(Iterable<ReportStatus> statuses);
+
+  /// Only in a browser, where the app is too old.
+  String get loadNewVersion;
   // (end)
 }
 

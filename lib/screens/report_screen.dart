@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:cityfix_shared/cityfix_shared.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
@@ -31,6 +32,15 @@ class ReportScreen extends StatefulWidget {
 
   /// Whether to scroll to the comments at first.
   final bool atComments;
+
+  static String _addressOf(String id) => '/report/$id';
+
+  /// Leads to the page of a report. Its name is the address that a browser shows.
+  static Route<void> route(String id, {Report? report, bool atComments = false}) =>
+      MaterialPageRoute(
+        settings: RouteSettings(name: _addressOf(id)),
+        builder: (_) => ReportScreen(id: id, report: report, atComments: atComments),
+      );
 
   @override
   State<ReportScreen> createState() => _ReportScreenState();
@@ -148,6 +158,29 @@ class _ReportScreenState extends State<ReportScreen> {
     _events.changed(mounted && identical(_report, before) ? report : null, before);
   });
 
+  /// The app for browsers is on the same server.
+  Future<void> _copyLink() async {
+    final link = '${_session.server.resolve('/#${ReportScreen._addressOf(widget.id)}')}';
+    try {
+      await Clipboard.setData(ClipboardData(text: link));
+      if (mounted) showMessage(context, context.texts.linkCopied);
+    } on PlatformException {
+      // Browsers only let pages do this that came with https.
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+          scrollable: true,
+          title: Text(context.texts.copyLink),
+          content: SelectableText(link),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context), child: Text(context.texts.close)),
+          ],
+        ),
+      );
+    }
+  }
+
   Future<void> _delete() async {
     final sure = await confirm(
       context,
@@ -175,6 +208,12 @@ class _ReportScreenState extends State<ReportScreen> {
         title: Text(context.texts.report),
         actions: [
           RefreshButton(onPressed: _loading ? null : _loadAll),
+          if (report != null)
+            IconButton(
+              tooltip: context.texts.copyLink,
+              onPressed: _copyLink,
+              icon: const Icon(Icons.link),
+            ),
           if (report != null && (report.mine || isStaff))
             IconButton(
               tooltip: context.texts.deleteReport,

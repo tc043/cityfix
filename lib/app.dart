@@ -13,6 +13,7 @@ import 'data/outbox.dart';
 import 'data/report_events.dart';
 import 'data/session.dart';
 import 'data/settings.dart';
+import 'screens/addresses.dart';
 import 'screens/home_screen.dart';
 import 'screens/login_screen.dart';
 import 'texts/texts.dart';
@@ -41,11 +42,16 @@ class CityFixApp extends StatefulWidget {
 class _CityFixAppState extends State<CityFixApp> with WidgetsBindingObserver {
   final _messenger = GlobalKey<ScaffoldMessengerState>();
   var _navigator = GlobalKey<NavigatorState>();
+  var _home = GlobalKey<HomeScreenState>();
 
   /// Who is logged in, and whose pages are open. They differ while the login is above the pages.
   String? _owner;
   String? _pagesOf;
   Route<void>? _login;
+
+  /// The address that somebody opened in the browser while nobody was logged in, or before. Whoever
+  /// logs in goes there, but nobody after them.
+  String? _wanted;
   late final AppLifecycleListener _lifecycle;
 
   // What starts to work when the app does, and not when a page first needs it.
@@ -59,6 +65,7 @@ class _CityFixAppState extends State<CityFixApp> with WidgetsBindingObserver {
     super.initState();
     final CityFixApp(:session, :store) = widget;
     _pagesOf = _owner = store.owner = session.owner;
+    _wanted = knownAddress(WidgetsBinding.instance.platformDispatcher.defaultRouteName);
     session.addListener(_sessionChanged);
     _lifecycle = AppLifecycleListener(onShow: _shown);
     _settings = Settings(session.preferences)..addListener(_tellLanguage);
@@ -92,13 +99,14 @@ class _CityFixAppState extends State<CityFixApp> with WidgetsBindingObserver {
   }
 
   /// Another user, or none, gets a new navigator, so that no page, dialog or menu of the last one
-  /// stays open. Nothing happens to it for any other reason: a form would lose what is in it. So if
-  /// it was the server that ended the session, the login opens above the pages, and whoever comes
-  /// back finds them as they were.
+  /// stays open, and no address in the browser says what it was. Nothing happens to it for any other
+  /// reason: a form would lose what is in it. So if it was the server that ended the session, the
+  /// login opens above the pages, and whoever comes back finds them as they were.
   void _sessionChanged() {
     final CityFixApp(:session, :store) = widget;
     final owner = session.owner;
     if (owner == _owner) return;
+    if (_owner != null) _wanted = null;
     _owner = store.owner = owner;
     _messenger.currentState?.clearSnackBars();
     if (session.expired) {
@@ -109,18 +117,84 @@ class _CityFixAppState extends State<CityFixApp> with WidgetsBindingObserver {
     // There is none before the first frame of a new user.
     final navigator = _navigator.currentState;
     if (session.expired && navigator != null) {
-      unawaited(navigator.push(_login = MaterialPageRoute(builder: (_) => const _LoginAbove())));
+      _login = MaterialPageRoute(settings: _top, builder: (_) => const _LoginAbove());
+      unawaited(navigator.push(_login!));
     } else if (owner != null && owner == _pagesOf) {
       navigator!
         ..popUntil((route) => route == _login)
         ..pop();
       _events.changed();
+      if (_wanted case final address?) _go(address);
     } else {
       setState(() {
         _pagesOf = owner;
         _navigator = GlobalKey();
+        _home = GlobalKey();
       });
     }
+  }
+
+  static const _top = RouteSettings(name: HomeScreen.address);
+
+  /// What a new navigator starts with. By itself, it would go to the address that the browser opened
+  /// at first, whoever is logged in by now.
+  List<Route<void>> _firstPages(String _) {
+    final address = _wanted ?? HomeScreen.address;
+    final page = pageAt(address);
+    if (_pagesOf == null) {
+      final isPublic = publicPages.containsKey(address);
+      // It is there now, and not once more after the login.
+      if (isPublic) _wanted = null;
+      return [
+        MaterialPageRoute(
+          // As it is, so that it is still there after a reload.
+          settings: isPublic ? _top : RouteSettings(name: address),
+          builder: (_) => const LoginScreen(),
+        ),
+        if (isPublic) page!,
+      ];
+    }
+    final home = HomeScreen(key: _home, tab: HomeScreen.tabAt(address) ?? 0);
+    return [MaterialPageRoute(settings: _top, builder: (_) => home), ?page];
+  }
+
+  /// Somebody has put another address into the browser while the app is open there.
+  @override
+  Future<bool> didPushRouteInformation(RouteInformation routeInformation) async {
+    final address = knownAddress('${routeInformation.uri}');
+    if (_owner == null && !publicPages.containsKey(address)) {
+      _wanted = address;
+      unawaited(SystemNavigator.routeInformationUpdated(uri: Uri.parse(address)));
+    } else {
+      _go(address);
+    }
+    return true;
+  }
+
+  /// Opens a page above the others. A tab is below all of them, so they close, as if the user went
+  /// back: a form that is not sent yet asks first, and stays open.
+  void _go(String address) {
+    final navigator = _navigator.currentState;
+    if (navigator == null) return;
+    late Route<void> top;
+    void look() => navigator.popUntil((route) {
+      top = route;
+      return true;
+    });
+    look();
+    if (pageAt(address) case final page?) {
+      if (top.settings.name != address) unawaited(navigator.push(page));
+      return;
+    }
+    while (!top.isFirst) {
+      if (top.popDisposition == RoutePopDisposition.doNotPop) {
+        unawaited(navigator.maybePop());
+        return;
+      }
+      navigator.pop();
+      look();
+    }
+    _home.currentState?.open(HomeScreen.tabAt(address)!);
   }
 
   /// While nobody looked, the role of the user may have changed, or the network come back.
@@ -156,7 +230,8 @@ class _CityFixAppState extends State<CityFixApp> with WidgetsBindingObserver {
         dragDevices: PointerDeviceKind.values.toSet(),
       ),
       themeMode: context.select((Settings settings) => settings.themeMode),
-      home: _pagesOf == null ? const LoginScreen() : const HomeScreen(),
+      onGenerateInitialRoutes: _firstPages,
+      onGenerateRoute: (settings) => pageAt(settings.name),
     ),
   );
 }

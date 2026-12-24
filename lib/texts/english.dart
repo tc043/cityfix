@@ -368,5 +368,14 @@ class EnglishAppTexts extends EnglishTexts implements AppTexts {
   // (end)
 
   // Links, the map and versions that do not fit.
+  @override
+  String get copyLink => 'Copy link';
+  @override
+  String get linkCopied => 'Link copied';
+  @override
+  String nothingHereThatIs(Iterable<ReportStatus> statuses) =>
+      'Nothing here is ${statuses.map((one) => status(one).toLowerCase()).join(' or ')}.';
+  @override
+  String get loadNewVersion => 'Load the new version';
   // (end)
 }
