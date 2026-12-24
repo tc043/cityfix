@@ -46,6 +46,10 @@ class _PinCardState extends State<_PinCard> {
       if (mounted && index == _index) setState(() => _report = report);
     } on Exception catch (error) {
       if (!mounted || index != _index) return;
+      if (error is ApiException && error.isLoggedOut) {
+        // The login is above it now, and this card would still ask for it afterwards.
+        return Navigator.of(context).removeRoute(ModalRoute.of(context)!);
+      }
       setState(() => _error = error);
       // It was removed: the pin has to go as well.
       if (error is ApiException) context.read<ReportEvents>().changed();

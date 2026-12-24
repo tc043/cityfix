@@ -141,8 +141,10 @@ class _ReportScreenState extends State<ReportScreen> {
   }
 
   Future<void> _setStatus(ReportStatus status) => _change(() async {
+    final before = _report;
     final report = await _client.setStatus(widget.id, status);
-    _events.changed(report, _report);
+    // If it may have changed meanwhile, the answer can be older than that.
+    _events.changed(mounted && identical(_report, before) ? report : null, before);
   });
 
   Future<void> _delete() async {

@@ -46,7 +46,11 @@ class _NoticesScreenState extends State<NoticesScreen> {
   ]);
 
   void _changed() {
-    setState(_remember);
+    setState(() {
+      _remember();
+      // They also come by themselves, when the network or the user is back.
+      if (_notices.notices != null) _error = null;
+    });
     _markRead();
   }
 

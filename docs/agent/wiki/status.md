@@ -18,7 +18,7 @@ These are the results of 2026-12-24, on x86-64 Linux with Flutter 3.50.4:
 
 | Check, and its part of `tool/check.dart` | Result |
 | --- | --- |
-| Tests of the app (`test-app`) | 440 passed |
+| Tests of the app (`test-app`) | 450 passed |
 | Tests of the server (`test-server`) and of what both use (`test-shared`) | 109 and 19 passed |
 | The server as a program: accounts, a report with a photo, a role, a backup and a start from it (`real`) | passed |
 | The app for browsers builds (`web`) and starts in Chrome without the rest of the internet (`browser`) | passed |

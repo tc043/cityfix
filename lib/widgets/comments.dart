@@ -85,8 +85,10 @@ class _CommentsState extends State<Comments> {
     _showTitle();
   }
 
-  /// One more or less by the user. The page and the lists need not ask the server for that.
+  /// One more or less by the user. The page and the lists need not ask the server for that, unless
+  /// they are just doing so, or the page is closed: then the number may be another one by now.
   void _changeCount(ReportEvents events, int by) {
+    if (!mounted || _pager.loading) return events.changed();
     final report = widget.report;
     _count = report.comments + by;
     events.changed(Report.fromJson({...report.toJson(), 'comments': _count}), report);
@@ -116,7 +118,9 @@ class _CommentsState extends State<Comments> {
       _showTitle();
     } on Exception catch (error) {
       // Below the text, which is still there to be sent again.
-      if (mounted) setState(() => _error = describeError(error));
+      final isLoggedOut = error is ApiException && error.isLoggedOut;
+      // Or the login is above this page now, and says it.
+      if (mounted && !isLoggedOut) setState(() => _error = describeError(error));
       if (error is ApiException) events.changed();
     }
     if (mounted) setState(() => _sending = false);
@@ -145,7 +149,8 @@ class _CommentsState extends State<Comments> {
       failure = error;
     }
     _leaving.remove(comment.id);
-    if (failure == null) _changeCount(events, -1);
+    // The page may have loaded again meanwhile, without it.
+    if (failure == null && _pager.has(comment)) _changeCount(events, -1);
     if (!mounted) return;
     if (failure == null) {
       _pager.remove(comment);
@@ -167,59 +172,63 @@ class _CommentsState extends State<Comments> {
           return Column(
             children: [
               Expanded(
-                child: RefreshIndicator(
-                  onRefresh: widget.onRefresh,
-                  child: CustomScrollView(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    slivers: [
-                      SliverPadding(
-                        padding: sides,
-                        sliver: SliverToBoxAdapter(child: widget.header),
-                      ),
-                      SliverPadding(
-                        padding: sides,
-                        sliver: SliverToBoxAdapter(
-                          child: Padding(
-                            key: _title,
-                            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                            child: Text(
-                              'Comments (${widget.report.comments})',
-                              style: Theme.of(context).textTheme.titleMedium,
-                            ),
-                          ),
-                        ),
-                      ),
-                      if (_pager.items != null && _pager.error != null)
+                // The keyboard goes through all of it, also what is out of view, before the field.
+                child: FocusTraversalGroup(
+                  child: RefreshIndicator(
+                    onRefresh: widget.onRefresh,
+                    child: CustomScrollView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      slivers: [
                         SliverPadding(
-                          padding: sides + const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                          padding: sides,
+                          sliver: SliverToBoxAdapter(child: widget.header),
+                        ),
+                        SliverPadding(
+                          padding: sides,
                           sliver: SliverToBoxAdapter(
-                            child: ProblemLine(
-                              _pager.error!,
-                              onRetry: _pager.loading ? null : _pager.load,
+                            child: Padding(
+                              key: _title,
+                              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                              child: Text(
+                                'Comments (${widget.report.comments})',
+                                style: Theme.of(context).textTheme.titleMedium,
+                              ),
                             ),
                           ),
                         ),
-                      SliverPadding(
-                        padding: sides,
-                        sliver: SliverList.builder(
-                          itemCount: comments.length + 1,
-                          itemBuilder: (context, index) {
-                            if (index == comments.length) {
-                              return PagerEnd(_pager, empty: 'No comments yet.');
-                            }
-                            final comment = comments[index];
-                            return _CommentLine(
-                              comment,
-                              key: ValueKey(comment.id),
-                              mayRemove: comment.mine || isStaff,
-                              onRemove: _leaving.contains(comment.id)
-                                  ? null
-                                  : () => _remove(comment),
-                            );
-                          },
+                        if (_pager.items != null && _pager.error != null)
+                          SliverPadding(
+                            padding:
+                                sides + const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                            sliver: SliverToBoxAdapter(
+                              child: ProblemLine(
+                                _pager.error!,
+                                onRetry: _pager.loading ? null : _pager.load,
+                              ),
+                            ),
+                          ),
+                        SliverPadding(
+                          padding: sides,
+                          sliver: SliverList.builder(
+                            itemCount: comments.length + 1,
+                            itemBuilder: (context, index) {
+                              if (index == comments.length) {
+                                return PagerEnd(_pager, empty: 'No comments yet.');
+                              }
+                              final comment = comments[index];
+                              return _CommentLine(
+                                comment,
+                                key: ValueKey(comment.id),
+                                mayRemove: comment.mine || isStaff,
+                                onRemove: _leaving.contains(comment.id)
+                                    ? null
+                                    : () => _remove(comment),
+                              );
+                            },
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -235,7 +244,13 @@ class _CommentsState extends State<Comments> {
     );
     return ListenableBuilder(
       listenable: _text,
-      builder: (_, page) => UnsavedGuard(unsaved: _text.text.trim().isNotEmpty, child: page!),
+      builder: (_, page) => UnsavedGuard(
+        unsaved: _text.text.trim().isNotEmpty,
+        text: _sending
+            ? 'Your comment is still being sent. If that fails, it will be lost.'
+            : 'What you entered here will be lost.',
+        child: page!,
+      ),
       child: page,
     );
   }

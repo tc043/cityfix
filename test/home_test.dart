@@ -183,6 +183,20 @@ void main() {
     expect(button, findsNothing);
   });
 
+  testWidgets('the keyboard goes through the tabs first, and then through the page', (
+    tester,
+  ) async {
+    final app = await Harness.start(tester, name: 'Ann', size: const Size(1280, 800));
+    final rail = tester.getRect(find.byType(NavigationRail));
+    final inRail = <bool>[];
+    for (var i = 0; i < 6; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await app.settle();
+      inRail.add(rail.contains(FocusManager.instance.primaryFocus!.rect.center));
+    }
+    expect(inRail, [true, true, true, true, false, false]);
+  });
+
   testWidgets('a look around the tabs asks the server a handful of times', (tester) async {
     final server = TestServer();
     await server.join('Ben');

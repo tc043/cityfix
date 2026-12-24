@@ -227,6 +227,41 @@ void main() {
       expect(find.textContaining('log in again'), findsNothing);
     });
 
+    testWidgets('by the server, no page says so any more after the login', (tester) async {
+      final harness = await Harness.start(tester, name: 'Ann');
+      final report = await harness.session.client.reportProblem('Pothole');
+      void end() => harness.server.db.execute('DELETE FROM sessions');
+      Future<void> comeBack() async {
+        expect(find.byType(LoginScreen), findsOneWidget);
+        await harness.login('Ann');
+        expect(find.byType(LoginScreen), findsNothing);
+        expect(find.textContaining('log in again'), findsNothing);
+      }
+
+      await harness.openPage(const NoticesScreen());
+      end();
+      await harness.pull();
+      await comeBack();
+
+      await harness.openPage(ReportScreen(id: report.id));
+      await harness.type('Write a comment', 'Me too');
+      end();
+      await harness.tap(find.byTooltip('Send'));
+      await comeBack();
+      expect(find.text('Me too'), findsOneWidget);
+      await harness.tap(find.byTooltip('Send'));
+      expect(find.text('Comments (1)'), findsOneWidget);
+      await tester.pageBack();
+      await harness.settle();
+      await tester.pageBack();
+      await harness.settle();
+
+      await harness.tap('Map');
+      end();
+      await harness.tap(find.bySemanticsLabel('Report, Pending'));
+      await comeBack();
+    });
+
     testWidgets('with a change of the server, nothing stays open', (tester) async {
       final harness = await startWithOpenPages(tester);
       await harness.session.changeServer(Uri.parse('https://other.test'));

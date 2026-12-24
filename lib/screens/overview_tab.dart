@@ -384,6 +384,7 @@ class _Card extends StatelessWidget {
               spacing: 12,
               children: [
                 Semantics(
+                  container: true,
                   header: true,
                   child: Text(title!, style: Theme.of(context).textTheme.titleMedium),
                 ),

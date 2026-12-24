@@ -304,7 +304,8 @@ void main() {
       await harness.tap(sendButton);
       expect(
         tester.getSemantics(find.text('Please tap the map where the problem is.')),
-        isSemantics(isLiveRegion: true),
+        // And no more than that: the texts below it change with every tap.
+        isSemantics(label: 'Please tap the map where the problem is.', isLiveRegion: true),
       );
       // To tap the map without saying where is to tap its middle.
       tester.semantics.tap(named);
