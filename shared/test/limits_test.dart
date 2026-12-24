@@ -1,0 +1,58 @@
+import 'package:cityfix_shared/cityfix_shared.dart';
+import 'package:test/test.dart';
+
+void main() {
+  test('a text needs something to see, and has a longest length', () {
+    for (final (check, max) in [
+      (checkName, maxNameLength),
+      (checkDescription, maxDescriptionLength),
+      (checkComment, maxCommentLength),
+    ]) {
+      for (final nothing in ['', ' \n\t', '\u200B', ' \u0000\uFEFF\u2060 ']) {
+        expect(check(nothing), startsWith('Please '), reason: nothing);
+      }
+      for (final letter in ['a', 'ü', '😀', '👨‍👩‍👧‍👦', '🏴󠁧󠁢󠁥󠁮󠁧󠁿']) {
+        expect(check(letter * max), isNull, reason: letter);
+        expect(check('  ${letter * max}\n'), isNull, reason: letter);
+        expect(check(letter * (max + 1)), 'Please use at most $max characters', reason: letter);
+      }
+      expect(check('e${'\u0301' * max * 16}'), 'Please use at most $max characters');
+    }
+  });
+
+  test('an email address looks like one', () {
+    for (final good in ['a@b.org', ' ann.marie+city@mail.example.org ', 'ü@exämple.org']) {
+      expect(checkEmail(good), isNull, reason: good);
+    }
+    for (final bad in ['', 'ann', '@b.org', 'a@b', 'a@b.', 'a@@b.org', 'a b@c.org', 'a@b c.org']) {
+      expect(checkEmail(bad), 'Please enter a valid email address', reason: bad);
+    }
+    final longest = '${'a' * (maxEmailLength - 6)}@b.org';
+    expect(checkEmail(longest), isNull);
+    expect(checkEmail('a$longest'), 'This email address is too long');
+  });
+
+  test('a password is not too short, nor longer than bcrypt can take', () {
+    expect(checkPassword('1234567'), contains('at least 8'));
+    expect(checkPassword('12345678'), isNull);
+    expect(checkPassword('a' * 72), isNull);
+    expect(checkPassword('a' * 73), 'This password is too long');
+    expect(checkPassword('é' * 36), isNull);
+    expect(checkPassword('é' * 37), 'This password is too long');
+  });
+
+  test('a place is on the map', () {
+    for (final (latitude, longitude) in [(0, 0), (90, 180), (-90, -180), (3.1, 101.6)]) {
+      expect(checkPlace(latitude.toDouble(), longitude.toDouble()), isNull);
+    }
+    for (final (latitude, longitude) in [
+      (90.1, 0.0),
+      (0.0, -180.1),
+      (double.nan, 0.0),
+      (0.0, double.nan),
+      (double.infinity, 0.0),
+    ]) {
+      expect(checkPlace(latitude, longitude), isNotNull);
+    }
+  });
+}

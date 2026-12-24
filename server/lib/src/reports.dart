@@ -28,9 +28,6 @@ class Reports {
     FROM reports r JOIN users u ON u.id = r.user_id
   ''';
 
-  /// The rejected ones are only for staff and for who reported them.
-  static const _visible = "(r.status != 'rejected' OR r.user_id = ?1 OR ?2)";
-
   Page<Report> list(
     Account user, {
     ReportStatus? status,
@@ -38,22 +35,27 @@ class Reports {
     bool mine = false,
     String? after,
   }) {
+    // Others have no rejected reports but their own.
+    final own = mine || (status == ReportStatus.rejected && !user.role.isStaff);
+    final byVotes = sort == ReportSort.votes;
     // Every page starts after the last report of the one before, so nothing comes twice when
     // others report meanwhile.
-    final from = after == null ? null : _cursor(after);
-    final byVotes = sort == ReportSort.votes;
-    final key = byVotes ? '(r.votes, r.created_at, r.id)' : '(r.created_at, r.id)';
+    final from = after == null ? const <Object>[] : _cursor(after).skip(byVotes ? 0 : 1).toList();
+    final order = [if (byVotes) 'r.votes', 'r.created_at', 'r.id'];
+    final conditions = [
+      if (own) 'r.user_id = ?1',
+      if (status != null) "r.status = '${status.code}'",
+      if (status == null && !mine) "r.status != 'rejected'",
+      if (after != null) '(${order.join(', ')}) < (${byVotes ? '?2, ?3, ?4' : '?2, ?3'})',
+    ];
     final rows = db.select(
       '''
       $_select
-      WHERE $_visible
-        AND (?3 IS NULL OR r.status = ?3)
-        AND ${mine ? 'r.user_id = ?1' : "(?3 IS NOT NULL OR r.status != 'rejected')"}
-        ${from == null ? '' : 'AND $key < ${byVotes ? '(?5, ?6, ?7)' : '(?6, ?7)'} AND ?5 >= 0'}
-      ORDER BY ${byVotes ? 'r.votes DESC, ' : ''}r.created_at DESC, r.id DESC
-      LIMIT ?4
+      WHERE ${conditions.join(' AND ')}
+      ORDER BY ${order.map((column) => '$column DESC').join(', ')}
+      LIMIT ${pageLength + 1}
       ''',
-      [user.id, user.role.isStaff ? 1 : 0, status?.code, pageLength + 1, ...?from],
+      [user.id, ...from],
     );
     final reports = [for (final row in rows.take(pageLength)) _report(row)];
     final last = rows.length > pageLength ? rows[pageLength - 1] : null;
@@ -95,14 +97,16 @@ class Reports {
     ];
   }
 
+  /// Everything that is about one report goes through here. A rejected one is only there for staff
+  /// and for who reported it.
   Report one(Account user, String id) {
-    final row = db.first('$_select WHERE r.id = ?3 AND $_visible', [
-      user.id,
-      user.role.isStaff ? 1 : 0,
-      id,
-    ]);
-    if (row == null) throw const Refused.missing('report');
-    return _report(row);
+    final row = db.first('$_select WHERE r.id = ?2', [user.id, id]);
+    final report = row == null ? null : _report(row);
+    if (report == null ||
+        (report.status == ReportStatus.rejected && !report.mine && !user.role.isStaff)) {
+      throw const Refused.missing('report');
+    }
+    return report;
   }
 
   /// Adds a report. If the user sent it before, it stays as it is.
@@ -128,7 +132,8 @@ class Reports {
         createdAt == null || createdAt.isAfter(now) || now.difference(createdAt) > longestWait
         ? now
         : createdAt;
-    final place = address?.trim() ?? '';
+    // Nobody typed the address, so one that is too long is cut.
+    final place = String.fromCharCodes((address?.trim() ?? '').runes.take(maxAddressLength));
     db.transaction(() {
       final before = db.first('SELECT user_id FROM reports WHERE id = ?', [id]);
       if (before != null) {
@@ -146,7 +151,7 @@ class Reports {
           description.trim(),
           latitude,
           longitude,
-          place.isEmpty ? null : place.substring(0, place.length.clamp(0, maxAddressLength)),
+          place.isEmpty ? null : place,
           photo == null ? null : addPhoto(db, photo),
           time.millisecondsSinceEpoch,
         ],
