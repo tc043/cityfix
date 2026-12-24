@@ -18,10 +18,28 @@ JSON over HTTP. `shared/lib/src/client.dart` asks, `server/lib/src/api.dart` ans
   | 409 | It is taken: the email, or the ID of the report |
   | 413 | Too large |
   | 429 | Too many tries: wait |
+  | 503 | Very busy: try again in a minute |
 
 - Times are ISO 8601 in UTC. Photos are sent as base64 and come back as a path, such as `/photos/ID`.
 - A list gives `next` if there is more. Send it as `after` to get the next page.
 - Whoever changes something gets the whole new state of it back.
+- An answer is always a JSON object, `{}` if there is nothing to say. Anything else is not from CityFix, and
+  the client treats it like no network.
+
+## How much and how often
+
+How long a text may be is in `shared/lib/src/limits.dart`, in characters as people count them. A photo is a
+JPEG, PNG or WebP of at most 5 MB, and at most 4096 pixels on its longer side.
+
+| What | At most |
+| --- | --- |
+| Wrong passwords at the login, for one account from one address | 10 in 15 minutes |
+| Wrong passwords at the login, from one address | 100 in 15 minutes |
+| Wrong passwords when changing it, for one user | 10 in 15 minutes |
+| New accounts from one address | 30 in 15 minutes |
+| Reports, comments and avatars of one user | 200, 500 and 50 in a day |
+| Devices on which a user is logged in | 20. One more logs out the one that was not used for longest |
+| Days that a user stays logged in without using the app | 90 |
 
 ## Accounts
 
@@ -55,6 +73,9 @@ A report is `pending`, `in_progress`, `resolved` or `rejected`. Only who reporte
 | `GET /api/reports/ID/comments?after=` | `comments`, `next`, newest first |
 | `POST /api/reports/ID/comments` with `text` | comment |
 | `DELETE /api/comments/ID` | Its author and staff can do this |
+
+The pages of a list fit together while others report. Only by votes, a report that gets or loses one
+meanwhile can come twice or not at all.
 
 A report may have waited on a phone without a network, so `createdAt` can be up to 30 days ago. One that
 is older or in the future counts from when it arrives.

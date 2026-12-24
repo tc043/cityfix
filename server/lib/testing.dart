@@ -10,15 +10,29 @@ import 'cityfix_server.dart';
 
 /// The real server, with its data in memory.
 class TestServer {
-  TestServer({DateTime Function()? now}) : db = openDatabase() {
-    final accounts = Accounts(db, passwords: const Passwords.forTests(), now: now);
-    _handler = cityFixHandler(db, accounts: accounts, now: now);
+  TestServer({
+    DateTime Function()? now,
+    Passwords passwords = const Passwords.forTests(),
+    String? web,
+    bool behindProxy = false,
+    Database? db,
+  }) : db = db ?? openDatabase() {
+    final accounts = Accounts(this.db, passwords: passwords, now: now);
+    handler = cityFixHandler(
+      this.db,
+      accounts: accounts,
+      now: now,
+      web: web,
+      behindProxy: behindProxy,
+    );
   }
 
   static final address = Uri.parse('http://cityfix.test');
 
   final Database db;
-  late final shelf.Handler _handler;
+
+  /// What answers.
+  late final shelf.Handler handler;
 
   /// Whether nothing gets through, as without a network.
   bool offline = false;
@@ -57,7 +71,7 @@ class _HandlerClient extends http.BaseClient {
       ifAbsent: () => 1,
     );
     final body = await request.finalize().toBytes();
-    final response = await server._handler(
+    final response = await server.handler(
       shelf.Request(request.method, request.url, headers: request.headers, body: body),
     );
     return http.StreamedResponse(

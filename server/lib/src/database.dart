@@ -1,5 +1,7 @@
 import 'package:sqlite3/sqlite3.dart';
 
+import 'errors.dart';
+
 /// Each entry takes the database one version further. Never change one that is on `main`: add
 /// another, or the files that people have are left behind.
 const _versions = [
@@ -19,6 +21,7 @@ const _versions = [
     avatar TEXT REFERENCES photos ON DELETE SET NULL,
     created_at INTEGER NOT NULL
   ) STRICT;
+  CREATE INDEX users_by_avatar ON users (avatar) WHERE avatar IS NOT NULL;
 
   CREATE TABLE sessions (
     token TEXT PRIMARY KEY,
@@ -47,14 +50,17 @@ const _versions = [
   CREATE INDEX reports_by_votes ON reports (votes, created_at, id);
   CREATE INDEX reports_by_user ON reports (user_id, created_at, id);
   CREATE INDEX reports_by_resolved ON reports (resolved_at) WHERE resolved_at IS NOT NULL;
-  CREATE INDEX reports_by_place ON reports (latitude, longitude);
+  CREATE INDEX reports_by_status ON reports (status, created_at, id);
+  CREATE INDEX reports_by_status_and_votes ON reports (status, votes, created_at, id);
+  -- With all that a pin needs, or each would have to be looked up.
+  CREATE INDEX reports_by_place ON reports (latitude, longitude, status, created_at, id);
+  CREATE INDEX reports_by_photo ON reports (photo) WHERE photo IS NOT NULL;
 
   CREATE TABLE votes (
     report_id TEXT NOT NULL REFERENCES reports ON DELETE CASCADE,
     user_id TEXT NOT NULL REFERENCES users ON DELETE CASCADE,
     PRIMARY KEY (report_id, user_id)
   ) STRICT, WITHOUT ROWID;
-  CREATE INDEX votes_by_user ON votes (user_id);
 
   CREATE TABLE comments (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -64,7 +70,6 @@ const _versions = [
     created_at INTEGER NOT NULL
   ) STRICT;
   CREATE INDEX comments_by_report ON comments (report_id, id);
-  CREATE INDEX comments_by_user ON comments (user_id);
 
   -- What the author of a report is told: it has a new status, or a comment.
   CREATE TABLE notices (
@@ -110,28 +115,51 @@ const _versions = [
 ];
 
 /// Opens the file at [path], or a database in memory without one, and brings it up to date.
-Database openDatabase([String? path]) {
-  final db = path == null ? sqlite3.openInMemory() : sqlite3.open(path);
+Database openDatabase([String? path]) => _open(path, update: true);
+
+/// Opens the file at [path], and leaves an old one as it is.
+Database openAsItIs(String path) => _open(path, update: false);
+
+Database _open(String? path, {required bool update}) {
+  Database? db;
   try {
+    db = path == null ? sqlite3.openInMemory() : sqlite3.open(path);
     // The command line may change something while the server runs.
     db.execute('PRAGMA busy_timeout = 5000');
     db.execute('PRAGMA journal_mode = WAL');
     db.execute('PRAGMA foreign_keys = ON');
-    final version = db.userVersion;
-    if (version > _versions.length) {
-      throw StateError('A newer CityFix wrote $path. Please update the server.');
-    }
-    for (var next = version; next < _versions.length; next++) {
-      db.transaction(() {
-        db.execute(_versions[next]);
-        db.userVersion = next + 1;
-      });
-    }
+    if (update) _update(db, path);
     return db;
-  } catch (_) {
-    db.close();
+  } on SqliteException catch (error) {
+    db?.close();
+    throw Problem(switch (error.resultCode) {
+      SqlError.SQLITE_CANTOPEN => "Can't open $path. Is its folder there, and may you write in it?",
+      SqlError.SQLITE_NOTADB => '$path is not a database.',
+      SqlError.SQLITE_READONLY => "Can't write to $path.",
+      _ => "Can't open $path: ${error.message}",
+    });
+  } on Problem {
+    db?.close();
     rethrow;
   }
+}
+
+void _update(Database db, String? path) {
+  if (db.userVersion == _versions.length) return;
+  // Two programs may open a new file at the same moment, so look only when the other is done.
+  db.transaction(() {
+    final version = db.userVersion;
+    if (version > _versions.length) {
+      throw Problem('A newer CityFix has used $path. Please update this one.');
+    }
+    if (version == 0 && db.first('SELECT 1 FROM sqlite_schema') != null) {
+      throw Problem('$path belongs to another program.');
+    }
+    for (final sql in _versions.skip(version)) {
+      db.execute(sql);
+    }
+    db.userVersion = _versions.length;
+  });
 }
 
 extension Transactions on Database {
@@ -143,7 +171,8 @@ extension Transactions on Database {
       execute('COMMIT');
       return result;
     } catch (_) {
-      execute('ROLLBACK');
+      // When the disk is full, SQLite has done this already.
+      if (!autocommit) execute('ROLLBACK');
       rethrow;
     }
   }
