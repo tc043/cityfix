@@ -5,7 +5,7 @@ sources:
   - resource: index.md
 generated:
   by: "claude-code"
-  at: "2026-12-23T17:12:00+00:00"
+  at: "2026-12-24T02:20:00+00:00"
 verified: []
 status: draft
 ---
@@ -14,7 +14,7 @@ status: draft
 
 One line for each change to the project that changed the wiki, newest first. Git has the details.
 
-## 2026-12-23
+## 2026-12-24
 
 - Created the wiki and [the decisions](../../decisions.md).
 - Added [`tool/check.dart`](../../../tool/check.dart), which checks everything, and the GitHub workflow.

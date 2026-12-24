@@ -34,9 +34,9 @@ It costs: `shared/` can't use anything of Flutter.
 ## D-4. The phone makes up the ID of a report
 
 A report may be sent twice: when the answer is lost, or when it waited for a network. The ID is made with the
-report, so the second time gives the one that is there. It is 128 random bits, so two never meet.
+report, so the second time gives the one that is there. It is 128 random bits, so two are never the same.
 
-It costs: the server has to refuse an ID that somebody else used.
+It costs: the server has to refuse an ID that somebody else has used.
 
 ## D-5. Photos are in the database
 
@@ -95,7 +95,7 @@ One address does for both, so the server need not let pages of other sites in (C
 from the server too, and not from Google.
 
 It costs: `flutter run -d chrome` can't talk to a server, because it comes from another address: build the app
-and open it from the server. In a browser, nothing is kept for later without a network. For letters that
+and open it from the server. In a browser, a report can't wait for a network: the form says so and stays open. For letters that
 Roboto lacks, such as Chinese ones or emoji, Flutter still asks `fonts.gstatic.com` for a font.
 
 ## D-11. Maps from OpenStreetMap

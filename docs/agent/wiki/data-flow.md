@@ -7,7 +7,7 @@ sources:
   - resource: ../../../shared/lib/src/client.dart
 generated:
   by: "claude-code"
-  at: "2026-12-23T17:12:00+00:00"
+  at: "2026-12-24T02:20:00+00:00"
 verified: []
 status: draft
 ---
@@ -22,28 +22,33 @@ status: draft
    into it.
 2. **The report** is a `NewReport` ([`models.dart`](../../../shared/lib/src/models.dart)). `Outbox.newId` makes
    its ID on the phone ([D-4](../../decisions.md#d-4-the-phone-makes-up-the-id-of-a-report)).
-3. **The outbox** ([`outbox.dart`](../../../lib/data/outbox.dart)) sends it with
-   [`CityFixClient`](../../../shared/lib/src/client.dart): `PUT /api/reports/ID`, the photo as base64.
+3. **The outbox** ([`outbox.dart`](../../../lib/data/outbox.dart)) first puts it into
+   [`LocalStore`](../../../lib/data/local_store.dart), a SQLite file on the phone, in case the app is closed
+   meanwhile. Then it sends it with [`CityFixClient`](../../../shared/lib/src/client.dart):
+   `PUT /api/reports/ID`, the photo as base64.
 4. **The server** looks up who it is by the token ([`accounts.dart`](../../../server/lib/src/accounts.dart)),
    checks everything again and saves the report and the photo in one step
    ([`reports.dart`](../../../server/lib/src/reports.dart), [`photos.dart`](../../../server/lib/src/photos.dart)).
    A report with an ID that is there already is not added again.
-5. **The answer** is the report as it is now. The outbox tells
+5. **The answer** is the report as it is now. The outbox takes it out of the phone's file and tells
    [`ReportEvents`](../../../lib/data/report_events.dart), and the lists, the map and the numbers load again.
 
 ## Without a network
 
-- `CityFixClient` ends every call in time, with an `OfflineException` if nobody answered. The outbox then puts
-  the report into [`LocalStore`](../../../lib/data/local_store_sqlite.dart), a SQLite file on the phone, by
-  user. It tries again every minute while the app is open, and when the app starts or the user logs in.
+- `CityFixClient` ends every call in time, with an `OfflineException` if nobody answered. The report then
+  stays in the phone's file, and is on top of the user's own reports. The outbox tries again every minute,
+  when the app starts or comes back to the front, and after a login.
 - The ID and the time are those of the first try. So a report whose answer got lost is not there twice, and it
   counts from when it was made, up to 30 days back.
-- If the server refuses a report, the user is told, and it is not kept to be sent.
+- A report waits for the user who wrote it and the server it was meant for. While somebody else is logged in,
+  nobody sees or sends it.
+- If the server refuses a new report, the form says why, and nothing is kept. If it refuses one that waited,
+  the report stays on the phone with the reason, until the user removes it.
 - The app opens with the account that [`Session`](../../../lib/data/session.dart) keeps, and shows the reports
   that the list showed last.
 - Votes, comments and a new status are not kept for later: they need a network.
-- In a browser there is no such file ([`local_store_none.dart`](../../../lib/data/local_store_none.dart)): what
-  waits is gone when the page is closed.
+- In a browser there is no such file ([`no_store.dart`](../../../lib/data/no_store.dart)). Without a network,
+  the form says so and keeps what is in it.
 
 ## Back to the phone
 

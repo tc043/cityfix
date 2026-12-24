@@ -30,8 +30,11 @@ class Part {
   final Set<String> after;
 }
 
-// They start in this order, the longest first.
+// They start in this order: what takes a second, and then the longest first.
 const _parts = [
+  Part('format', 'dart format has nothing to change', _format),
+  Part('tree', 'no Firebase and no keys in the files', _tree),
+  Part('docs', 'the links and paths in the documents lead somewhere', _docs),
   Part('test-app', 'flutter test', _testApp, cores: 2),
   Part('web', 'the app for browsers builds, and has all it needs with it', _web, cores: 2),
   Part('browser', 'that app starts in Chrome, from the real server', _browser, after: {'web'}),
@@ -39,9 +42,6 @@ const _parts = [
   Part('test-server', 'dart test in server/', _testServer),
   Part('test-shared', 'dart test in shared/', _testShared),
   Part('real', 'the server as a program: users, a report, a restart, a backup', _real),
-  Part('format', 'dart format has nothing to change', _format),
-  Part('tree', 'no Firebase and no keys in the files', _tree),
-  Part('docs', 'the links and paths in the documents lead somewhere', _docs),
   Part(
     'android',
     'the app for Android builds and asks for no more than it should',
@@ -263,13 +263,17 @@ Future<String> _analyze() async {
   return '${_packages.length} packages';
 }
 
-Future<String> _testApp() async => _passed(await _run(_flutter, ['test', '--no-pub']));
+/// Without what the tests that pass print, or nobody finds the others.
+const _quiet = ['--reporter', 'failures-only'];
 
-Future<String> _testServer() async => _passed(await _run(_dart, ['test'], folder: 'server'));
+Future<String> _testApp() async => _passed(await _run(_flutter, ['test', '--no-pub', ..._quiet]));
+
+Future<String> _testServer() async =>
+    _passed(await _run(_dart, ['test', ..._quiet], folder: 'server'));
 
 Future<String> _testShared() async {
   if (!Directory('$_root/shared/test').existsSync()) throw const Skipped('it has no tests');
-  return _passed(await _run(_dart, ['test'], folder: 'shared'));
+  return _passed(await _run(_dart, ['test', ..._quiet], folder: 'shared'));
 }
 
 String _passed(String output) {

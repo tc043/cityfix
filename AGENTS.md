@@ -7,7 +7,7 @@ here in the same change.
 
 - Where things are, and what the last checks gave: [`docs/agent/wiki/index.md`](docs/agent/wiki/index.md).
 - Why it is built this way: [`docs/decisions.md`](docs/decisions.md).
-- Run and build it: [`README.md`](README.md).
+- Try it and build the app: [`README.md`](README.md). Run the server: [`server/README.md`](server/README.md).
 
 ## The three parts
 
@@ -22,13 +22,15 @@ here in the same change.
 
 - Whether something is allowed or valid is decided on the server. The app checks as well only to tell the
   user sooner, with the functions in `shared/lib/src/limits.dart`.
-- Never change a version of the database in `server/lib/src/database.dart` that is on `main`: add one.
+- Never change a version of a database that is on `main`, add one: there are files with the old one. The
+  server's are in `server/lib/src/database.dart`, the phone's in `lib/data/sqlite_store.dart`.
 - Every fix and every feature comes with a test. App tests go through `test/support/harness.dart`, which
   runs the whole app against the real server in memory. Test what the user sees, not how it is built.
 - Nothing before `runApp` may wait for the network, and every page needs a way on when there is none.
 - No secrets in the repo, not even for a minute: git keeps them.
 - A choice that someone could reasonably undo goes into [decisions](docs/decisions.md), and a new file into
   the [code map](docs/agent/wiki/code-map.md).
+- What changes between the app and the server also goes into [`docs/api.md`](docs/api.md).
 - A new permission goes into the texts in `ios/Runner/Info.plist` and `macos/Runner/Info.plist` too, and
   one for Android into `_permissions` in `tool/check.dart`.
 - Never hand-edit the icons in `android`, `ios`, `macos`, `web` and `windows`: `dart run tool/icons.dart`
