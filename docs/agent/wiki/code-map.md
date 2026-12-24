@@ -21,14 +21,17 @@ status: draft
 | Path | What it is |
 | --- | --- |
 | [`lib/`](../../../lib/) | The Flutter app |
-| [`server/`](../../../server/) | The server and its command line. [How to run it](../../../server/README.md), also with the `Dockerfile` |
+| [`server/`](../../../server/) | The server and its command line. [How to run it](../../../server/README.md), also with Docker: the `Dockerfile` makes the image, and `compose.yaml` puts HTTPS in front |
 | [`shared/`](../../../shared/) | The data, the limits and the client, for both |
 | [`test/`](../../../test/) | The tests of the app. The others are in `server/test` and `shared/test` |
-| [`tool/`](../../../tool/) | The checks, and what makes the icons |
+| [`integration_test/`](../../../integration_test/) | The whole app on a real device, with a real server |
+| [`tool/`](../../../tool/) | The checks, and what makes the icons and the files to download |
 | [`docs/`](../../../docs/) | [The API](../../api.md), [the decisions](../../decisions.md) and this wiki |
 | [`assets/images/`](../../../assets/images/) | The logo, in the app and for the icons |
 | `android/`, `ios/`, `macos/`, `web/`, `windows/`, `linux/` | What Flutter makes for each platform, with our names, texts, permissions and icons. The key for Android is in `android/key.properties`, not in git |
 | [`.github/workflows/check.yml`](../../../.github/workflows/check.yml) | Runs the checks on GitHub |
+| [`.github/workflows/builds.yml`](../../../.github/workflows/builds.yml) | Builds the app for every system, and tries it on an Android phone and with Docker |
+| [`.github/workflows/release.yml`](../../../.github/workflows/release.yml) | Makes a release with files to download out of a tag |
 
 ## The app
 
@@ -162,6 +165,8 @@ Of the app, against the real server in memory:
 | [`test/data/photo_test.dart`](../../../test/data/photo_test.dart) | How photos are made smaller |
 | [`test/data/session_test.dart`](../../../test/data/session_test.dart) | Who is logged in, also if answers come late |
 
+On a real device, with a server that runs: [`integration_test/app_test.dart`](../../../integration_test/app_test.dart).
+
 What they use, in `test/support`:
 
 | File | What it is |
@@ -200,4 +205,7 @@ Of the server and of what both use:
 | --- | --- |
 | [`tool/check.dart`](../../../tool/check.dart) | Checks everything, also on GitHub |
 | [`tool/try_server.dart`](../../../tool/try_server.dart) | A part of it: uses a running server over the network |
+| [`tool/phone.dart`](../../../tool/phone.dart) | Tries the app on an Android emulator, also when Android closes it before a report was sent |
+| [`tool/package.dart`](../../../tool/package.dart) | Builds the app and the server for a system, and packs them to download |
+| [`tool/get_flutter.sh`](../../../tool/get_flutter.sh) | Gets the Flutter that all of this is built with |
 | [`tool/icons.dart`](../../../tool/icons.dart) | Makes the icons of all platforms from the logo |

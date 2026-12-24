@@ -16,6 +16,9 @@ dart test
 
 ## Run it
 
+[A release](https://github.com/tc043/cityfix/releases) has the program for Linux, with the app for browsers in `web`.
+To make the program yourself:
+
 ```sh
 dart build cli --output out                       # makes out/bundle: take the whole folder along
 sudo install -d -m 700 -o "$USER" /var/lib/cityfix /backups    # only for the user that runs it
@@ -63,16 +66,29 @@ cityfix_server --data /var/lib/cityfix/cityfix.db serve --host 127.0.0.1 --behin
 
 ### With Docker
 
-From the folder above:
+This is all it takes on a computer with [Docker](https://docs.docker.com/engine/install/) 27 or later, whose ports 80
+and 443 are open and that the name leads to. `compose.yaml` builds the server with the app for browsers in it, and
+puts Caddy in front, which does the HTTPS.
 
 ```sh
-docker build -f server/Dockerfile -t cityfix .
-docker run -d --name cityfix --restart unless-stopped -p 127.0.0.1:8080:8080 -v cityfix:/data \
-  cityfix serve --behind-proxy
-docker exec cityfix cityfix_server role ann@example.org admin
+git clone https://github.com/tc043/cityfix.git
+cd cityfix/server
+echo DOMAIN=cityfix.example.org > .env
+docker compose up -d                                                    # the first time, it builds for some minutes
+docker compose exec cityfix cityfix_server role ann@example.org admin    # once Ann has registered in the app
 ```
 
-The image has no app for browsers. To add it, mount it: `-v "$PWD/build/web:/web:ro"` and `serve --web /web`.
+- With `DOMAIN=localhost`, you can try it on your own computer. The browser warns, since nobody but Caddy has signed
+  the certificate.
+- `docker compose exec cityfix cityfix_server` is `cityfix_server --data FILE` for everything in
+  [Look after it](#look-after-it).
+- To build, it needs about 4 GB of free disk. `docker builder prune` gives most of that back.
+- If the kernel has no IPv6, take the last lines out of `compose.yaml`: `networks` and what is below it.
+- **In an office network** without HTTPS, only the server is enough. In the folder above:
+  ```sh
+  docker build -f server/Dockerfile -t cityfix .
+  docker run -d --name cityfix --restart unless-stopped -p 8080:8080 -v cityfix:/data cityfix
+  ```
 
 ## Look after it
 
@@ -93,16 +109,20 @@ cityfix_server --data FILE backup /backups/2026-05-20.db   # not a copy by hand:
   after a quarter of an hour.
 - **`remove`** takes the account with its reports, photos, comments and votes, for good. Older backups still
   have them.
-- **Backup with Docker**: the program can only write to `/data`, so take the file from there. This follows
-  from the `Dockerfile`; it has not been tried.
+- **Backup with Docker**: the program writes to `/backups`, which is a volume. This copies what is there:
   ```sh
-  docker exec cityfix cityfix_server backup /data/2026-05-20.db
-  docker cp cityfix:/data/2026-05-20.db /backups/
-  docker exec cityfix rm /data/2026-05-20.db
+  docker compose exec cityfix cityfix_server backup /backups/2026-05-20.db
+  docker compose cp cityfix:/backups .
   ```
 - **Restore**: stop the server, move `FILE`, `FILE-wal` and `FILE-shm` away, copy the backup to `FILE`, start
   the server.
+- **Restore with Docker**:
+  ```sh
+  docker compose stop cityfix
+  docker compose run --rm --entrypoint sh cityfix -c 'rm /data/cityfix.db* && cp /backups/2026-05-20.db /data/cityfix.db'
+  docker compose start cityfix
+  ```
 - **Update**: back up, replace the program, start it. It brings the file up to date by itself, and an older
-  program can't open it any more.
+  program can't open it any more. With Docker: `git pull` and `docker compose up -d --build`.
 - `GET /api/health` answers `{"ok":true}` as long as the server can read the database. When the disk is full,
   people can still read, but not log in or write.

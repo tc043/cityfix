@@ -1,11 +1,12 @@
 // Checks the whole repository: the app, the server, what they share, and the documents.
 //
-//     dart tool/check.dart                  everything but Android, in a few minutes
+//     dart tool/check.dart                  everything but Android and Docker, in a few minutes
 //     dart tool/check.dart --android        that too
 //     dart tool/check.dart analyze docs     only these parts
 //     dart tool/check.dart --list           what the parts are
 //
-// It needs Flutter and git, and nothing from pub.dev for itself. "browser" needs Chrome as well.
+// It needs Flutter and git, and nothing from pub.dev for itself. "browser" needs Chrome as well, and
+// "docker" the ports 80 and 443.
 // A part whose tools are missing is skipped, or fails if it was named. The parts run at the same
 // time as far as the processors allow.
 import 'dart:async';
@@ -49,13 +50,23 @@ const _parts = [
     cores: 4,
     after: {'test-app', 'web'},
   ),
+  Part(
+    'docker',
+    'the server with Docker and HTTPS, as server/README.md says: a restart, a backup, and back',
+    _docker,
+    cores: 4,
+    after: {'test-app', 'web'},
+  ),
 ];
 
-/// Only with `--android`, or if it is named.
-const _onlyIfAsked = {'android'};
+/// `--android` adds the first. Otherwise, they only run if they are named.
+const _onlyIfAsked = {'android', 'docker'};
 
 const _packages = ['.', 'server', 'shared'];
-const _code = ['lib', 'server', 'shared', 'test', 'tool'];
+const _code = ['integration_test', 'lib', 'server', 'shared', 'test', 'tool'];
+
+/// Never another one: docs/decisions.md, D-17.
+const _appId = 'io.github.tc043.cityfix';
 
 /// What the app may ask an Android phone for.
 const _permissions = {
@@ -98,7 +109,7 @@ Future<void> main(List<String> arguments) async {
   }
   if (options.contains('--list')) {
     for (final part in _parts) {
-      final note = _onlyIfAsked.contains(part.name) ? '. Only with --android' : '';
+      final note = _onlyIfAsked.contains(part.name) ? '. Only if it is named' : '';
       stdout.writeln('${part.name.padRight(12)}${part.about}$note');
     }
     return;
@@ -192,13 +203,14 @@ Future<String> _run(
   String program,
   List<String> arguments, {
   String folder = '.',
+  Map<String, String> environment = const {},
   Duration limit = const Duration(minutes: 10),
 }) async {
   final process = await Process.start(
     program,
     arguments,
     workingDirectory: '$_root/$folder',
-    environment: const {'CI': 'true'},
+    environment: {'CI': 'true', ...environment},
     runInShell: Platform.isWindows,
   );
   unawaited(process.stdin.close());
@@ -514,6 +526,7 @@ Future<String> _android() async {
       .whereType<File>()
       .firstWhere((file) => file.path.endsWith('AndroidManifest.xml'))
       .readAsStringSync();
+  if (!manifest.contains('package="$_appId"')) throw const Failed('Its ID is not $_appId.');
   final asks = {
     for (final found in RegExp(
       r'<uses-permission\S*\s[^>]*?android:name="([^"]+)"',
@@ -527,6 +540,84 @@ Future<String> _android() async {
   if (less.isNotEmpty) throw Failed('It does not ask for ${less.join(', ')}');
   final apk = File('$_root/build/app/outputs/flutter-apk/app-debug.apk');
   return '${(apk.lengthSync() / 1e6).toStringAsFixed(0)} MB, and ${asks.length} permissions';
+}
+
+/// Everything has a name of its own here, so that a server that runs on this computer is left alone.
+Future<String> _docker() async {
+  Future<String> compose(List<String> words) => _run(
+    'docker',
+    ['compose', '--project-name', 'cityfix-check', ...words],
+    folder: 'server',
+    environment: const {'DOMAIN': 'localhost'},
+    limit: const Duration(minutes: 30),
+  );
+  Future<String> server(List<String> words) =>
+      compose(['exec', '-T', 'cityfix', 'cityfix_server', ...words]);
+  // Nobody gives a certificate for localhost, so Caddy signs it itself, with this.
+  final signedBy = '${_work.path}/caddy.crt';
+  Future<String> client(String step) async {
+    await _untilHttps(signedBy);
+    return _run(_dart, [
+      ...['--root-certs-file=$signedBy', 'tool/try_server.dart', 'https://localhost', step],
+    ]);
+  }
+
+  try {
+    await compose(['version']);
+  } on ProcessException {
+    throw const Skipped('there is no Docker');
+  }
+  try {
+    await compose(['up', '--detach', '--build']);
+    const certificate = 'caddy:/data/caddy/pki/authorities/local/root.crt';
+    await _until('Caddy has made a certificate', () async {
+      await compose(['cp', certificate, signedBy]);
+    });
+    await client('before');
+    await server(['role', 'mod@example.org', 'moderator']);
+    await server(['backup', '/backups/copy.db']);
+    await compose(['restart']);
+    final found = await client('after');
+    // What "after" did is not in the backup, so it finds everything as it was before.
+    await compose(['stop', 'cityfix']);
+    const back = 'rm /data/cityfix.db* && cp /backups/copy.db /data/cityfix.db';
+    await compose(['run', '--rm', '--entrypoint', 'sh', 'cityfix', '-c', back]);
+    await compose(['start', 'cityfix']);
+    await client('after');
+    await compose(['cp', 'cityfix:/backups', '${_work.path}/backups']);
+    if (!File('${_work.path}/backups/copy.db').existsSync()) throw const Failed('No backup.');
+    return found.trim();
+  } on Failed catch (problem) {
+    final logs = await compose(['logs', '--no-color', '--tail', '30']);
+    throw Failed('$problem\n${_useful(logs)}');
+  } finally {
+    await compose(['down', '--volumes', '--rmi', 'local']);
+  }
+}
+
+/// Waits until the server answers behind Caddy, and has the app for browsers.
+Future<void> _untilHttps(String signedBy) => _until('the server answers with HTTPS', () async {
+  final http = HttpClient(context: SecurityContext()..setTrustedCertificates(signedBy));
+  try {
+    for (final path in ['api/health', 'flutter_bootstrap.js']) {
+      final response = await (await http.getUrl(Uri.parse('https://localhost/$path'))).close();
+      if (response.statusCode != 200) throw Failed('/$path gives ${response.statusCode}');
+    }
+  } finally {
+    http.close(force: true);
+  }
+});
+
+/// Tries [what] once a second, for a minute.
+Future<void> _until(String what, Future<void> Function() isSo) async {
+  for (var left = 60; ; left--) {
+    try {
+      return await isSo();
+    } on Exception catch (error) {
+      if (left == 0) throw Failed('It took too long until $what: $error');
+      await Future<void>.delayed(const Duration(seconds: 1));
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------- the documents

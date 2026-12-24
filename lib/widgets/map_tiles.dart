@@ -16,7 +16,7 @@ class MapTiles extends StatelessWidget {
       color: Theme.of(context).colorScheme.surfaceContainerHighest,
       child: TileLayer(
         urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-        userAgentPackageName: 'my.edu.tarc.cityfix',
+        userAgentPackageName: 'io.github.tc043.cityfix',
         tileProvider: context.read<TileProvider?>(),
         tileBuilder: Theme.of(context).brightness == Brightness.dark ? darkModeTileBuilder : null,
         // One that failed without a network is asked for again when the user comes back to it.

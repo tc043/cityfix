@@ -21,6 +21,12 @@ There are also the iPhone, macOS and Windows versions that Flutter makes, but no
 The app speaks English and Malay, as the phone does or as you choose. For another language,
 [`lib/texts/texts.dart`](lib/texts/texts.dart) says what to add.
 
+## Download it
+
+What is on the [page of releases](https://github.com/tc043/cityfix/releases) needs nothing else to run: the server
+for Linux with the app for browsers in it, and the app for Linux, Windows and macOS. The app for Android is there
+if [the release was made with a key](#make-a-release). Each release says how to start what is in it.
+
 ## Try it
 
 You need [Flutter](https://docs.flutter.dev/get-started/install) 3.50 or later. From this folder:
@@ -52,7 +58,7 @@ dart run cityfix_server --data cityfix.db role you@example.org admin
 
 Only this command can change what someone may do. [`server/README.md`](server/README.md) has the others, such
 as backups and new passwords for those who forgot theirs, and says how to run the server on the internet: with
-HTTPS in front, as a program or with Docker.
+HTTPS in front, as a program or, in one command, with Docker.
 
 ## Build the app
 
@@ -81,12 +87,40 @@ Then build it with the address of your server. Without that, everyone has to typ
 flutter build apk --dart-define=CITYFIX_SERVER=https://cityfix.example.org
 ```
 
-The app is in `build/app/outputs/flutter-apk/app-release.apk`. To try a release build without a key, put
+The app is in `build/app/outputs/flutter-apk/app-release.apk`. To try a release build without the key, put
 `CITYFIX_DEBUG_KEY=1` in front. Don't give that one to others.
 
-**For Linux**, with `flutter build linux` and the same `--dart-define`, on a computer that has
-[what Flutter needs for that](https://docs.flutter.dev/platform-integration/linux/setup). Take the whole folder
-`build/linux/x64/release/bundle` along.
+**For Linux, Windows and macOS**, on a computer with that system and
+[what Flutter needs there](https://docs.flutter.dev/platform-integration), with the address of the server in
+`CITYFIX_SERVER` if the app should know it:
+
+```bash
+dart tool/package.dart linux     # or windows, or macos
+```
+
+The file in `dist/` is the same as in a release. `dart tool/package.dart server` makes the one with the server.
+
+**For the iPhone**, with `BYPASS_PERMISSION_LOCATION_ALWAYS=1 flutter build ipa` on a Mac, or Apple asks why the app
+wants the location all the time. It needs an account as a developer at Apple.
+
+### Make a release
+
+Put the version into `pubspec.yaml`, with a number behind the `+` that is higher than the last one, or no phone
+takes the update. Once that is on `main`, a tag with the same version starts it:
+
+```bash
+git tag v2.0.0
+git push origin v2.0.0
+```
+
+GitHub builds everything, tries it, and makes a release of it as a draft: only you see it until you publish it.
+In the settings of the repository, under **Secrets and variables > Actions**:
+
+| Name | What it is |
+| --- | --- |
+| Variable `CITYFIX_SERVER` | The address of your server, for the apps. Without it, everyone has to type it |
+| Secret `CITYFIX_KEYSTORE` | The key for Android from above: what `base64 android/cityfix.jks` prints. Without it, the release has no app for Android |
+| Secrets `CITYFIX_KEYSTORE_PASSWORD`, `CITYFIX_KEY_ALIAS` and `CITYFIX_KEY_PASSWORD` | As in `android/key.properties` |
 
 ## The old version
 
@@ -100,7 +134,7 @@ history, so close it, or make new keys, if it is still open.
 dart tool/check.dart
 ```
 
-checks everything but the Android build, which `--android` adds. GitHub does the same for every pull
-request. Read [`AGENTS.md`](AGENTS.md) first. The [wiki](docs/agent/wiki/index.md) says where everything
+checks everything but the Android build, which `--android` adds, and Docker. GitHub does all of it for every pull
+request. It also builds the app for all systems, and tries it on an Android phone. Read [`AGENTS.md`](AGENTS.md) first. The [wiki](docs/agent/wiki/index.md) says where everything
 is, [decisions](docs/decisions.md) why it is so, and [the API](docs/api.md) what the app and the server say
 to each other.
