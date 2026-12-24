@@ -1,12 +1,12 @@
 {
-    "name": "cityfix",
-    "short_name": "cityfix",
+    "name": "CityFix",
+    "short_name": "CityFix",
+    "description": "Report what is broken in your city, and see it get fixed.",
+    "id": "./",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A Public Infrastructure Reporting Flutter project.",
-    "orientation": "portrait-primary",
+    "background_color": "#FFFFFF",
+    "theme_color": "#006A60",
     "prefer_related_applications": false,
     "icons": [
         {
