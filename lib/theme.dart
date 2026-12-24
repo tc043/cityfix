@@ -1,7 +1,7 @@
 import 'package:cityfix_shared/cityfix_shared.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Take every colour from here or from `Theme.of(context).colorScheme`. A fixed white or grey can't
+/// Take every color from here or from `Theme.of(context).colorScheme`. A fixed white or grey can't
 /// be read in one of the two modes.
 ThemeData cityFixTheme(Brightness brightness) {
   final colors = ColorScheme.fromSeed(seedColor: Colors.teal, brightness: brightness);
@@ -18,14 +18,21 @@ ThemeData cityFixTheme(Brightness brightness) {
   );
 }
 
-/// The colour that stands for a status, and the one to write on it.
+/// The color that stands for a status, and the one to write on it. On the map, the color is all
+/// there is, so these differ in how light they are too: also who can't tell red from green knows
+/// them apart.
 ({Color back, Color text}) statusColors(ReportStatus status, Brightness brightness) {
-  final seed = switch (status) {
-    ReportStatus.pending => Colors.orange,
-    ReportStatus.inProgress => Colors.blue,
-    ReportStatus.resolved => Colors.green,
-    ReportStatus.rejected => Colors.red,
+  final isLight = brightness == Brightness.light;
+  return switch (status) {
+    ReportStatus.pending => (back: Color(isLight ? 0xFFB48502 : 0xFFF0A030), text: Colors.black),
+    ReportStatus.inProgress =>
+      isLight
+          ? (back: const Color(0xFF1557B0), text: Colors.white)
+          : (back: const Color(0xFF4A8DEB), text: Colors.black),
+    ReportStatus.resolved =>
+      isLight
+          ? (back: const Color(0xFF1F7D58), text: Colors.white)
+          : (back: const Color(0xFF7EE6B4), text: Colors.black),
+    ReportStatus.rejected => (back: Color(isLight ? 0xFF8E1616 : 0xFFB83A40), text: Colors.white),
   };
-  final colors = ColorScheme.fromSeed(seedColor: seed, brightness: brightness);
-  return (back: colors.primary, text: colors.onPrimary);
 }
