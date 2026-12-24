@@ -223,10 +223,12 @@ void main() {
     final second = await ben.addComment(report.id, 'Second');
     await harness.openPage(ReportScreen(id: report.id));
     await harness.tap(deleteButton('First'));
+    await harness.type('Reason', 'Spam');
     await harness.tap('Delete');
     expect(find.text('First'), findsNothing);
     await ben.removeComment(second.id);
     await harness.tap(deleteButton('Second'));
+    await harness.type('Reason', 'Spam');
     await harness.tap('Delete');
     expect(find.text('Second'), findsNothing);
     expect(find.text('No comments yet.'), findsOneWidget);

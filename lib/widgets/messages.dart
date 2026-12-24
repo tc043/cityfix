@@ -43,12 +43,16 @@ String describeTime(AppTexts texts, DateTime time, {DateTime? now}) {
   // The clock of a phone may be a little behind that of the server. If it is far behind, only the
   // date is right.
   if (past < const Duration(minutes: -5) || past >= const Duration(days: 1)) {
-    return DateFormat('d MMM y, HH:mm', texts.language).format(time.toLocal());
+    return fullTime(texts, time);
   }
   if (past < const Duration(minutes: 1)) return texts.justNow;
   if (past < const Duration(hours: 1)) return texts.minutesAgo(past.inMinutes);
   return texts.hoursAgo(past.inHours);
 }
+
+/// Such as "3 May 2026, 14:05".
+String fullTime(AppTexts texts, DateTime time) =>
+    DateFormat('d MMM y, HH:mm', texts.language).format(time.toLocal());
 
 /// Asks before something that can't be undone.
 Future<bool> confirm(
