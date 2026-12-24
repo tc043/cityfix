@@ -1,0 +1,107 @@
+import 'dart:convert';
+
+import 'package:cityfix/widgets/status_chip.dart';
+import 'package:cityfix/widgets/status_mark.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:material_ui/material_ui.dart';
+
+import 'support/harness.dart';
+import 'support/rows.dart';
+
+/// A server that says "assigned" for a status, which this version does not know.
+class _NewerServer extends TestServer {
+  late final http.Client _client = _NewerClient(super.httpClient);
+
+  @override
+  http.Client get httpClient => _client;
+}
+
+class _NewerClient extends http.BaseClient {
+  _NewerClient(this._inner);
+
+  final http.Client _inner;
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    final answer = await http.Response.fromStream(await _inner.send(request));
+    final body = utf8.decode(answer.bodyBytes).replaceAll('"in_progress"', '"assigned"');
+    return http.StreamedResponse(Stream.value(utf8.encode(body)), answer.statusCode);
+  }
+}
+
+Finder _numbers(String status) => find.descendant(
+  of: find.ancestor(of: find.text(status), matching: find.byType(Row)).first,
+  matching: find.byType(Text),
+);
+
+void main() {
+  testWidgets('a status that this version does not know is one of the others', (tester) async {
+    final server = _NewerServer();
+    await server.join('Ben');
+    addReport(server, latitude: 3.145);
+    final id = addReport(server, status: ReportStatus.inProgress, description: 'Broken lamp');
+    addReport(server, latitude: 3.13, status: ReportStatus.inProgress);
+    addReport(server, latitude: 3.12, status: ReportStatus.resolved);
+    final app = await Harness.start(tester, name: 'Mo', role: Role.moderator, server: server);
+    void isFine() {
+      expect(find.textContaining("Can't reach"), findsNothing);
+      expect(find.textContaining('went wrong'), findsNothing);
+    }
+
+    // It is in the numbers, and they still add up.
+    final shares = <String, List<String>>{
+      for (final status in ['Pending', 'In progress', 'Resolved', 'Rejected', 'Other'])
+        status: [for (final text in tester.widgetList<Text>(_numbers(status))) text.data!],
+    };
+    expect(shares, {
+      'Pending': ['Pending', '1', '25%'],
+      'In progress': ['In progress', '0', '0%'],
+      'Resolved': ['Resolved', '1', '25%'],
+      'Rejected': ['Rejected', '0', '0%'],
+      'Other': ['Other', '2', '50%'],
+    });
+    isFine();
+
+    // It is on the map, and the legend says what the sign means.
+    await tester.tap(find.byIcon(Icons.map));
+    await app.settle();
+    await tester.pump(const Duration(milliseconds: 400));
+    await app.settle();
+    expect(find.bySemanticsLabel('Report, Other'), findsNWidgets(2));
+    expect(find.text('Other'), findsOneWidget);
+    isFine();
+
+    // It is in the list, but not a choice.
+    await app.tap('Reports');
+    expect(find.widgetWithText(StatusChip, 'Other'), findsNWidgets(2));
+    expect(find.widgetWithText(ChoiceChip, 'Other'), findsNothing);
+    isFine();
+
+    // It is on the page, and staff can choose any other.
+    await app.tap('Broken lamp');
+    expect(find.widgetWithText(StatusChip, 'Other'), findsOneWidget);
+    await app.tap('Change status');
+    expect(find.byType(MenuItemButton), findsNWidgets(4));
+    expect(find.widgetWithText(MenuItemButton, 'Other'), findsNothing);
+    isFine();
+    await app.tap(find.widgetWithText(MenuItemButton, 'Resolved'));
+    expect(find.widgetWithText(StatusChip, 'Resolved'), findsOneWidget);
+    expect((await app.session.client.report(id)).status, ReportStatus.resolved);
+  });
+
+  testWidgets('it is not there if no report has it', (tester) async {
+    final server = _NewerServer();
+    await server.join('Ben');
+    addReport(server);
+    final app = await Harness.start(tester, name: 'Ann', server: server);
+    expect(find.byType(StatusMark), findsNWidgets(4));
+    expect(find.text('Other'), findsNothing);
+    await tester.tap(find.byIcon(Icons.map));
+    await app.settle();
+    await tester.pump(const Duration(milliseconds: 400));
+    await app.settle();
+    expect(find.bySemanticsLabel('Report, Pending'), findsOneWidget);
+    expect(find.text('Other'), findsNothing);
+  });
+}

@@ -362,34 +362,35 @@ void main() {
     late Completer<void> answer;
     late NewReport pothole;
 
-    /// Whether the server gets it, but nobody hears of that.
-    late bool lost;
+    /// What comes in place of the server's answer, if anything.
+    http.Response Function()? instead;
 
     /// Lets one wait, and then sends it until [answer] is there.
     Future<void> startSending(Phone phone) async {
       answer = Completer();
       pothole = report('Pothole');
-      lost = false;
+      instead = null;
       phone.server.offline = true;
       await phone.outbox.send(pothole);
       phone.server.offline = false;
       phone.network.before = (request) async {
         await answer.future;
-        if (!lost || request.method != 'PUT') return null;
+        if (instead == null || request.method != 'PUT') return null;
         await phone.server.httpClient.send(request);
-        throw http.ClientException('Lost');
+        return instead!();
       };
       unawaited(phone.outbox.sendWaiting());
       expect(phone.outbox.isBeingSent(pothole.id), isTrue);
     }
 
-    for (final seemsLost in [false, true]) {
-      outboxTest('is removed on the server, ${seemsLost ? 'also without' : 'after'} an answer', (
-        tester,
-        phone,
-      ) async {
+    for (final (moment, other) in <(String, http.Response Function()?)>[
+      ('after an answer', null),
+      ('also without an answer', () => throw http.ClientException('Lost')),
+      ('also after an answer that this version can not read', () => unreadable),
+    ]) {
+      outboxTest('is removed on the server, $moment', (tester, phone) async {
         await startSending(phone);
-        lost = seemsLost;
+        instead = other;
         final removed = phone.outbox.remove(pothole.id);
         expect(phone.waiting, isEmpty);
         answer.complete();

@@ -150,6 +150,7 @@ Of the app, against the real server in memory:
 | [`test/map_test.dart`](../../../test/map_test.dart) | The map and its pins |
 | [`test/notices_test.dart`](../../../test/notices_test.dart) | The page with the notices |
 | [`test/messages_test.dart`](../../../test/messages_test.dart) | Messages, times, problems and pictures of people |
+| [`test/newer_server_test.dart`](../../../test/newer_server_test.dart) | A server with a status that the app does not know |
 | [`test/theme_test.dart`](../../../test/theme_test.dart) | Whether the colors can be read and told apart |
 | [`test/settings_test.dart`](../../../test/settings_test.dart) | What is kept about this device, also if it is broken |
 | [`test/harness_test.dart`](../../../test/harness_test.dart) | The harness itself |
