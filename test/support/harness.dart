@@ -54,7 +54,7 @@ class FakeDevice implements Device {
   @override
   Future<String?> addressOf(LatLng place) async => address;
   @override
-  Future<Uint8List?> pickPhoto({required bool camera}) async =>
+  Future<Uint8List?> pickPhoto({required bool camera, int longestSide = 1600}) async =>
       photoProblem == null ? photo : throw photoProblem!;
   @override
   Future<Uint8List?> lostPhoto() async {

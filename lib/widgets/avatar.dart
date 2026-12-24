@@ -15,7 +15,7 @@ class Avatar extends StatelessWidget {
   Widget build(BuildContext context) {
     final path = person.avatar;
     final name = person.name.trim();
-    // A picture may be 1600 pixels wide. In a long list, that many of them would fill the memory.
+    // Many pictures at their full size would fill the memory in a long list.
     // Twice the width of the circle is enough, also for a picture that is wider than high.
     final width = (radius * 4 * MediaQuery.devicePixelRatioOf(context)).round();
     return ExcludeSemantics(

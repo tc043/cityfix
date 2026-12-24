@@ -28,7 +28,8 @@ class _Header extends StatelessWidget {
 
   Future<void> _logOut(BuildContext context) async {
     final session = context.read<Session>();
-    final text = switch (context.read<Outbox>().waiting.length) {
+    final Outbox(:waiting, :refused) = context.read();
+    final text = switch (waiting.length - refused.length) {
       0 => 'You can log in again at any time.',
       1 =>
         'One of your reports is not sent yet. It stays on this phone until you log in here again.',

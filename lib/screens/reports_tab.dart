@@ -1,12 +1,9 @@
-import 'dart:async';
-
 import 'package:cityfix_shared/cityfix_shared.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../data/session.dart';
 import '../widgets/report_list.dart';
-import 'report_form_screen.dart';
 
 /// The reports of everyone, to filter and sort.
 class ReportsTab extends StatefulWidget {
@@ -55,20 +52,6 @@ class _ReportsTabState extends State<ReportsTab> {
             child: ReportList(status: _status, sort: _sort, header: isLow ? filters : null),
           ),
         ],
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        // The other tabs have a button as well, and only one may fly to the next page.
-        heroTag: null,
-        isExtended: !isLow,
-        tooltip: 'Report a problem',
-        onPressed: () => unawaited(
-          Navigator.push(
-            context,
-            MaterialPageRoute<void>(builder: (_) => const ReportFormScreen()),
-          ),
-        ),
-        icon: const Icon(Icons.add),
-        label: const Text('Report a problem'),
       ),
     );
   }

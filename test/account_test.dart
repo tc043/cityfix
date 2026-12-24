@@ -533,6 +533,18 @@ void main() {
       expect(find.byType(LoginScreen), findsOneWidget);
     });
 
+    testWidgets('does not say of a refused report that it will be sent', (tester) async {
+      final app = await start(tester);
+      app.server.offline = true;
+      final outbox = tester.element(find.byType(MaterialApp)).read<Outbox>();
+      await outbox.send(_report('too short'));
+      app.server.offline = false;
+      await outbox.sendWaiting();
+      expect(outbox.refused, hasLength(1));
+      await app.tap('Log out');
+      expect(find.textContaining('not sent yet'), findsNothing);
+    });
+
     testWidgets('logs out without a network, and keeps the reports that wait', (tester) async {
       final app = await start(tester);
       app.server.offline = true;
@@ -566,6 +578,11 @@ void main() {
       return app;
     }
 
+    List<String> changes(Harness app) => [
+      for (final request in app.server.requests.keys)
+        if (!request.startsWith('GET ')) request,
+    ];
+
     testWidgets('saves only the name if only that changed', (tester) async {
       final app = await start(tester);
       expect(_isOn(tester, _button('Save')), isFalse);
@@ -573,9 +590,11 @@ void main() {
       expect(_isOn(tester, _button('Save')), isFalse);
       await app.type('Name', 'Ann Lee');
       await app.tap('Save');
-      expect(app.server.requests, {'PATCH /api/me': 1});
+      expect(changes(app), ['PATCH /api/me']);
       expect(find.byType(EditProfileScreen), findsNothing);
       expect(find.text('Ann Lee'), findsOneWidget);
+      // The lists show the name as well.
+      expect(app.server.requests, contains('GET /api/reports'));
     });
 
     testWidgets('saves only the photo if only that changed', (tester) async {
@@ -583,8 +602,7 @@ void main() {
       expect(find.text('Remove the photo'), findsNothing);
       await app.tap('Choose a photo');
       await app.tap('Save');
-      expect(app.server.requests.keys, contains('PUT /api/me/avatar'));
-      expect(app.server.requests.keys, isNot(contains('PATCH /api/me')));
+      expect(changes(app), ['PUT /api/me/avatar']);
       expect(app.session.account!.avatar, isNotNull);
     });
 
@@ -593,7 +611,7 @@ void main() {
       await app.tap('Remove the photo');
       expect(find.text('Remove the photo'), findsNothing);
       await app.tap('Save');
-      expect(app.server.requests, {'DELETE /api/me/avatar': 1});
+      expect(changes(app), ['DELETE /api/me/avatar']);
       expect(app.session.account!.avatar, isNull);
     });
 

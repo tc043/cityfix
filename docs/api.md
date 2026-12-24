@@ -71,7 +71,7 @@ A report is `pending`, `in_progress`, `resolved` or `rejected`. Only who reporte
 | `PUT /api/reports/ID/status` with `status` | report. Only for staff |
 | `PUT` or `DELETE /api/reports/ID/vote` | report. A user has one vote |
 | `GET /api/reports/ID/comments?after=` | `comments`, `next`, newest first |
-| `POST /api/reports/ID/comments` with `text` | comment |
+| `POST /api/reports/ID/comments` with `text` | comment. The same text once more within 10 minutes, with none in between, gives the first one again |
 | `DELETE /api/comments/ID` | Its author and staff can do this |
 
 The pages of a list fit together while others report. Only by votes, a report that gets or loses one

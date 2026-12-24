@@ -102,9 +102,9 @@ class Device {
       defaultTargetPlatform == TargetPlatform.android ||
       defaultTargetPlatform == TargetPlatform.iOS;
 
-  /// A photo that is small enough to send, or null if the user chose none. Throws a
+  /// A photo, at most [longestSide] pixels long, or null if the user chose none. Throws a
   /// [PhotoException] if the app may not use the camera or the photos, or can't open this one.
-  Future<Uint8List?> pickPhoto({required bool camera}) async {
+  Future<Uint8List?> pickPhoto({required bool camera, int longestSide = 1600}) async {
     if (camera && !hasCamera) throw const PhotoException('CityFix finds no camera here.');
     final Uint8List bytes;
     try {
@@ -128,7 +128,7 @@ class Device {
     } on Object {
       throw const PhotoException(_notOpened);
     }
-    return shrinkPhoto(bytes);
+    return shrinkPhoto(bytes, longestSide: longestSide);
   }
 
   static const _notOpened = "The photo can't be opened. Please try again.";

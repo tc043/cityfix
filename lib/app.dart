@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui';
 
 import 'package:flutter_map/flutter_map.dart';
 import 'package:material_ui/material_ui.dart';
@@ -117,6 +118,10 @@ class _CityFixAppState extends State<CityFixApp> with WidgetsBindingObserver {
       scaffoldMessengerKey: _messenger,
       theme: cityFixTheme(Brightness.light),
       darkTheme: cityFixTheme(Brightness.dark),
+      // With a mouse as well, one can pull down to load again.
+      scrollBehavior: const MaterialScrollBehavior().copyWith(
+        dragDevices: PointerDeviceKind.values.toSet(),
+      ),
       themeMode: context.select((Settings settings) => settings.themeMode),
       home: _owner == null ? const LoginScreen() : const HomeScreen(),
     ),

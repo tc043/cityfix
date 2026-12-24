@@ -113,9 +113,12 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ],
         ),
-        floatingActionButton: _tab == 0
+        // Here and not in the tabs, so that a message pushes it up instead of covering it.
+        floatingActionButton: _tab <= 1
             ? FloatingActionButton.extended(
                 heroTag: null,
+                isExtended: MediaQuery.sizeOf(context).height >= 480,
+                tooltip: 'Report a problem',
                 onPressed: _report,
                 icon: const Icon(Icons.add),
                 label: const Text('Report a problem'),

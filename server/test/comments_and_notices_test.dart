@@ -52,6 +52,19 @@ void main() {
       expect((await ann.comments(id)).items, isEmpty);
     });
 
+    test('are added once when the answer got lost and they are sent again', () async {
+      final first = await bob.addComment(id, 'Twice?');
+      expect((await bob.addComment(id, ' Twice? ')).id, first.id);
+      expect(server.count('notices'), 1);
+      // Somebody else, another text, and the same one after something else are new.
+      await ann.addComment(id, 'Twice?');
+      await ann.addComment(id, 'No');
+      await bob.addComment(id, 'Twice?');
+      clock.time = clock.time.add(const Duration(minutes: 11));
+      await bob.addComment(id, 'Twice?');
+      expect((await ann.report(id)).comments, 5);
+    });
+
     test('need a report and some text', () async {
       await expectLater(bob.addComment(id, ' \n '), refused(400, field: 'text'));
       await expectLater(bob.addComment(reportId('2'), 'Hello'), refused(404));

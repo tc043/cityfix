@@ -19,6 +19,9 @@ class Reports {
   /// A report that waited on a phone for longer than this counts from when it arrives.
   static const longestWait = Duration(days: 30);
 
+  /// The same words from the same user within this time are the same comment, sent once more.
+  static const _sameComment = Duration(minutes: 10);
+
   static final _id = RegExp(r'^[A-Za-z0-9_-]{16,64}$');
 
   static const _select = '''
@@ -219,6 +222,14 @@ class Reports {
     if (checkComment(text) case final message?) throw Refused.invalid(message, field: 'text');
     final report = one(user, reportId);
     final now = _now().millisecondsSinceEpoch;
+    // The answer to the first try may have been lost, and the user has pressed "Send" again.
+    final last = comments(user, reportId).items.firstOrNull;
+    if (last != null &&
+        last.mine &&
+        last.text == text.trim() &&
+        now - last.createdAt.millisecondsSinceEpoch < _sameComment.inMilliseconds) {
+      return last;
+    }
     final id = db.transaction(() {
       db.execute(
         'INSERT INTO comments (report_id, user_id, text, created_at) VALUES (?, ?, ?, ?)',

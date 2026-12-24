@@ -125,6 +125,20 @@ void main() {
     expect(find.text('Once'), findsOneWidget);
   });
 
+  testWidgets('are there once when the answer got lost and they are sent again', (tester) async {
+    final harness = await Harness.start(tester, name: 'Ann');
+    final report = await harness.session.client.reportProblem('Hole');
+    await harness.openPage(ReportScreen(id: report.id));
+    await harness.session.client.addComment(report.id, 'Only once');
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, 400));
+    await harness.settle();
+    expect(find.text('Only once'), findsOneWidget);
+    await harness.type('Write a comment', 'Only once');
+    await harness.tap(sendButton);
+    expect(find.text('Only once'), findsOneWidget);
+    expect(find.text('Comments (1)'), findsOneWidget);
+  });
+
   testWidgets('stay in the field when they can not be sent', (tester) async {
     final harness = await Harness.start(tester, name: 'Ann');
     final report = await harness.session.client.reportProblem('Hole');

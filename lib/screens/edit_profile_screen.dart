@@ -4,6 +4,7 @@ import 'package:cityfix_shared/cityfix_shared.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../data/report_events.dart';
 import '../data/session.dart';
 import '../widgets/forms.dart';
 import '../widgets/photo_field.dart';
@@ -44,7 +45,12 @@ class _EditProfileScreenState extends State<EditProfileScreen> with FormSender {
       final client = session.client;
       final name = _name.text.trim();
       final photo = _photo;
-      void keep(Account account) => session.accountChanged(_account = account);
+      final events = context.read<ReportEvents>();
+      void keep(Account account) {
+        session.accountChanged(_account = account);
+        // The lists show the name and the picture.
+        events.changed();
+      }
 
       if (name != _account.name) keep(await client.rename(name));
       if (photo != null) {

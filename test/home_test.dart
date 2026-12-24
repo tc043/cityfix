@@ -2,11 +2,15 @@ import 'package:cityfix/screens/home_screen.dart';
 import 'package:cityfix/screens/map_tab.dart';
 import 'package:cityfix/screens/overview_tab.dart';
 import 'package:cityfix/screens/report_form_screen.dart';
+import 'package:cityfix/widgets/messages.dart';
+import 'package:cityfix/widgets/report_list.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/harness.dart';
+import 'support/reports.dart';
 import 'support/rows.dart';
 import 'support/sizes.dart';
 
@@ -114,6 +118,30 @@ void main() {
     final app = await Harness.start(tester, name: 'Ann');
     await app.tap('Report a problem');
     expect(find.byType(ReportFormScreen), findsOneWidget);
+  });
+
+  testWidgets('a message never covers the button for a new report', (tester) async {
+    final app = await Harness.start(tester, name: 'Ann');
+    for (final tab in ['Home', 'Reports']) {
+      await app.tap(find.widgetWithText(NavigationDestination, tab));
+      showMessage(tester.element(find.byType(NavigationBar)), 'Something to read');
+      await app.settle();
+      final message = tester.getRect(find.byType(SnackBar));
+      final button = tester.getRect(find.byType(FloatingActionButton));
+      expect(message.overlaps(button), isFalse, reason: tab);
+      ScaffoldMessenger.of(tester.element(find.byType(NavigationBar))).removeCurrentSnackBar();
+      await app.settle();
+    }
+  });
+
+  testWidgets('a mouse can pull down to load again', (tester) async {
+    final app = await Harness.start(tester, name: 'Ann');
+    await app.tap(find.widgetWithText(NavigationDestination, 'Reports'));
+    await (await app.server.join('Ben')).reportProblem('Came later');
+    final list = find.byType(ReportList);
+    await tester.drag(list, const Offset(0, 400), kind: PointerDeviceKind.mouse);
+    await app.settle();
+    expect(find.text('Came later'), findsOneWidget);
   });
 
   testWidgets('a look around the tabs asks the server a handful of times', (tester) async {

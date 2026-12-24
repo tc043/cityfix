@@ -35,9 +35,9 @@ class SlowDevice extends FakeDevice {
   }
 
   @override
-  Future<Uint8List?> pickPhoto({required bool camera}) async {
+  Future<Uint8List?> pickPhoto({required bool camera, int longestSide = 1600}) async {
     await picking?.future;
-    return super.pickPhoto(camera: camera);
+    return super.pickPhoto(camera: camera, longestSide: longestSide);
   }
 }
 

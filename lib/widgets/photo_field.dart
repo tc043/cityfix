@@ -32,7 +32,8 @@ class _PhotoFieldState extends State<PhotoField> {
     setState(() => _picking = true);
     Uint8List? photo;
     try {
-      photo = await context.read<Device>().pickPhoto(camera: camera);
+      // Nobody sees it larger than the circle below.
+      photo = await context.read<Device>().pickPhoto(camera: camera, longestSide: 512);
     } on Exception catch (error) {
       if (mounted) showMessage(context, describeError(error), isError: true);
     }

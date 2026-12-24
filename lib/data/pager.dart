@@ -91,7 +91,12 @@ class Pager<T> extends ChangeNotifier {
     _loading = false;
   }
 
-  void addFirst(T item) => _change([item, ...?_items]);
+  /// Puts it at the top, also if it is in the list already.
+  void addFirst(T item) => _change([
+    item,
+    for (final other in _items ?? <T>[])
+      if (idOf(other) != idOf(item)) other,
+  ]);
 
   void remove(T item) => _change([
     for (final other in _items ?? <T>[])

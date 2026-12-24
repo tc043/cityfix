@@ -5,8 +5,6 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:image/image.dart' as image;
 
-const _longestSide = 1600;
-
 /// There is no photo to send, and [message] tells the user why.
 class PhotoException implements Exception {
   const PhotoException(this.message);
@@ -20,10 +18,10 @@ class PhotoException implements Exception {
 /// Makes a photo ready to send: a JPEG that is not too large for the server, upright, on white where
 /// one can see through it, and without what the camera wrote into it, such as where it was taken.
 /// Throws a [PhotoException] if [bytes] are not a photo.
-Future<Uint8List> shrinkPhoto(Uint8List bytes) async {
+Future<Uint8List> shrinkPhoto(Uint8List bytes, {int longestSide = 1600}) async {
   final (ByteBuffer, int, int) pixels;
   try {
-    pixels = await _pixels(bytes);
+    pixels = await _pixels(bytes, longestSide);
   } on Object {
     throw const PhotoException("CityFix can't open this photo. Please choose another one.");
   }
@@ -32,11 +30,11 @@ Future<Uint8List> shrinkPhoto(Uint8List bytes) async {
 }
 
 /// The phone itself decodes, which is quick, knows more formats and turns the photo upright.
-Future<(ByteBuffer, int, int)> _pixels(Uint8List bytes) async {
+Future<(ByteBuffer, int, int)> _pixels(Uint8List bytes, int longestSide) async {
   final codec = await ui.instantiateImageCodecWithSize(
     await ui.ImmutableBuffer.fromUint8List(bytes),
     getTargetSize: (width, height) {
-      final scale = min(1, _longestSide / max(width, height));
+      final scale = min(1, longestSide / max(width, height));
       int side(int length) => max(1, (length * scale).round());
       return ui.TargetImageSize(width: side(width), height: side(height));
     },

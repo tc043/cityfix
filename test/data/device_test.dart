@@ -260,8 +260,10 @@ void main() {
       for (final camera in [true, false]) {
         final photo = await device.pickPhoto(camera: camera);
         expect(image.decodeJpg(photo!)!.width, 40);
+        final small = await device.pickPhoto(camera: camera, longestSide: 20);
+        expect(image.decodeJpg(small!)!.width, 20);
       }
-      expect([for (final call in calls) (call.arguments as Map)['source']], [0, 1]);
+      expect([for (final call in calls) (call.arguments as Map)['source']], [0, 0, 1, 1]);
       expect((calls.first.arguments as Map)['requestFullMetadata'], isFalse);
     });
 
