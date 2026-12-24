@@ -12,10 +12,9 @@ String? photoPath(Object? id) => id == null ? null : '/photos/$id';
 
 /// Keeps a photo that came as base64, and gives its ID.
 String addPhoto(Database db, String base64Text) {
+  const tooLarge = Refused(413, 'This photo is too large', field: 'photo');
   // Four characters are three bytes.
-  if (base64Text.length > maxPhotoBytes * 4 / 3 + 4) {
-    throw const Refused(413, 'This photo is too large', field: 'photo');
-  }
+  if (base64Text.length > maxPhotoBytes * 4 / 3 + 4) throw tooLarge;
   final Uint8List bytes;
   try {
     bytes = base64Decode(base64Text);
@@ -26,6 +25,7 @@ String addPhoto(Database db, String base64Text) {
   if (type == null) {
     throw const Refused.invalid('Please choose a JPEG, PNG or WebP photo', field: 'photo');
   }
+  if (bytes.length > maxPhotoBytes || photoSide(bytes) > maxPhotoSide) throw tooLarge;
   final id = randomId();
   db.execute('INSERT INTO photos (id, type, bytes) VALUES (?, ?, ?)', [id, type, bytes]);
   return id;
@@ -33,16 +33,69 @@ String addPhoto(Database db, String base64Text) {
 
 /// What the first bytes say. The browser is told this, and not what the sender claims.
 String? _typeOf(Uint8List bytes) {
-  bool has(int at, List<int> expected) {
-    if (bytes.length < at + expected.length) return false;
-    for (var i = 0; i < expected.length; i++) {
-      if (bytes[at + i] != expected[i]) return false;
-    }
-    return true;
+  if (_has(bytes, 0, const [0xFF, 0xD8, 0xFF])) return 'image/jpeg';
+  if (_has(bytes, 0, const [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])) return 'image/png';
+  if (_has(bytes, 0, ascii.encode('RIFF')) && _has(bytes, 8, ascii.encode('WEBP'))) {
+    return 'image/webp';
   }
-
-  if (has(0, [0xFF, 0xD8, 0xFF])) return 'image/jpeg';
-  if (has(0, [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])) return 'image/png';
-  if (has(0, ascii.encode('RIFF')) && has(8, ascii.encode('WEBP'))) return 'image/webp';
   return null;
+}
+
+bool _has(Uint8List bytes, int at, List<int> expected) {
+  if (bytes.length < at + expected.length) return false;
+  for (var i = 0; i < expected.length; i++) {
+    if (bytes[at + i] != expected[i]) return false;
+  }
+  return true;
+}
+
+/// The longer side of the photo in pixels, or 0 if it is broken and does not say. That one shows
+/// nothing, and does no harm.
+int photoSide(Uint8List bytes) {
+  final data = ByteData.sublistView(bytes);
+  final (int width, int height) = switch (_typeOf(bytes)) {
+    'image/png' when bytes.length >= 24 => (data.getUint32(16), data.getUint32(20)),
+    'image/webp' when bytes.length >= 30 => switch (ascii.decode(
+      bytes.sublist(12, 16),
+      allowInvalid: true,
+    )) {
+      'VP8 ' => (
+        data.getUint16(26, Endian.little) & 0x3FFF,
+        data.getUint16(28, Endian.little) & 0x3FFF,
+      ),
+      'VP8L' => (
+        (data.getUint32(21, Endian.little) & 0x3FFF) + 1,
+        (data.getUint32(21, Endian.little) >> 14 & 0x3FFF) + 1,
+      ),
+      'VP8X' => (
+        (data.getUint32(24, Endian.little) & 0xFFFFFF) + 1,
+        (data.getUint32(26, Endian.little) >> 8) + 1,
+      ),
+      _ => (0, 0),
+    },
+    'image/jpeg' => _jpegSize(data),
+    _ => (0, 0),
+  };
+  return width > height ? width : height;
+}
+
+(int, int) _jpegSize(ByteData data) {
+  // Parts follow each other: FF, what it is, and how long it is.
+  for (var at = 2; at + 9 <= data.lengthInBytes;) {
+    if (data.getUint8(at) != 0xFF) {
+      at++; // What does not belong there is skipped, as programs that show it do.
+      continue;
+    }
+    switch (data.getUint8(at + 1)) {
+      case 0xFF || 0x00:
+        at++;
+      case 0x01 || >= 0xD0 && <= 0xD8:
+        at += 2; // These have no length.
+      case >= 0xC0 && <= 0xCF && != 0xC4 && != 0xC8 && != 0xCC:
+        return (data.getUint16(at + 7), data.getUint16(at + 5));
+      default:
+        at += 2 + data.getUint16(at + 2);
+    }
+  }
+  return (0, 0);
 }
