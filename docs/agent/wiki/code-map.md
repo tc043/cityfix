@@ -50,7 +50,7 @@ What it knows and does, in `lib/data`:
 | [`lib/data/no_store.dart`](../../../lib/data/no_store.dart) | Keeps no report for later: for browsers, and for a device that can't be written to |
 | [`lib/data/preferences.dart`](../../../lib/data/preferences.dart) | Opens the settings of the device, or new ones if they are broken |
 | [`lib/data/notifier.dart`](../../../lib/data/notifier.dart) | A `ChangeNotifier` that an answer can reach after the app is closed |
-| [`lib/data/report_events.dart`](../../../lib/data/report_events.dart) | Tells the lists, the map and the numbers to load again |
+| [`lib/data/report_events.dart`](../../../lib/data/report_events.dart) | Tells the lists, the map and the numbers that a report changed, and which one |
 | [`lib/data/pager.dart`](../../../lib/data/pager.dart) | A long list that comes page after page |
 | [`lib/data/notices.dart`](../../../lib/data/notices.dart) | Asks every minute what happened to the user's reports |
 | [`lib/data/settings.dart`](../../../lib/data/settings.dart) | What is kept about this device: light or dark, and where it was found last |
@@ -100,7 +100,7 @@ What the pages are made of, in `lib/widgets`:
 | [`lib/widgets/server_line.dart`](../../../lib/widgets/server_line.dart) | Which server the app talks to, and a way to another one |
 | [`lib/widgets/messages.dart`](../../../lib/widgets/messages.dart) | Short messages, errors in words, and times such as "5 min ago" |
 | [`lib/widgets/problem.dart`](../../../lib/widgets/problem.dart) | What a page shows when it could not load, with a way to try again |
-| [`lib/widgets/out_of_date.dart`](../../../lib/widgets/out_of_date.dart) | Says that what is below could not be loaded again |
+| [`lib/widgets/refresh_button.dart`](../../../lib/widgets/refresh_button.dart) | Loads a page again, on a wide screen |
 | [`lib/widgets/pager_end.dart`](../../../lib/widgets/pager_end.dart) | The end of a list that loads the next page |
 | [`lib/widgets/content_width.dart`](../../../lib/widgets/content_width.dart) | How wide text and cards may be on a large screen |
 

@@ -3,7 +3,9 @@ import 'package:cityfix/screens/map_tab.dart';
 import 'package:cityfix/screens/overview_tab.dart';
 import 'package:cityfix/screens/report_form_screen.dart';
 import 'package:cityfix/widgets/messages.dart';
+import 'package:cityfix/widgets/report_card.dart';
 import 'package:cityfix/widgets/report_list.dart';
+import 'package:cityfix/widgets/vote_button.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -144,6 +146,34 @@ void main() {
     expect(find.text('Came later'), findsOneWidget);
   });
 
+  testWidgets('a wide screen has a button to load each page again', (tester) async {
+    final app = await Harness.start(tester, name: 'Ann', size: const Size(1280, 800));
+    final ben = await app.server.join('Ben');
+    final button = find.byTooltip('Refresh');
+    await app.tap(button);
+    expect(app.server.requests['GET /api/stats'], 2);
+
+    await app.tap(tab('Reports'));
+    final report = await app.session.client.reportProblem('Came later');
+    await app.tap(button);
+    await app.tap('Came later');
+    await ben.addComment(report.id, 'I saw it too');
+    await app.tap(button);
+    expect(find.text('Comments (1)'), findsOneWidget);
+    expect(find.text('I saw it too'), findsOneWidget);
+    await tester.pageBack();
+    await app.settle();
+
+    await app.tap(tab('Profile'));
+    await app.tap('Notices');
+    await ben.addComment(report.id, 'It is worse now');
+    await app.tap(button);
+    expect(find.textContaining('Ben commented'), findsNWidgets(2));
+
+    await app.show(size: const Size(390, 844));
+    expect(button, findsNothing);
+  });
+
   testWidgets('a look around the tabs asks the server a handful of times', (tester) async {
     final server = TestServer();
     await server.join('Ben');
@@ -164,8 +194,77 @@ void main() {
     expect(all, lessThanOrEqualTo(12), reason: '${server.requests}');
   });
 
+  testWidgets('a change asks only for what it changed', (tester) async {
+    final app = await Harness.start(tester, name: 'Mo', role: Role.moderator);
+    for (var i = 0; i < 60; i++) {
+      addReport(
+        app.server,
+        at: DateTime.now().subtract(Duration(minutes: i)),
+        description: 'No. $i.',
+      );
+    }
+    for (final name in ['Map', 'Profile', 'Reports']) {
+      await app.tap(tab(name));
+    }
+    await app.scrollTo(find.text('No. 50.'));
+    final requests = app.server.requests;
+    final report = find.ancestor(of: find.text('No. 50.'), matching: find.byType(ReportCard));
+
+    requests.clear();
+    await app.tap(find.descendant(of: report, matching: find.byTooltip('Vote for this')));
+    expect(requests.values, [1], reason: 'the vote');
+
+    await app.tap('No. 50.');
+    requests.clear();
+    await app.type('Write a comment', 'Me too');
+    await app.tap(find.byTooltip('Send'));
+    expect(requests.values, [1], reason: 'the comment');
+
+    requests.clear();
+    await app.tap('Change status');
+    await app.tap(find.widgetWithText(MenuItemButton, 'Resolved'));
+    expect(requests.keys.skip(1), unorderedEquals(['GET /api/stats', 'GET /api/pins']));
+    await tester.pageBack();
+    await app.settle();
+    for (final now in ['Resolved', '1']) {
+      expect(find.descendant(of: report, matching: find.text(now)), findsWidgets);
+    }
+  });
+
+  testWidgets('a tab loads again when it is old, and keeps its place', (tester) async {
+    addTearDown(() => HomeScreen.oldAfter = const Duration(minutes: 1));
+    final app = await Harness.start(tester, name: 'Ann');
+    final ben = await app.server.join('Ben');
+    late String id;
+    for (var i = 0; i < 45; i++) {
+      final last = addReport(
+        app.server,
+        at: DateTime.now().subtract(Duration(minutes: i)),
+        description: 'No. $i.',
+      );
+      if (i == 30) id = last;
+    }
+    await app.tap(tab('Reports'));
+    final report = find.text('No. 30.');
+    await app.scrollTo(report);
+    final place = tester.getTopLeft(report);
+    await ben.vote(id, on: true);
+    final votes = find.descendant(
+      of: find.ancestor(of: report, matching: find.byType(ReportCard)),
+      matching: find.descendant(of: find.byType(VoteButton), matching: find.text('1')),
+    );
+    await app.tap(tab('Home'));
+    await app.tap(tab('Reports'));
+    expect(votes, findsNothing, reason: 'it is not a minute old');
+    HomeScreen.oldAfter = Duration.zero;
+    await app.tap(tab('Home'));
+    await app.tap(tab('Reports'));
+    expect(votes, findsOneWidget);
+    expect(tester.getTopLeft(report), place);
+  });
+
   testWidgets('loads again after it was out of sight for long', (tester) async {
-    addTearDown(() => HomeScreen.longAway = const Duration(minutes: 5));
+    addTearDown(() => HomeScreen.oldAfter = const Duration(minutes: 1));
     final app = await Harness.start(tester, name: 'Ann');
     Future<void> leaveAndComeBack() async {
       for (final state in [
@@ -183,7 +282,7 @@ void main() {
 
     await leaveAndComeBack();
     expect(app.server.requests['GET /api/stats'], 1);
-    HomeScreen.longAway = Duration.zero;
+    HomeScreen.oldAfter = Duration.zero;
     await leaveAndComeBack();
     expect(app.server.requests['GET /api/stats'], 2);
   });

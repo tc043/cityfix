@@ -9,6 +9,7 @@ import '../data/report_events.dart';
 import '../data/session.dart';
 import '../theme.dart';
 import '../widgets/problem.dart';
+import '../widgets/refresh_button.dart';
 import '../widgets/status_mark.dart';
 import '../widgets/trend_chart.dart';
 
@@ -31,14 +32,18 @@ class _OverviewTabState extends State<OverviewTab> {
   @override
   void initState() {
     super.initState();
-    _events.addListener(_load);
+    _events.addListener(_reportChanged);
     _load();
   }
 
   @override
   void dispose() {
-    _events.removeListener(_load);
+    _events.removeListener(_reportChanged);
     super.dispose();
+  }
+
+  void _reportChanged() {
+    if (_events.hasNewStatus) _load();
   }
 
   /// Always asks for a whole year. Then another period needs no request, and shows at once.
@@ -64,7 +69,10 @@ class _OverviewTabState extends State<OverviewTab> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('CityFix')),
+    appBar: AppBar(
+      title: const Text('CityFix'),
+      actions: [RefreshButton(onPressed: _loading ? null : _load)],
+    ),
     body: switch ((_stats, _error)) {
       (final stats?, final error) => RefreshIndicator(
         onRefresh: _load,
@@ -80,12 +88,7 @@ class _OverviewTabState extends State<OverviewTab> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   spacing: 12,
                   children: [
-                    if (error != null)
-                      ProblemLine(
-                        error,
-                        note: 'This is from before.',
-                        onRetry: _loading ? null : _load,
-                      ),
+                    if (error != null) ProblemLine(error, onRetry: _loading ? null : _load),
                     if (stats.total == 0) const _Nothing() else ..._numbers(stats, constraints),
                   ],
                 ),
@@ -264,17 +267,32 @@ class _Spread extends StatelessWidget {
                 spacing: 12,
                 children: [
                   StatusMark(status),
-                  Expanded(child: Text(status.label)),
-                  Text(
-                    NumberFormat.decimalPattern().format(count),
-                    style: theme.textTheme.titleMedium,
-                  ),
-                  SizedBox(
-                    width: MediaQuery.textScalerOf(context).scale(44),
-                    child: Text(
-                      _share(count, stats.total),
-                      textAlign: TextAlign.end,
-                      style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
+                  Expanded(
+                    // With large letters, the numbers go below the name.
+                    child: Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(status.label),
+                        Wrap(
+                          alignment: WrapAlignment.end,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Text(
+                              NumberFormat.decimalPattern().format(count),
+                              style: theme.textTheme.titleMedium,
+                            ),
+                            SizedBox(
+                              width: MediaQuery.textScalerOf(context).scale(48),
+                              child: Text(
+                                _share(count, stats.total),
+                                textAlign: TextAlign.end,
+                                style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
                     ),
                   ),
                 ],

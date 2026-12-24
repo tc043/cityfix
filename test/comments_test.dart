@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:cityfix/data/report_events.dart';
 import 'package:cityfix/screens/report_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -154,6 +155,30 @@ void main() {
     expect(typed(tester), isEmpty);
   });
 
+  testWidgets('that are not sent yet are not lost without a question', (tester) async {
+    final harness = await Harness.start(tester, name: 'Ann');
+    final report = await harness.session.client.reportProblem('Hole');
+    Future<void> goBack() async {
+      await tester.pageBack();
+      await harness.settle();
+    }
+
+    await harness.openPage(ReportScreen(id: report.id));
+    await harness.type('Write a comment', 'I saw it too');
+    await goBack();
+    await harness.tap('Cancel');
+    expect(typed(tester), 'I saw it too');
+    await harness.tap(sendButton);
+    await goBack();
+    expect(find.byType(ReportScreen), findsNothing, reason: 'it is sent');
+
+    await harness.openPage(ReportScreen(id: report.id));
+    await harness.type('Write a comment', 'Never mind');
+    await goBack();
+    await harness.tap('Leave');
+    expect(find.byType(ReportScreen), findsNothing);
+  });
+
   testWidgets('of the user can be deleted, those of others not', (tester) async {
     final harness = await Harness.start(tester, name: 'Ann');
     final ben = await harness.server.join('Ben');
@@ -228,6 +253,39 @@ void main() {
     await harness.pull();
     expect(find.text('New'), findsOneWidget);
     expect(find.text('Comments (1)'), findsOneWidget);
+  });
+
+  testWidgets('of others come when their number changes', (tester) async {
+    final harness = await Harness.start(tester, name: 'Ann');
+    final ben = await harness.server.join('Ben');
+    final report = await ben.reportProblem('Hole');
+    await harness.openPage(ReportScreen(id: report.id));
+    await ben.addComment(report.id, 'New');
+    // The answer to a vote has the number too.
+    await harness.tap(find.byTooltip('Vote for this'));
+    await harness.scrollTo(find.text('New'));
+    expect(find.text('Comments (1)'), findsOneWidget);
+
+    await ben.addComment(report.id, 'Newer');
+    harness.read<ReportEvents>().changed();
+    await harness.settle();
+    expect(find.text('Comments (2)'), findsOneWidget);
+    expect(find.text('Newer'), findsOneWidget);
+  });
+
+  testWidgets('count once when the answer got lost', (tester) async {
+    final server = UnsteadyServer();
+    final harness = await Harness.start(tester, name: 'Ann', server: server);
+    final report = await harness.session.client.reportProblem('Hole');
+    await harness.openPage(ReportScreen(id: report.id));
+    await harness.type('Write a comment', 'Only once');
+    server.lost = 'POST';
+    await harness.tap(sendButton);
+    server.lost = null;
+    expect(find.text('Comments (0)'), findsOneWidget);
+    await harness.tap(sendButton);
+    expect(find.text('Comments (1)'), findsOneWidget);
+    expect(find.text('Only once'), findsOneWidget);
   });
 
   testWidgets('to a report that is gone lead back', (tester) async {

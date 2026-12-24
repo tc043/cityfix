@@ -6,14 +6,15 @@ import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../data/pager.dart';
 import '../data/report_events.dart';
 import '../data/session.dart';
 import '../widgets/avatar.dart';
 import '../widgets/comments.dart';
 import '../widgets/messages.dart';
-import '../widgets/out_of_date.dart';
 import '../widgets/place.dart';
 import '../widgets/problem.dart';
+import '../widgets/refresh_button.dart';
 import '../widgets/report_photo.dart';
 import '../widgets/status_chip.dart';
 import '../widgets/vote_button.dart';
@@ -36,6 +37,10 @@ class ReportScreen extends StatefulWidget {
 
 class _ReportScreenState extends State<ReportScreen> {
   late final ReportEvents _events;
+  late final Pager<Comment> _comments = Pager(
+    ask: (after) => _client.comments(widget.id, after: after),
+    idOf: (comment) => comment.id,
+  );
   late Report? _report = widget.report;
   Object? _error;
   bool _loading = false;
@@ -47,23 +52,37 @@ class _ReportScreenState extends State<ReportScreen> {
   bool _busy = false;
   bool _gone = false;
 
-  CityFixClient get _client => context.read<Session>().client;
+  Session get _session => context.read();
+  CityFixClient get _client => _session.client;
 
   @override
   void initState() {
     super.initState();
-    _events = context.read<ReportEvents>()..addListener(_load);
-    unawaited(_load());
+    _events = context.read<ReportEvents>()..addListener(_reportChanged);
+    unawaited(_loadAll());
   }
 
   @override
   void dispose() {
-    _events.removeListener(_load);
+    _events.removeListener(_reportChanged);
+    _comments.dispose();
     super.dispose();
   }
 
-  Future<void> _load() async {
+  void _reportChanged() {
     if (_gone) return;
+    final report = _events.report;
+    if (report == null) return unawaited(_loadAll());
+    if (report.id != widget.id) return;
+    setState(() => _report = report);
+    // What is on its way may not know of this change yet.
+    if (_loading) unawaited(_load());
+  }
+
+  /// The comments too, so that they fit the number above them.
+  Future<void> _loadAll() => Future.wait([_load(), _comments.load()]);
+
+  Future<void> _load() async {
     final question = ++_question;
     setState(() => _loading = true);
     Report? report;
@@ -75,11 +94,16 @@ class _ReportScreenState extends State<ReportScreen> {
     }
     if (!mounted || _gone || question != _question) return;
     if (_isGone(failure)) return _leave(describeError(failure!));
+    final before = _report;
     setState(() {
       _loading = false;
-      _report = report ?? _report;
+      _report = report ?? before;
       _error = failure;
     });
+    // The lists may still show it as it was.
+    if (report != null && '${report.toJson()}' != '${before?.toJson()}') {
+      _events.changed(report, before);
+    }
   }
 
   static bool _isGone(Object? error) => error is ApiException && error.statusCode == 404;
@@ -89,10 +113,9 @@ class _ReportScreenState extends State<ReportScreen> {
     _gone = true;
     showMessage(context, message);
     final route = ModalRoute.of(context)!;
-    if (route.isCurrent) {
-      Navigator.pop(context);
-    } else {
-      // The photo, the map or a question is open above this page.
+    // Not if the user has gone back already and the page only slides away. The photo, the map or a
+    // question may be open above it.
+    if (route.isActive) {
       Navigator.of(context)
         ..popUntil((above) => above == route)
         ..pop();
@@ -108,6 +131,8 @@ class _ReportScreenState extends State<ReportScreen> {
     } on Exception catch (error) {
       if (!mounted || _gone) return;
       if (_isGone(error)) return _leave(describeError(error));
+      // The user is no longer one of the staff, and has to see that.
+      if (error is ApiException && error.statusCode == 403) unawaited(_session.refresh());
       showMessage(context, describeError(error), isError: true);
     }
     if (mounted) setState(() => _busy = false);
@@ -115,8 +140,7 @@ class _ReportScreenState extends State<ReportScreen> {
 
   Future<void> _setStatus(ReportStatus status) => _change(() async {
     final report = await _client.setStatus(widget.id, status);
-    if (mounted) setState(() => _report = report);
-    _events.changed();
+    _events.changed(report, _report);
   });
 
   Future<void> _delete() async {
@@ -145,6 +169,7 @@ class _ReportScreenState extends State<ReportScreen> {
       appBar: AppBar(
         title: const Text('Report'),
         actions: [
+          RefreshButton(onPressed: _loading ? null : _loadAll),
           if (report != null && (report.mine || isStaff))
             IconButton(
               tooltip: 'Delete this report',
@@ -155,13 +180,14 @@ class _ReportScreenState extends State<ReportScreen> {
       ),
       body: report != null
           ? Comments(
+              _comments,
               report: report,
-              onRefresh: _load,
+              onRefresh: _loadAll,
               startHere: widget.atComments,
               header: _buildDetails(report, isStaff: isStaff),
             )
           : _error != null && !_loading
-          ? SingleChildScrollView(child: Problem(_error!, onRetry: _load))
+          ? SingleChildScrollView(child: Problem(_error!, onRetry: _loadAll))
           : const Center(child: CircularProgressIndicator()),
     );
   }
@@ -175,7 +201,7 @@ class _ReportScreenState extends State<ReportScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: 12,
         children: [
-          if (_error != null) OutOfDate(_error!, onRetry: _loading ? null : _load),
+          if (_error != null) ProblemLine(_error!, onRetry: _loading ? null : _loadAll),
           if (report.photo case final photo?) _buildPhoto(photo),
           Wrap(
             spacing: 12,

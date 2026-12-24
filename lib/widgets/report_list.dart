@@ -10,8 +10,8 @@ import '../data/pager.dart';
 import '../data/report_events.dart';
 import '../data/session.dart';
 import 'content_width.dart';
-import 'out_of_date.dart';
 import 'pager_end.dart';
+import 'problem.dart';
 import 'report_card.dart';
 import 'waiting_card.dart';
 
@@ -23,6 +23,7 @@ class ReportList extends StatefulWidget {
     this.sort = ReportSort.newest,
     this.mine = false,
     this.header,
+    this.indicator,
   });
 
   /// Only the reports with this status, if there is one.
@@ -34,6 +35,9 @@ class ReportList extends StatefulWidget {
 
   /// What is above the first report, and scrolls with it.
   final Widget? header;
+
+  /// Loads the list again when it is told to show.
+  final GlobalKey<RefreshIndicatorState>? indicator;
 
   @override
   State<ReportList> createState() => _ReportListState();
@@ -52,6 +56,10 @@ class _ReportListState extends State<ReportList> {
   );
   final _scroll = ScrollController();
 
+  /// How many the phone keeps: as many as the server gives at once. With more, the next start would
+  /// ask for every page that was ever scrolled to.
+  static const _keptLength = 20;
+
   /// Whether what is shown was kept from the last time, and nothing has come yet.
   bool _old = false;
 
@@ -61,7 +69,7 @@ class _ReportListState extends State<ReportList> {
   @override
   void initState() {
     super.initState();
-    _events = context.read<ReportEvents>()..addListener(_pager.load);
+    _events = context.read<ReportEvents>()..addListener(_reportChanged);
     _pager.addListener(_changed);
     _start();
   }
@@ -79,7 +87,7 @@ class _ReportListState extends State<ReportList> {
 
   @override
   void dispose() {
-    _events.removeListener(_pager.load);
+    _events.removeListener(_reportChanged);
     _pager.dispose();
     _scroll.dispose();
     super.dispose();
@@ -92,10 +100,28 @@ class _ReportListState extends State<ReportList> {
     unawaited(_pager.load());
   }
 
+  void _reportChanged() {
+    final ReportEvents(:report, :before) = _events;
+    if (report == null) return unawaited(_pager.load());
+    if (_pager.has(report)) {
+      // Also if it has more votes than the one above it now: nothing jumps away under the finger.
+      _belongs(report) ? _pager.replace(report) : _pager.remove(report);
+    } else if (_belongs(report) && (_pager.loading || (before != null && !_belongs(before)))) {
+      unawaited(_pager.load());
+    }
+  }
+
+  /// Whether the server has it in this list, on whatever page.
+  bool _belongs(Report report) =>
+      (report.mine || !widget.mine) &&
+      (widget.status == null
+          ? widget.mine || report.status != ReportStatus.rejected
+          : report.status == widget.status);
+
   void _changed() => setState(() {
     if (_pager.loading || _pager.error != null) return;
     _old = false;
-    if (_isKept) context.read<LocalStore>().seen = _pager.items!;
+    if (_isKept) context.read<LocalStore>().seen = _pager.items!.take(_keptLength).toList();
   });
 
   Future<void> _pulled() {
@@ -123,7 +149,10 @@ class _ReportListState extends State<ReportList> {
     final above = [
       ?widget.header,
       if (_pager.items != null && _pager.error != null)
-        OutOfDate(_pager.error!, onRetry: _pager.loading ? null : _pulled)
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          child: ProblemLine(_pager.error!, onRetry: _pager.loading ? null : _pulled),
+        )
       else if (_old)
         const LinearProgressIndicator(),
       for (final report in waiting)
@@ -133,6 +162,7 @@ class _ReportListState extends State<ReportList> {
       top: false,
       bottom: false,
       child: RefreshIndicator(
+        key: widget.indicator,
         onRefresh: _pulled,
         child: LayoutBuilder(
           builder: (context, constraints) => ListView.builder(

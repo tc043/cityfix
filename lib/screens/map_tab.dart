@@ -66,12 +66,12 @@ class _MapTabState extends State<MapTab> {
   @override
   void initState() {
     super.initState();
-    _events.addListener(_load);
+    _events.addListener(_reportChanged);
   }
 
   @override
   void dispose() {
-    _events.removeListener(_load);
+    _events.removeListener(_reportChanged);
     _wait?.cancel();
     _map.dispose();
     super.dispose();
@@ -113,6 +113,10 @@ class _MapTabState extends State<MapTab> {
       north: bounds.north,
       east: whole ? 180 : turn(bounds.longitudeCenter + bounds.longitudeWidth / 2),
     );
+  }
+
+  void _reportChanged() {
+    if (_events.hasNewStatus) _load();
   }
 
   Future<void> _load() async {

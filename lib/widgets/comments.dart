@@ -9,15 +9,17 @@ import '../data/report_events.dart';
 import '../data/session.dart';
 import 'avatar.dart';
 import 'content_width.dart';
+import 'forms.dart';
 import 'long_text_field.dart';
 import 'messages.dart';
-import 'out_of_date.dart';
 import 'pager_end.dart';
+import 'problem.dart';
 
 /// The comments on a report, newest first, below its [header]. The field for a new one stays at the
 /// bottom while the rest scrolls.
 class Comments extends StatefulWidget {
-  const Comments({
+  const Comments(
+    this.pager, {
     super.key,
     required this.report,
     required this.header,
@@ -25,10 +27,11 @@ class Comments extends StatefulWidget {
     this.startHere = false,
   });
 
+  final Pager<Comment> pager;
   final Report report;
   final Widget header;
 
-  /// Loads the report again, when the user pulls.
+  /// Loads the report and the comments again, when the user pulls.
   final Future<void> Function() onRefresh;
 
   /// Whether to scroll past the [header] at first.
@@ -39,10 +42,11 @@ class Comments extends StatefulWidget {
 }
 
 class _CommentsState extends State<Comments> {
-  late final Pager<Comment> _pager = Pager(
-    ask: (after) => context.read<Session>().client.comments(widget.report.id, after: after),
-    idOf: (comment) => comment.id,
-  );
+  Pager<Comment> get _pager => widget.pager;
+
+  /// How many comments the report has as far as this list knows.
+  late int _count;
+  late bool _goToTitle = widget.startHere;
   final _title = GlobalKey();
   final _text = TextEditingController();
   String? _error;
@@ -54,20 +58,38 @@ class _CommentsState extends State<Comments> {
   @override
   void initState() {
     super.initState();
-    _pager.addListener(() => setState(() {}));
-    unawaited(_start());
+    _count = widget.report.comments;
+    _pager.addListener(_changed);
+  }
+
+  @override
+  void didUpdateWidget(Comments old) {
+    super.didUpdateWidget(old);
+    if (widget.report.comments == _count) return;
+    _count = widget.report.comments;
+    // Others have written or removed some. If the list is loading, it gets them already.
+    if (!_pager.loading) unawaited(_pager.load());
   }
 
   @override
   void dispose() {
-    _pager.dispose();
+    _pager.removeListener(_changed);
     _text.dispose();
     super.dispose();
   }
 
-  Future<void> _start() async {
-    await _pager.load();
-    if (mounted && widget.startHere) _showTitle();
+  void _changed() {
+    setState(() {});
+    if (!_goToTitle || _pager.loading) return;
+    _goToTitle = false;
+    _showTitle();
+  }
+
+  /// One more or less by the user. The page and the lists need not ask the server for that.
+  void _changeCount(ReportEvents events, int by) {
+    final report = widget.report;
+    _count = report.comments + by;
+    events.changed(Report.fromJson({...report.toJson(), 'comments': _count}), report);
   }
 
   void _showTitle() => WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -86,11 +108,12 @@ class _CommentsState extends State<Comments> {
     final events = context.read<ReportEvents>();
     try {
       final comment = await context.read<Session>().client.addComment(widget.report.id, text);
-      if (!mounted) return events.changed();
+      // If only the answer got lost the last time, it may be here already.
+      if (!_pager.has(comment)) _changeCount(events, 1);
+      if (!mounted) return;
       _text.clear();
       _pager.addFirst(comment);
       _showTitle();
-      events.changed();
     } on Exception catch (error) {
       // Below the text, which is still there to be sent again.
       if (mounted) setState(() => _error = describeError(error));
@@ -108,18 +131,21 @@ class _CommentsState extends State<Comments> {
     );
     if (!sure || !mounted) return;
     final events = context.read<ReportEvents>();
+    final session = context.read<Session>();
     setState(() => _leaving.add(comment.id));
     Object? failure;
     try {
-      await context.read<Session>().client.removeComment(comment.id);
+      await session.client.removeComment(comment.id);
     } on ApiException catch (error) {
       // Somebody else was faster.
       if (error.statusCode != 404) failure = error;
+      // The user is no longer one of the staff, and has to see that.
+      if (error.statusCode == 403) unawaited(session.refresh());
     } on Exception catch (error) {
       failure = error;
     }
     _leaving.remove(comment.id);
-    if (failure == null) events.changed();
+    if (failure == null) _changeCount(events, -1);
     if (!mounted) return;
     if (failure == null) {
       _pager.remove(comment);
@@ -133,7 +159,7 @@ class _CommentsState extends State<Comments> {
   Widget build(BuildContext context) {
     final isStaff = context.select((Session session) => session.account?.role.isStaff ?? false);
     final comments = _pager.items ?? const [];
-    return SafeArea(
+    final page = SafeArea(
       top: false,
       child: LayoutBuilder(
         builder: (context, constraints) {
@@ -142,7 +168,7 @@ class _CommentsState extends State<Comments> {
             children: [
               Expanded(
                 child: RefreshIndicator(
-                  onRefresh: () => Future.wait([widget.onRefresh(), _pager.load()]),
+                  onRefresh: widget.onRefresh,
                   child: CustomScrollView(
                     physics: const AlwaysScrollableScrollPhysics(),
                     slivers: [
@@ -165,9 +191,9 @@ class _CommentsState extends State<Comments> {
                       ),
                       if (_pager.items != null && _pager.error != null)
                         SliverPadding(
-                          padding: sides,
+                          padding: sides + const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                           sliver: SliverToBoxAdapter(
-                            child: OutOfDate(
+                            child: ProblemLine(
                               _pager.error!,
                               onRetry: _pager.loading ? null : _pager.load,
                             ),
@@ -206,6 +232,11 @@ class _CommentsState extends State<Comments> {
           );
         },
       ),
+    );
+    return ListenableBuilder(
+      listenable: _text,
+      builder: (_, page) => UnsavedGuard(unsaved: _text.text.trim().isNotEmpty, child: page!),
+      child: page,
     );
   }
 

@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../data/notices.dart';
 import '../widgets/messages.dart';
 import '../widgets/problem.dart';
+import '../widgets/refresh_button.dart';
 import '../widgets/status_mark.dart';
 import 'report_screen.dart';
 
@@ -78,7 +79,10 @@ class _NoticesScreenState extends State<NoticesScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Notices')),
+    appBar: AppBar(
+      title: const Text('Notices'),
+      actions: [RefreshButton(onPressed: _loading ? null : _load)],
+    ),
     body: SafeArea(
       top: false,
       child: switch ((_notices.notices, _error)) {

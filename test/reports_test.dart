@@ -4,12 +4,14 @@ import 'package:cityfix/data/outbox.dart';
 import 'package:cityfix/data/report_events.dart';
 import 'package:cityfix/screens/report_form_screen.dart';
 import 'package:cityfix/screens/report_screen.dart';
+import 'package:cityfix/widgets/problem.dart';
 import 'package:cityfix/widgets/report_card.dart';
 import 'package:cityfix/widgets/report_list.dart';
 import 'package:cityfix/widgets/report_photo.dart';
 import 'package:cityfix/widgets/status_chip.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as image;
 import 'package:material_ui/material_ui.dart';
 
 import 'support/harness.dart';
@@ -149,6 +151,57 @@ void main() {
       expect(find.text('No reports are rejected.'), findsOneWidget);
     });
 
+    testWidgets('follows a report to another status and back', (tester) async {
+      final harness = await Harness.start(tester, name: 'Mo', role: Role.moderator);
+      await addReports(await harness.server.join('Ben'), 3);
+      Future<void> change(String status) async {
+        await harness.tap('Change status');
+        await harness.tap(find.widgetWithText(MenuItemButton, status));
+      }
+
+      await harness.tap('Reports');
+      await harness.tap(find.widgetWithText(ChoiceChip, 'Pending'));
+      await harness.tap('Problem 2');
+      harness.server.requests.clear();
+      await change('Resolved');
+      expect(harness.server.requests['GET /api/reports'], null);
+      await tester.pageBack();
+      await harness.settle();
+      expect(shown(tester), ['Problem 3', 'Problem 1']);
+
+      await harness.tap(find.widgetWithText(ChoiceChip, 'All'));
+      await harness.tap('Problem 2');
+      await change('Rejected');
+      await tester.pageBack();
+      await harness.settle();
+      expect(shown(tester), ['Problem 3', 'Problem 1'], reason: 'All is without the rejected');
+
+      await harness.tap(find.widgetWithText(ChoiceChip, 'Pending'));
+      await harness.tap('Problem 3');
+      await change('Resolved');
+      await change('Pending');
+      await tester.pageBack();
+      await harness.settle();
+      expect(shown(tester), ['Problem 3', 'Problem 1'], reason: 'it was a mistake');
+    });
+
+    testWidgets('by votes does not jump after a vote, but when it loads again', (tester) async {
+      final harness = await Harness.start(tester, name: 'Ann');
+      final ben = await harness.server.join('Ben');
+      final reports = await addReports(ben, 2);
+      await ben.vote(reports[1].id, on: true);
+      await (await harness.server.join('Cleo')).vote(reports[0].id, on: true);
+      await harness.tap('Reports');
+      await harness.tap(find.byTooltip('Sort'));
+      await harness.tap(find.widgetWithText(CheckedPopupMenuItem<ReportSort>, 'Most votes first'));
+      expect(shown(tester), ['Problem 2', 'Problem 1']);
+      await harness.tap(voteButton('1').last);
+      expect(voteButton('2'), findsOneWidget);
+      expect(shown(tester), ['Problem 2', 'Problem 1']);
+      await harness.pull();
+      expect(shown(tester), ['Problem 1', 'Problem 2']);
+    });
+
     testWidgets('has a report once that lost a vote between two pages', (tester) async {
       final harness = await Harness.start(tester, name: 'Ann');
       final ben = await harness.server.join('Ben');
@@ -215,6 +268,19 @@ void main() {
       expect(find.textContaining('may be out of date'), findsNothing);
     });
 
+    testWidgets('asks for one page after a restart, however far one had scrolled', (tester) async {
+      final harness = await Harness.start(tester, name: 'Ann');
+      await addReports(await harness.server.join('Ben'), 45);
+      await harness.tap('Reports');
+      await harness.scrollTo(find.text('Problem 1'));
+      expect(harness.server.requests['GET /api/reports'], 3);
+      harness.server.requests.clear();
+      await harness.open();
+      await harness.tap(find.widgetWithText(NavigationDestination, 'Reports'));
+      expect(harness.server.requests['GET /api/reports'], 1);
+      await harness.scrollTo(find.text('Problem 1'));
+    });
+
     testWidgets('opens the form', (tester) async {
       final harness = await Harness.start(tester, name: 'Ann');
       await harness.tap('Reports');
@@ -234,6 +300,19 @@ void main() {
       await staff.setStatus(mine[0].id, ReportStatus.rejected);
       await harness.openPage(page);
       expect(find.text('About me'), findsOneWidget);
+      expect(shown(tester), ['Problem 2', 'Problem 1']);
+      expect(find.widgetWithText(StatusChip, 'Rejected'), findsOneWidget);
+    });
+
+    testWidgets('stay in the list with any status', (tester) async {
+      final harness = await Harness.start(tester, name: 'Mo', role: Role.moderator);
+      await addReports(harness.session.client, 2);
+      await harness.openPage(page);
+      await harness.tap('Problem 1');
+      await harness.tap('Change status');
+      await harness.tap(find.widgetWithText(MenuItemButton, 'Rejected'));
+      await tester.pageBack();
+      await harness.settle();
       expect(shown(tester), ['Problem 2', 'Problem 1']);
       expect(find.widgetWithText(StatusChip, 'Rejected'), findsOneWidget);
     });
@@ -419,7 +498,7 @@ void main() {
       await harness.pull();
       expect(find.textContaining('may be out of date'), findsOneWidget);
       await harness.scrollTo(find.byType(FlutterMap));
-      await harness.scrollTo(find.text('Try again').last);
+      await harness.scrollTo(find.byType(ProblemLine).last);
     });
 
     testWidgets('opens from its card, with what is new about it', (tester) async {
@@ -440,6 +519,21 @@ void main() {
       expect(voteButton('2'), findsOneWidget);
     });
 
+    testWidgets('that others have changed is new in the list too', (tester) async {
+      final harness = await Harness.start(tester, name: 'Ann');
+      final [report] = await addReports(await harness.server.join('Ben'), 1);
+      final staff = await harness.server.join('Mo', role: Role.moderator);
+      await harness.tap('Reports');
+      await staff.setStatus(report.id, ReportStatus.resolved);
+      await staff.addComment(report.id, 'Done');
+      await harness.tap('Problem 1');
+      expect(find.text('Comments (1)'), findsOneWidget);
+      await tester.pageBack();
+      await harness.settle();
+      expect(find.widgetWithText(StatusChip, 'Resolved'), findsOneWidget);
+      expect(find.widgetWithText(TextButton, '1'), findsOneWidget);
+    });
+
     testWidgets('shows its photo and its place in full', (tester) async {
       final harness = await Harness.start(tester, name: 'Ann');
       final report = await harness.session.client.reportProblem('Hole', photo: onePixel);
@@ -451,6 +545,54 @@ void main() {
       await harness.settle();
       await harness.tap(find.bySemanticsLabel('Open the map'));
       expect(tester.getSize(find.byType(FlutterMap)).height, greaterThan(600));
+    });
+
+    testWidgets('shows its photo as soon as there is a network again', (tester) async {
+      final harness = await Harness.start(tester, name: 'Ann');
+      final report = await harness.session.client.reportProblem('Hole', photo: onePixel);
+      final broken = find.byIcon(Icons.broken_image);
+      await harness.tap('Reports');
+      harness.goOffline();
+      imageCache.clear();
+      await harness.open();
+      await harness.tap('Reports');
+      expect(broken, findsOneWidget);
+      harness.goOnline();
+      await harness.pull();
+      expect(broken, findsNothing);
+
+      harness.goOffline();
+      imageCache
+        ..clear()
+        ..clearLiveImages();
+      await harness.openPage(ReportScreen(id: report.id, report: report));
+      expect(broken, findsOneWidget);
+      harness.goOnline();
+      await harness.pull();
+      expect(broken, findsNothing);
+    });
+
+    testWidgets('has a small photo in the list, and a sharp one on its page', (tester) async {
+      final harness = await Harness.start(tester, name: 'Ann');
+      final photo = image.encodePng(image.Image(width: 1600, height: 1200));
+      await harness.session.client.reportProblem('Hole', photo: photo);
+      await harness.tap('Reports');
+      List<int> widths() => [
+        for (final photo in tester.widgetList<RawImage>(find.byType(RawImage))) ?photo.image?.width,
+      ];
+      expect(widths(), [360]);
+      await harness.show(size: const Size(844, 390));
+      expect(widths(), [360], reason: 'it need not come again when the phone is turned');
+
+      await harness.tap('Hole');
+      harness.goOffline();
+      await harness.tap(find.bySemanticsLabel('Open the photo'));
+      expect(widths(), [360], reason: 'without a network, it is better than none');
+      await tester.pageBack();
+      harness.goOnline();
+      await harness.settle();
+      await harness.tap(find.bySemanticsLabel('Open the photo'));
+      expect(widths(), [1600]);
     });
 
     testWidgets('gets another status from staff, everywhere', (tester) async {
@@ -470,6 +612,28 @@ void main() {
       await tester.pageBack();
       await harness.settle();
       expect(find.widgetWithText(StatusChip, 'Resolved'), findsOneWidget);
+    });
+
+    testWidgets('loses the buttons for staff when the user is none any more', (tester) async {
+      for (final tries in ['Change status', 'Delete comment']) {
+        final harness = await Harness.start(tester, name: 'Mo', role: Role.moderator);
+        final ben = await harness.server.join('Ben');
+        final [report] = await addReports(ben, 1);
+        await ben.addComment(report.id, 'Mine');
+        await harness.openPage(ReportScreen(id: report.id));
+        harness.server.db.execute("UPDATE users SET role = 'user'");
+        if (tries == 'Change status') {
+          await harness.tap(tries);
+          await harness.tap(find.widgetWithText(MenuItemButton, 'Resolved'));
+        } else {
+          await harness.tap(find.byTooltip(tries));
+          await harness.tap('Delete');
+        }
+        expect(find.textContaining("can't do that"), findsOneWidget);
+        expect(find.text('Change status'), findsNothing);
+        expect(find.byTooltip('Delete this report'), findsNothing);
+        expect(find.byTooltip('Delete comment'), findsNothing);
+      }
     });
 
     testWidgets('of somebody else can not be changed or deleted', (tester) async {
@@ -533,6 +697,38 @@ void main() {
       expect(find.byType(ReportScreen), findsNothing);
       expect(find.byType(ReportList), findsOneWidget);
     });
+
+    // While the page slides away, there is nothing left of it to close.
+    for (final deletes in [true, false]) {
+      testWidgets('that goes while the user goes back closes only its page: '
+          '${deletes ? 'deleted here' : 'by somebody else'}', (tester) async {
+        final server = UnsteadyServer();
+        final harness = await Harness.start(tester, name: 'Ann', server: server);
+        final [report] = await addReports(harness.session.client, 1);
+        await harness.tap('Reports');
+        if (deletes) {
+          await harness.tap('Problem 1');
+          await harness.tap(find.byTooltip('Delete this report'));
+        } else {
+          await harness.session.client.removeReport(report.id);
+        }
+        final wait =
+            server.late['${deletes ? 'DELETE' : 'GET'} ${TestServer.address}/api/reports/'] =
+                Completer();
+        await tester.tap(find.text(deletes ? 'Delete' : 'Problem 1'));
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        await tester.pageBack();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(find.byType(ReportScreen), findsOneWidget, reason: 'it is on its way out');
+        wait.complete();
+        await harness.settle();
+        expect(find.byType(ReportScreen), findsNothing);
+        expect(find.byType(ReportList), findsOneWidget);
+        expect(shown(tester), isEmpty);
+      });
+    }
 
     testWidgets('that can not be loaded can be tried again', (tester) async {
       final harness = await Harness.start(tester, name: 'Ann');
