@@ -31,11 +31,10 @@ class _Header extends StatelessWidget {
     final text = switch (context.read<Outbox>().waiting.length) {
       0 => 'You can log in again at any time.',
       1 =>
-        'One of your reports is not sent yet. It stays on this phone, and is sent when you log '
-            'in here again.',
+        'One of your reports is not sent yet. It stays on this phone until you log in here again.',
       final count =>
-        '$count of your reports are not sent yet. They stay on this phone, and are sent when you '
-            'log in here again.',
+        '$count of your reports are not sent yet. They stay on this phone until you log in here '
+            'again.',
     };
     if (await confirm(context, title: 'Log out?', text: text, action: 'Log out')) {
       await session.logout();

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:cityfix/data/outbox.dart';
 import 'package:cityfix/data/photo.dart';
 import 'package:cityfix/data/server_address.dart';
 import 'package:cityfix/screens/edit_profile_screen.dart';
@@ -12,7 +13,9 @@ import 'package:cityfix/screens/register_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 
+import 'support/contrast.dart';
 import 'support/harness.dart';
 
 /// A server that can wait before it answers, or let something else answer in its place.
@@ -444,6 +447,7 @@ void main() {
       await tester.tap(button);
       for (var i = 0; i < 5; i++) {
         await tester.pump(const Duration(milliseconds: 20));
+        if (find.byType(RegisterScreen).evaluate().isEmpty) break;
         await tester.tap(find.byType(FilledButton), warnIfMissed: false);
       }
       await app.settle();
@@ -532,23 +536,22 @@ void main() {
     testWidgets('logs out without a network, and keeps the reports that wait', (tester) async {
       final app = await start(tester);
       app.server.offline = true;
-      final id = app.session.account!.id;
-      app.store.addWaiting(id, _report('a-report-that-waits-1'));
+      Outbox outbox() => tester.element(find.byType(MaterialApp)).read<Outbox>();
+      expect(await outbox().send(_report('a-report-that-waits-1')), isFalse);
       await app.tap('Log out');
       expect(find.textContaining('One of your reports is not sent yet'), findsOneWidget);
       await app.tap('Cancel');
-      app.store.addWaiting(id, _report('a-report-that-waits-2'));
+      expect(await outbox().send(_report('a-report-that-waits-2')), isFalse);
       await app.tap('Log out');
       expect(find.textContaining('2 of your reports are not sent yet'), findsOneWidget);
       await app.tap(_button('Log out'));
       expect(find.byType(LoginScreen), findsOneWidget);
-      expect(app.store.waiting(id), hasLength(2));
 
       app.server.offline = false;
       await app.type('Email', 'ann@example.org');
       await app.type('Password', 'password of Ann');
       await app.tap('Log in');
-      expect(app.store.waiting(id), isEmpty);
+      expect(outbox().waiting, isEmpty);
       expect((await app.session.client.reports(mine: true)).items, hasLength(2));
     });
   });
@@ -756,7 +759,7 @@ void main() {
             final semantics = tester.ensureSemantics();
 
             Future<void> look() async {
-              await expectLater(tester, meetsGuideline(textContrastGuideline));
+              expectReadable(tester);
               await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
               // Where a page scrolls, this complains about what is half out of sight.
               if (size.width == 1280) {
