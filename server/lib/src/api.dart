@@ -327,10 +327,7 @@ class _Api {
     try {
       // Whoever watches the server is no app.
       if (request.url.path case final path when path.startsWith('api/') && path != 'api/health') {
-        if (_version(request) < oldest) {
-          await _bytes(request, 0);
-          throw Refused(426, (t) => t.appTooOld);
-        }
+        if (_version(request) < oldest) throw Refused(426, (t) => t.appTooOld);
       }
       return await _router(request);
     } on Refused catch (error) {
