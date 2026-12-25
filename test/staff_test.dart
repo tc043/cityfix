@@ -232,6 +232,8 @@ void main() {
       await tester.tap(_doIt);
       await tester.tap(find.text('Cancel'));
       await tester.binding.handlePopRoute();
+      // One frame to start closing, and one after which it would be gone.
+      await tester.pump();
       await tester.pump(const Duration(seconds: 1));
       expect(_dialog, findsOneWidget);
       wait.complete();
@@ -353,6 +355,7 @@ void main() {
       await app.tap('Reported to staff');
       await app.tap(app.on('Call now', 'Nothing wrong'));
       await app.tap('Cancel');
+      expect((await app.session.client.flagged()).items, hasLength(2));
       expect(find.text('Call now'), findsOneWidget);
       await app.tap(app.on('Call now', 'Nothing wrong'));
       await app.tap(_doIt);
