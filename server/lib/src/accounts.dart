@@ -211,12 +211,19 @@ class Accounts {
       // As when changing it.
       if (withToken(token) == null) throw Refused.loggedOut();
       if (_hashOf(id) != hash) throw wrong;
-      remove(id);
+      _remove(id);
     });
+    db.emptyLog();
   }
 
-  /// Removes somebody with all that they wrote. The database knows what that is.
-  void remove(String id) => db.execute('DELETE FROM users WHERE id = ?', [id]);
+  /// Removes somebody with all that they wrote.
+  void remove(String id) {
+    _remove(id);
+    db.emptyLog();
+  }
+
+  /// The database knows what they wrote.
+  void _remove(String id) => db.execute('DELETE FROM users WHERE id = ?', [id]);
 
   /// Refuses a [password] that nobody can have.
   static void checkNew(String password) {

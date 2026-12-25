@@ -36,6 +36,22 @@ void main() {
       expect(folder.listSync(), hasLength(1), reason: 'the log beside it is gone');
     });
 
+    test('has nothing left in it of a removed account, nor has the log beside it', () async {
+      final server = TestServer(db: openDatabase(path));
+      final (ann, bob) = (await server.join('Ann'), await server.join('Bob'));
+      await ann.send(pothole('of-ann', photo: jpeg));
+      await bob.send(pothole('of-bob'));
+      bool isThere(String text) => folder.listSync().any(
+        (file) => latin1.decode((file as File).readAsBytesSync()).contains(text),
+      );
+      const hers = ['ann@example.org', 'Pothole of-ann'];
+      expect(hers.where(isThere), hers);
+      await ann.removeAccount('password of Ann');
+      expect(hers.where(isThere), isEmpty);
+      expect(isThere('Pothole of-bob'), isTrue);
+      server.close();
+    });
+
     test('is made once, also when many want to at the same moment', () async {
       await Future.wait([
         for (var i = 0; i < 8; i++) Isolate.run(() => openDatabase(path).close()),

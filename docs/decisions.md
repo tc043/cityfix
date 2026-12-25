@@ -218,8 +218,8 @@ command line helps.
 ## D-22. Removing an account removes all that they wrote
 
 Users can do it themselves with their password, as both app stores demand. Reports, photos, comments, votes,
-flags and blocks go at once and for good, also the comments of others on these reports. What they did as
-staff stays, without their name.
+flags and blocks go at once and for good, also the comments of others on these reports. SQLite writes zeros
+over them in the file, and its log is emptied. What they did as staff stays, without their name.
 
 - **Not keeping the reports without a name:** the description, the photo or the place can say who it was, such
   as a hole in front of their own house.

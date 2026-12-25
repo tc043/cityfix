@@ -244,6 +244,8 @@ Database _open(String? path, {required bool update}) {
     // The command line may change something while the server runs.
     db.execute('PRAGMA busy_timeout = 5000');
     db.execute('PRAGMA foreign_keys = ON');
+    // Or what is removed can still be read in the file, and in each backup of it.
+    db.execute('PRAGMA secure_delete = ON');
     // Nothing is changed in a file before it is clear whose it is. First the tables, then the number:
     // another CityFix may be making both right now.
     if (db.first('SELECT 1 FROM sqlite_schema') != null &&
@@ -282,6 +284,9 @@ void _update(Database db, String? path) {
 }
 
 extension Transactions on Database {
+  /// Empties the log beside the file, where what was removed just now can still be read.
+  void emptyLog() => execute('PRAGMA wal_checkpoint(TRUNCATE)');
+
   /// Does all of [change], or nothing if it throws.
   T transaction<T>(T Function() change) {
     execute('BEGIN IMMEDIATE');
