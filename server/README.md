@@ -34,6 +34,9 @@ It makes the file if there is none. Below, `cityfix_server` is this program.
 | `serve --area 2.9,101.5,3.3,101.9`, or `CITYFIX_AREA` | Takes only reports in this area: its south, west, north and east side in degrees. The whole world by default |
 | `serve --contact help@example.org`, or `CITYFIX_CONTACT` | How people reach you, in your words. Everyone can read it, and whoever is suspended is told |
 
+The app shows the same rules and privacy text for every server, with your contact below it. That text is not
+legal advice: you are responsible for the rules of your server, and for what the law wants you to say there.
+
 The file has the emails and the password hashes of all users, so the server makes it, and each backup, so
 that only its own user can read them. On Windows, the folder has to keep others out. Anyone can register,
 so keep an eye on the free space of the disk.

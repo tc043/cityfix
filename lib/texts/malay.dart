@@ -489,8 +489,9 @@ class MalayAppTexts extends MalayTexts implements AppTexts {
         'Sebelum foto dihantar, CityFix membuang maklumat yang ditulis oleh kamera di dalamnya, '
             'seperti tempat dan masa foto itu diambil.',
         'Pada peranti ini: log masuk anda dengan nama dan alamat e-mel anda, tetapan anda, dan '
-            'lokasi terakhir peranti ini. Aplikasi juga menyimpan laporan terakhir yang ditunjukkan '
-            'dalam senarai, dan laporan yang menunggu untuk dihantar. Pelayar web tidak.',
+            'lokasi terakhir peranti ini. Aplikasi untuk telefon dan komputer juga menyimpan gambar '
+            'peta, laporan terakhir yang ditunjukkan dalam senarai, dan laporan yang menunggu untuk '
+            'dihantar.',
       ],
     ),
     (
@@ -521,7 +522,7 @@ class MalayAppTexts extends MalayTexts implements AppTexts {
     (
       title: 'Cara memadamnya',
       text: [
-        'Anda boleh memadam laporan dan komen anda sendiri di mana-mana anda melihatnya.',
+        'Anda boleh memadam laporan dan komen anda sendiri pada halaman laporan itu.',
         'Untuk memadam akaun anda, log masuk, pilih “$deleteAccount” dalam profil anda, dan '
             'masukkan kata laluan anda. Akaun itu dipadam serta-merta bersama semua yang anda '
             'tulis. Tindakan ini tidak boleh dibuat asal. Hanya apa yang anda lakukan sebagai '

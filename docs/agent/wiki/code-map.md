@@ -63,7 +63,7 @@ The pages, in `lib/screens`:
 
 | File | What it is |
 | --- | --- |
-| [`lib/screens/login_screen.dart`](../../../lib/screens/login_screen.dart) | Logs in, and leads to registering, to another server and to another language |
+| [`lib/screens/login_screen.dart`](../../../lib/screens/login_screen.dart) | Logs in, and leads to registering, to the rules, to another server and to another language |
 | [`lib/screens/register_screen.dart`](../../../lib/screens/register_screen.dart) | Makes an account |
 | [`lib/screens/home_screen.dart`](../../../lib/screens/home_screen.dart) | The four tabs, and the bell with the notices |
 | [`lib/screens/overview_tab.dart`](../../../lib/screens/overview_tab.dart) | The numbers and the trend |
@@ -75,6 +75,9 @@ The pages, in `lib/screens`:
 | [`lib/screens/notices_screen.dart`](../../../lib/screens/notices_screen.dart) | What happened to the user's reports |
 | [`lib/screens/edit_profile_screen.dart`](../../../lib/screens/edit_profile_screen.dart) | Changes the name and the picture, and leads to the password |
 | [`lib/screens/password_screen.dart`](../../../lib/screens/password_screen.dart) | Changes the password |
+| [`lib/screens/blocked_screen.dart`](../../../lib/screens/blocked_screen.dart) | The people whom the user has blocked |
+| [`lib/screens/delete_account_screen.dart`](../../../lib/screens/delete_account_screen.dart) | Deletes the account, with what waits on the phone |
+| [`lib/screens/rules_screen.dart`](../../../lib/screens/rules_screen.dart) | The rules, what CityFix keeps about people, and whom to ask. It needs no login |
 
 What the pages are made of, in `lib/widgets`:
 
@@ -84,8 +87,10 @@ What the pages are made of, in `lib/widgets`:
 | [`lib/widgets/report_card.dart`](../../../lib/widgets/report_card.dart) | A report in a list |
 | [`lib/widgets/waiting_card.dart`](../../../lib/widgets/waiting_card.dart) | A report that is only on this phone: it waits, or the server refused it |
 | [`lib/widgets/report_photo.dart`](../../../lib/widgets/report_photo.dart) | The photo of a report, and all of it on a page of its own |
-| [`lib/widgets/vote_button.dart`](../../../lib/widgets/vote_button.dart) | Votes, or takes the vote back |
+| [`lib/widgets/vote_button.dart`](../../../lib/widgets/vote_button.dart) | Votes, or takes the vote back. For one's own report, it only shows the number |
 | [`lib/widgets/comments.dart`](../../../lib/widgets/comments.dart) | The comments on a report, and the field for a new one |
+| [`lib/widgets/more_menu.dart`](../../../lib/widgets/more_menu.dart) | What one can do about a report or a comment of somebody else, and what blocking does |
+| [`lib/widgets/flag_dialog.dart`](../../../lib/widgets/flag_dialog.dart) | Asks what is wrong with it, and tells the staff |
 | [`lib/widgets/long_text_field.dart`](../../../lib/widgets/long_text_field.dart) | A text of more than a line, with a count near the end |
 | [`lib/widgets/place.dart`](../../../lib/widgets/place.dart) | How a place is written, its pin, and a small map that opens a large one |
 | [`lib/widgets/place_picker.dart`](../../../lib/widgets/place_picker.dart) | A map to put a pin on |
@@ -150,6 +155,9 @@ Of the app, against the real server in memory:
 | [`test/report_form_test.dart`](../../../test/report_form_test.dart) | The form for a new report, and its place |
 | [`test/map_test.dart`](../../../test/map_test.dart) | The map and its pins |
 | [`test/notices_test.dart`](../../../test/notices_test.dart) | The page with the notices |
+| [`test/people_test.dart`](../../../test/people_test.dart) | Reporting to the staff, blocking, and the mark of staff |
+| [`test/delete_account_test.dart`](../../../test/delete_account_test.dart) | Deleting the account, and what waits then or while somebody is suspended |
+| [`test/rules_test.dart`](../../../test/rules_test.dart) | The page with the rules, from everywhere and without a network |
 | [`test/messages_test.dart`](../../../test/messages_test.dart) | Messages, times, problems and pictures of people |
 | [`test/newer_server_test.dart`](../../../test/newer_server_test.dart) | A server with a status that the app does not know |
 | [`test/theme_test.dart`](../../../test/theme_test.dart) | Whether the colors can be read and told apart |

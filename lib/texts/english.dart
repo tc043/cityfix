@@ -473,8 +473,8 @@ class EnglishAppTexts extends EnglishTexts implements AppTexts {
         'Before a photo is sent, CityFix takes out what the camera wrote into it, such as where and '
             'when it was taken.',
         'On this device: your login with your name and email address, your settings, and where the '
-            'device was found last. The app also keeps the reports that the list showed last, and '
-            'those that wait to be sent. A browser does not.',
+            'device was found last. The app for phones and computers also keeps pictures of the map, '
+            'the reports that the list showed last, and those that wait to be sent.',
       ],
     ),
     (
@@ -505,7 +505,7 @@ class EnglishAppTexts extends EnglishTexts implements AppTexts {
     (
       title: 'How to delete it',
       text: [
-        'You can delete your own reports and comments wherever you see them.',
+        'You can delete your own reports and comments on the page of the report.',
         'To delete your account, log in, choose “$deleteAccount” in your profile, and enter your '
             "password. It goes at once, with all that you wrote. This can't be undone. Only what you "
             'did as one of the staff stays, without your name.',
