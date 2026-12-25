@@ -2,6 +2,7 @@
 // integration_test/app_test.dart, and then what only a phone can show. A report is written without the
 // server, Android closes the app, and the app for release sends it when it opens again.
 //
+//     flutter pub get
 //     dart tool/phone.dart
 //
 // It uses the emulator that runs, or makes a new one. ANDROID_HOME says where the Android SDK is. The
