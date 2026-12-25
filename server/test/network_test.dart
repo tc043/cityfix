@@ -7,6 +7,8 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:cityfix_server/cityfix_server.dart';
+import 'package:cityfix_server/src/web.dart';
+import 'package:shelf/shelf.dart' show Request, Response;
 import 'package:test/test.dart';
 
 import 'support.dart';
@@ -157,6 +159,36 @@ void main() {
     server.close();
   });
 
+  test('a long answer is packed, but none with a token in it', () async {
+    final server = TestServer();
+    addTearDown(server.close);
+    final ann = await server.join('Ann');
+    for (var i = 0; i < 50; i++) {
+      await ann.send(pothole('$i'));
+    }
+    const gzips = {'accept-encoding': 'gzip'};
+    const pins = '/api/pins?south=-90&west=-180&north=90&east=180';
+    final plain = await server.ask('GET', pins, token: ann.token);
+    final packed = await server.ask('GET', pins, token: ann.token, headers: gzips);
+    expect(packed.headers, containsPair('content-encoding', 'gzip'));
+    expect(utf8.decode(gzip.decode(packed.bodyBytes)), plain.body);
+    expect(packed.bodyBytes.length, lessThan(plain.body.length ~/ 2));
+
+    // No answer with a token is that long, so far.
+    final long = Response.ok('"${'x' * 9999}"', headers: {'content-type': 'application/json'});
+    for (final (method, isPacked) in [('POST', false), ('GET', true)]) {
+      final request = Request(method, TestServer.address.resolve('/x'), headers: gzips);
+      final answer = await packAnswer(request, long.change());
+      expect(answer.headers.containsKey('content-encoding'), isPacked);
+    }
+
+    final network = await listen(server.handler, 'localhost', 0);
+    final away = CityFixClient(Uri.parse('http://localhost:${network.port}'))..token = ann.token;
+    expect(await away.pins(south: -90, west: -180, north: 90, east: 180), hasLength(50));
+    away.close();
+    await network.close(force: true);
+  });
+
   test('one user can not take all the room for photos', () async {
     final server = TestServer();
     final network = await listen(server.handler, 'localhost', 0);
@@ -236,6 +268,99 @@ void main() {
         ..setLastModifiedSync(DateTime(2020));
       final other = await server.ask('GET', '/main.dart.js', headers: tag);
       expect((other.statusCode, other.body), (200, 'version 0'));
+    });
+
+    group('is packed', () {
+      const gzips = {'accept-encoding': 'br;q=1.0, GZIP;q=0.8, *;q=0.1'};
+      final code = 'print("CityFix");\n' * 1000;
+      setUp(() => script.writeAsStringSync(code));
+
+      test('for browsers that can unpack it', () async {
+        final answer = await server.ask('GET', '/main.dart.js', headers: gzips);
+        expect(utf8.decode(gzip.decode(answer.bodyBytes)), code);
+        expect(answer.bodyBytes.length, lessThan(code.length ~/ 10));
+        expect(answer.headers, containsPair('content-encoding', 'gzip'));
+        expect(answer.headers, containsPair('content-type', 'text/javascript'));
+        expect(answer.headers, containsPair('cache-control', 'no-cache'));
+        expect(answer.headers, containsPair('x-frame-options', 'DENY'));
+        expect(answer.headers, containsPair('accept-ranges', 'none'));
+        final head = await server.ask('HEAD', '/main.dart.js', headers: gzips);
+        expect(head.body, isEmpty);
+        expect(head.headers, answer.headers);
+        final page = await server.ask('GET', '/', headers: gzips);
+        expect(utf8.decode(gzip.decode(page.bodyBytes)), '<html>CityFix</html>');
+
+        for (final other in ['', 'br', 'gzip;q=0', 'gzip; q=0.0, br', 'xgzip']) {
+          final plain = await server.ask(
+            'GET',
+            '/main.dart.js',
+            headers: {'accept-encoding': other},
+          );
+          expect(plain.body, code, reason: other);
+          expect(plain.headers, isNot(contains('content-encoding')));
+          // What is kept on the way is not for everyone.
+          expect(plain.headers, containsPair('vary', 'accept-encoding'));
+        }
+        expect(answer.headers, containsPair('vary', 'accept-encoding'));
+      });
+
+      test('but not a picture, nor a part of a file', () async {
+        File('${folder.path}/web/icon.png').writeAsBytesSync(png(1, 1));
+        final icon = await server.ask('GET', '/icon.png', headers: gzips);
+        expect(icon.bodyBytes, png(1, 1));
+        final part = await server.ask(
+          'GET',
+          '/main.dart.js',
+          headers: {...gzips, 'range': 'bytes=0-4'},
+        );
+        expect((part.statusCode, part.body), (206, 'print'));
+        expect(part.headers, isNot(contains('content-encoding')));
+      });
+
+      test('once, and again when it changes', () async {
+        Future<String> get() async => utf8.decode(
+          gzip.decode((await server.ask('GET', '/main.dart.js', headers: gzips)).bodyBytes),
+        );
+        void write(String text, DateTime time) => script
+          ..writeAsStringSync(text)
+          ..setLastModifiedSync(time);
+        write('version 1', DateTime(2026, 5, 20));
+        expect(await Future.wait([get(), get(), get()]), everyElement('version 1'));
+        // As if nothing had changed: this can only come from the memory.
+        write('version 2', DateTime(2026, 5, 20));
+        expect(await get(), 'version 1');
+        write('version 3', DateTime(2026, 5, 21));
+        expect(await get(), 'version 3');
+        // Back to an older build.
+        write('version 0', DateTime(2020));
+        expect(await get(), 'version 0');
+        script.deleteSync();
+        expect((await server.ask('GET', '/main.dart.js', headers: gzips)).statusCode, 404);
+      });
+
+      test('and is asked for again with little', () async {
+        final first = await server.ask('GET', '/main.dart.js', headers: gzips);
+        for (final since in [
+          {'if-none-match': first.headers['etag']!},
+          {'if-modified-since': first.headers['last-modified']!},
+        ]) {
+          final same = await server.ask('GET', '/main.dart.js', headers: {...gzips, ...since});
+          expect((same.statusCode, same.body), (304, ''));
+          expect(same.headers, containsPair('vary', 'accept-encoding'));
+          expect(same.headers['etag'], first.headers['etag']);
+        }
+      });
+
+      test('on the way to a real browser', () async {
+        final network = await listen(server.handler, 'localhost', 0);
+        final http = HttpClient();
+        final request = await http.get('localhost', network.port, '/main.dart.js');
+        final answer = await request.close();
+        expect(await answer.transform(utf8.decoder).join(), code);
+        expect(answer.compressionState, HttpClientResponseCompressionState.decompressed);
+        http.close();
+        await network.close(force: true);
+      });
     });
 
     test('is all that can be read there', () async {

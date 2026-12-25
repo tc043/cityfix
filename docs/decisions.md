@@ -146,3 +146,17 @@ the server and uses it over the network, and opens the app for browsers in Chrom
 page, and no test saw it.
 
 It costs: a few minutes. The Android build is left out unless asked for, since it needs the Android SDK.
+
+## D-18. The server packs the app for browsers
+
+The first visit loads some MB, and packed with gzip it is a third of that. `server/lib/src/web.dart` packs
+each file once, when somebody first asks for it, and keeps it until the file changes. It also packs long
+answers of the API: the pins of a full map are 41 KB instead of 113.
+
+- **Not only in the proxy in front:** a server in an office has none, and not every proxy packs without being
+  told to. Those that do, such as Caddy with `encode`, leave alone what is packed already.
+- **Not as files beside the app:** the build would need one more step, and an old file could stay beside a new
+  one.
+
+It costs: about 3 MB of memory, and a quarter of a second for the first visitor after a start. Brotli would
+make it a quarter smaller still, but Dart has none.

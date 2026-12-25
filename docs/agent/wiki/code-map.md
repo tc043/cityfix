@@ -113,6 +113,7 @@ What the pages are made of, in `lib/widgets`:
 | [`server/lib/testing.dart`](../../../server/lib/testing.dart) | The real server in memory, for the tests of the app and the server |
 | [`server/lib/src/api.dart`](../../../server/lib/src/api.dart) | Answers each request: who asks, what is in it, and who may do that |
 | [`server/lib/src/serve.dart`](../../../server/lib/src/serve.dart) | Listens to the network, and drops who only connects |
+| [`server/lib/src/web.dart`](../../../server/lib/src/web.dart) | Hands out the app for browsers, packed |
 | [`server/lib/src/accounts.dart`](../../../server/lib/src/accounts.dart) | The users, their passwords, and who is logged in |
 | [`server/lib/src/reports.dart`](../../../server/lib/src/reports.dart) | Reports, votes, comments, notices and numbers |
 | [`server/lib/src/photos.dart`](../../../server/lib/src/photos.dart) | Checks and keeps photos |
