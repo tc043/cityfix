@@ -63,7 +63,7 @@ void main() {
     expect(past(const Duration(days: -2)), '3 Mac 2026, 12:00');
     expect(describeTime(texts, DateTime(2025, 12, 31, 9, 5), now: now), '31 Dis 2025, 09:05');
     // One word for one and for many.
-    expect([texts.votes(1), texts.votes(12)], ['1 undian', '12 undian']);
+    expect([texts.votes(1), texts.votes(12)], ['1 undi', '12 undi']);
     expect(texts.commentsTitle(3), 'Komen (3)');
     expect(
       texts.noReportsWith(ReportStatus.inProgress),

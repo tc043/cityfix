@@ -62,11 +62,11 @@ class MalayTexts extends Texts {
   @override
   String get commentGone => 'Komen ini sudah tiada';
   @override
-  String get personGone => 'Orang ini sudah tiada';
+  String get personGone => 'Akaun ini sudah tiada';
   @override
   String get nothingHere => 'Tiada apa-apa di sini';
   @override
-  String get busy => 'CityFix sangat sibuk. Sila cuba lagi sebentar lagi.';
+  String get busy => 'CityFix sangat sibuk. Sila cuba sebentar lagi.';
   @override
   String get somethingWrong => 'Ada masalah pada pelayan. Sila cuba lagi.';
   @override
@@ -85,7 +85,7 @@ class MalayTexts extends Texts {
   @override
   String get choosePlace => 'Sila pilih tempat';
   @override
-  String get outsideArea => 'Tempat ini di luar kawasan CityFix di sini';
+  String get outsideArea => 'Tempat ini di luar kawasan liputan CityFix';
   @override
   String get photoTooLarge => 'Foto ini terlalu besar';
   @override
@@ -100,7 +100,7 @@ class MalayTexts extends Texts {
   String get voteTooSoon => 'Anda boleh mengundi sehari selepas mendaftar';
   @override
   String get votesFromNetwork =>
-      'Hari ini sudah banyak undian untuk laporan ini daripada rangkaian anda. Sila cuba lagi esok.';
+      'Hari ini sudah banyak undi untuk laporan ini daripada rangkaian anda. Sila cuba lagi esok.';
   @override
   String get staffCantBlock => 'Kakitangan perlu melihat apa yang ditulis oleh semua orang';
   @override

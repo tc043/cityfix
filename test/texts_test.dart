@@ -286,7 +286,7 @@ void main() {
       await app.scrollTo(find.text('Kakitangan'));
       await app.tap(find.byTooltip('Lagi'));
       _expectMalay(app);
-      await app.tap('Adukan kepada kakitangan');
+      await app.tap('Adukan kandungan ini');
       await app.tap('Sebab lain');
       await app.tap(find.widgetWithText(FilledButton, 'Hantar'));
       expect(find.text('Sila nyatakan sebabnya'), findsOneWidget);
@@ -310,7 +310,7 @@ void main() {
     _inMalay('a vote for oneself, and the end of the account', name: 'Siti', (app) async {
       final report = await app.session.client.reportProblem('Lubang di jalan');
       await app.openPage(ReportScreen(id: report.id));
-      await app.tap('0 undian');
+      await app.tap('0 undi');
       expect(find.byType(SnackBar), findsOneWidget);
       _expectMalay(app);
       await app.openPage(const DeleteAccountScreen());

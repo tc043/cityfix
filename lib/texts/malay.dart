@@ -87,7 +87,7 @@ class MalayAppTexts extends MalayTexts implements AppTexts {
   @override
   String get newestFirst => 'Terbaharu dahulu';
   @override
-  String get mostVotesFirst => 'Undian terbanyak dahulu';
+  String get mostVotesFirst => 'Undi terbanyak dahulu';
   @override
   String get allReports => 'Semua';
   @override
@@ -121,7 +121,7 @@ class MalayAppTexts extends MalayTexts implements AppTexts {
   String get askDeleteReport => 'Padam laporan ini?';
   @override
   String get deletesCommentsToo =>
-      'Komen dan undiannya juga akan dipadam. Tindakan ini tidak boleh dibuat asal.';
+      'Komen dan undinya juga akan dipadam. Tindakan ini tidak boleh dibuat asal.';
   @override
   String get reportDeleted => 'Laporan sudah dipadam';
   @override
@@ -137,15 +137,15 @@ class MalayAppTexts extends MalayTexts implements AppTexts {
       'Laporan anda tidak dapat dihantar sekarang. CityFix menyimpannya dan akan menghantarnya '
       'kemudian.';
   @override
-  String get stillSending => 'Laporan anda masih dihantar. Jika gagal, laporan itu akan hilang.';
+  String get stillSending => 'Laporan anda sedang dihantar. Jika gagal, laporan itu akan hilang.';
   @override
   String get newNotice => 'Baharu';
   @override
   String newNotices(int count) => count == 0 ? 'Tiada yang baharu' : '$count baharu';
   @override
   String get noticesOnlyWhileOpen =>
-      'Makluman hanya masuk semasa CityFix dibuka. CityFix tidak menghantar apa-apa ke telefon '
-      'anda semasa ditutup.';
+      'Makluman hanya masuk semasa CityFix dibuka. Semasa CityFix ditutup, tiada apa-apa '
+      'dihantar ke telefon anda.';
   @override
   String get noNoticesYet =>
       'Belum ada apa-apa. Anda akan nampak di sini apabila status laporan anda berubah atau '
@@ -245,7 +245,7 @@ class MalayAppTexts extends MalayTexts implements AppTexts {
       'CityFix tidak dibenarkan melihat foto anda. Anda boleh membenarkannya dalam tetapan '
       'telefon anda.';
   @override
-  String get otherPhotoFirst => 'Sila habiskan memilih foto yang satu lagi dahulu.';
+  String get otherPhotoFirst => 'Sila selesaikan pemilihan foto yang satu lagi dahulu.';
   @override
   String get photoNotOpened => 'Foto itu tidak dapat dibuka. Sila cuba lagi.';
   @override
@@ -284,7 +284,7 @@ class MalayAppTexts extends MalayTexts implements AppTexts {
   String get enterAddress => 'Sila masukkan alamat seperti cityfix.example.org';
   @override
   String get serverNotSafe =>
-      'Kata laluan boleh dibaca oleh orang lain dalam perjalanan ke pelayan ini. Alamatnya '
+      'Kata laluan yang dihantar ke pelayan ini boleh dibaca oleh orang lain. Alamatnya '
       'mesti bermula dengan https.';
   @override
   String serverNotReached(Uri server) =>
@@ -317,11 +317,11 @@ class MalayAppTexts extends MalayTexts implements AppTexts {
   @override
   String get photoNotLoaded => 'Foto itu tidak dapat dimuatkan.';
   @override
-  String votes(int count) => '$count undian';
+  String votes(int count) => '$count undi';
   @override
   String get voteForThis => 'Undi laporan ini';
   @override
-  String get takeBackVote => 'Tarik balik undian anda';
+  String get takeBackVote => 'Tarik balik undi anda';
   @override
   String numberHere(int number, int count) => '$number daripada $count di sini';
   @override
@@ -357,7 +357,7 @@ class MalayAppTexts extends MalayTexts implements AppTexts {
   @override
   String get writeComment => 'Tulis komen';
   @override
-  String get commentBeingSent => 'Komen anda masih dihantar. Jika gagal, komen itu akan hilang.';
+  String get commentBeingSent => 'Komen anda sedang dihantar. Jika gagal, komen itu akan hilang.';
   @override
   String get deleteComment => 'Padam komen';
   @override
@@ -380,7 +380,7 @@ class MalayAppTexts extends MalayTexts implements AppTexts {
   @override
   String get staff => 'Kakitangan';
   @override
-  String get reportToStaff => 'Adukan kepada kakitangan';
+  String get reportToStaff => 'Adukan kandungan ini';
   @override
   String get whatIsWrong => 'Apakah yang tidak kena?';
   @override
@@ -406,13 +406,13 @@ class MalayAppTexts extends MalayTexts implements AppTexts {
   @override
   String staffSay(String note) => 'Kakitangan: $note';
   @override
-  String get reportedToStaff => 'Aduan pengguna';
+  String get reportedToStaff => 'Aduan kandungan';
   @override
   String toLookAt(int count) => count == 0 ? 'Tiada yang perlu disemak' : '$count perlu disemak';
   @override
   String get nothingToLookAt =>
-      'Tiada yang perlu disemak. Apabila seseorang membuat aduan kepada kakitangan, aduan itu '
-      'akan muncul di sini.';
+      'Tiada yang perlu disemak. Apabila seseorang mengadukan laporan atau komen kepada '
+      'kakitangan, aduan itu akan muncul di sini.';
   @override
   String get commentOnReport => 'Komen pada laporan ini:';
   @override
@@ -453,8 +453,8 @@ class MalayAppTexts extends MalayTexts implements AppTexts {
   String get deleteAccount => 'Padam akaun';
   @override
   String get deletesAllYouWrote =>
-      'Akaun anda akan dipadam bersama semua yang anda tulis: laporan anda dengan foto, undian '
-      'dan komennya, serta komen dan undian anda pada laporan lain.';
+      'Akaun anda akan dipadam bersama semua yang anda tulis: laporan anda dengan foto, undi '
+      'dan komennya, serta komen dan undi anda pada laporan lain.';
   @override
   String get staffWorkStays =>
       'Apa yang anda lakukan sebagai kakitangan akan kekal, tanpa nama anda.';
@@ -475,7 +475,7 @@ class MalayAppTexts extends MalayTexts implements AppTexts {
       text: [
         'CityFix adalah untuk perkara yang rosak atau kotor di tempat awam, seperti lubang di '
             'jalan atau tong sampah yang penuh.',
-        'Jangan hantar penghinaan, ancaman, kebencian, kelucahan, iklan, perkara yang anda tahu '
+        'Jangan hantar penghinaan, ancaman, kebencian, kebogelan, iklan, perkara yang anda tahu '
             'tidak benar atau perkara yang melanggar undang-undang. Jangan dedahkan perkara '
             'peribadi orang lain: nama, wajah, nombor plat dan nombor telefon.',
       ],
@@ -502,16 +502,16 @@ class MalayAppTexts extends MalayTexts implements AppTexts {
             'penulisnya diberitahu.',
         'Pentadbir juga boleh menggantung akaun orang yang melanggar peraturan ini. Orang itu '
             'tidak boleh log masuk, diberitahu sebabnya apabila cuba log masuk, dan kehilangan '
-            'undiannya. Pentadbir juga boleh memadam semua yang ditulis oleh orang itu.',
+            'undinya. Pentadbir juga boleh memadam semua yang ditulis oleh orang itu.',
       ],
     ),
     (
       title: 'Apa yang disimpan oleh CityFix tentang anda',
       text: [
         'Pada pelayan: nama, alamat e-mel dan foto anda, masa anda mendaftar dan kali terakhir '
-            'anda menggunakan CityFix, laporan, komen, undian dan makluman anda, siapa yang anda '
+            'anda menggunakan CityFix, laporan, komen, undi dan makluman anda, siapa yang anda '
             'sekat, apa yang anda adukan kepada kakitangan, dan sebabnya jika akaun anda digantung. '
-            'Kata laluan anda sendiri tidak disimpan, hanya apa yang perlu untuk menyemaknya.',
+            'Kata laluan itu sendiri tidak disimpan, hanya apa yang diperlukan untuk menyemaknya.',
         'Untuk mencegah penyalahgunaan, pelayan juga mengira berapa kali satu alamat rangkaian '
             'mendaftar, mengundi atau memberikan kata laluan yang salah. Kiraan ini hanya ada dalam '
             'memori pelayan, dan bukan dalam fail.',
@@ -531,7 +531,7 @@ class MalayAppTexts extends MalayTexts implements AppTexts {
       text: [
         'Sesiapa sahaja boleh mendaftar. Orang yang mempunyai akaun boleh melihat nama, foto dan '
             'komen anda, serta laporan anda dengan foto, tempat dan masanya. Mereka boleh melihat '
-            'jumlah undian sesuatu laporan, tetapi bukan siapa yang mengundi.',
+            'jumlah undi sesuatu laporan, tetapi bukan siapa yang mengundi.',
         'Laporan yang ditolak hanya ditunjukkan kepada kakitangan dan orang yang menghantarnya. '
             'Alamat e-mel anda hanya ditunjukkan kepada anda dan pentadbir.',
         'Sesiapa yang mempunyai alamat sesuatu foto boleh melihatnya tanpa akaun, tetapi tiada '
@@ -544,9 +544,9 @@ class MalayAppTexts extends MalayTexts implements AppTexts {
       text: [
         'Gambar peta datang daripada OpenStreetMap. OpenStreetMap mengetahui alamat rangkaian anda '
             'dan bahagian peta yang anda lihat.',
-        'Pada telefon, perkhidmatan telefon itu mencari alamat sesuatu tempat, selalunya '
-            'perkhidmatan Google atau Apple. Perkhidmatan itu mengetahui tempat tersebut.',
-        'Dalam pelayar web, fon untuk sesetengah huruf, seperti huruf Cina dan emoji, datang '
+        'Pada telefon, alamat sesuatu tempat dicari oleh perkhidmatan dalam telefon itu, '
+            'selalunya milik Google atau Apple. Perkhidmatan itu mengetahui tempat tersebut.',
+        'Dalam pelayar web, fon untuk sesetengah aksara, seperti aksara Cina dan emoji, datang '
             'daripada Google. Google mengetahui alamat rangkaian anda.',
         'CityFix tidak menghantar apa-apa kepada pihak lain, dan tidak menunjukkan iklan.',
       ],
@@ -560,7 +560,7 @@ class MalayAppTexts extends MalayTexts implements AppTexts {
             'tulis. Tindakan ini tidak boleh dibuat asal. Hanya apa yang anda lakukan sebagai '
             'kakitangan akan kekal, tanpa nama anda.',
         'Jika anda tidak dapat log masuk, sila tanya pengendali pelayan ini. Sandaran yang dibuat '
-            'sebelum itu masih mempunyai apa yang anda padam.',
+            'sebelum pemadaman masih mengandungi apa yang anda padam.',
       ],
     ),
   ];
@@ -593,7 +593,7 @@ class MalayAppTexts extends MalayTexts implements AppTexts {
   @override
   String get suspendText =>
       'Orang ini akan dilog keluar daripada semua peranti dan tidak boleh log masuk lagi. '
-      'Apabila mencuba, orang ini akan membaca sebab anda. Undian dan aduannya kepada '
+      'Apabila mencuba, orang ini akan membaca sebab anda. Undi dan aduannya kepada '
       'kakitangan akan dibuang.';
   @override
   String get alsoDeleteAll => 'Padam juga semua yang ditulis oleh orang ini';
