@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:cityfix/data/outbox.dart';
+import 'package:cityfix/data/settings.dart';
 import 'package:cityfix/screens/delete_account_screen.dart';
 import 'package:cityfix/screens/home_screen.dart';
 import 'package:cityfix/screens/login_screen.dart';
@@ -52,6 +53,15 @@ void main() {
       final ben = await app.server.join('Ben');
       await ben.reportProblem('From Ben');
       await app.session.client.reportProblem('From Ann');
+      // As if Android had closed the app while she took a photo.
+      app.read<Settings>().photoFor = 'report ${app.session.owner}';
+      String kept() {
+        final preferences = app.session.preferences;
+        return [for (final key in preferences.getKeys()) '$key: ${preferences.get(key)}']
+            .join('\n');
+      }
+
+      expect(kept(), contains('ann@example.org'));
       await app.tap('Profile');
       await app.tap('Delete account');
       expect(find.textContaining("can't be undone"), findsOneWidget);
@@ -64,6 +74,7 @@ void main() {
       expect(find.textContaining('Your account is deleted'), findsOneWidget);
       expect(app.count('users'), 1);
       expect(app.count('reports'), 1);
+      expect(kept(), isNot(contains('ann@example.org')));
       // Nor does the app come back to it.
       await app.open();
       expect(find.byType(LoginScreen), findsOneWidget);

@@ -141,6 +141,7 @@ class _CityFixAppState extends State<CityFixApp> with WidgetsBindingObserver {
     final owner = widget.session.removed;
     if (owner == null) return;
     _outbox.forget(owner);
+    _settings.photoFor = null;
     // The app may just be opening.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final messenger = _messenger.currentState;

@@ -71,8 +71,8 @@ passed:
   ([D-10](../../decisions.md#d-10-the-app-for-browsers-comes-from-the-server)).
 - Links open the browser and not the app
   ([D-24](../../decisions.md#d-24-in-browsers-reports-and-tabs-have-an-address)).
-- If the network goes just as an account is deleted, the app can't know that it is gone. It asks for a login, and
-  reports that wait to be sent stay on the phone.
+- If the network goes just as an account is deleted, and the user then logs out instead of trying again, reports
+  that wait to be sent stay on the phone.
 - Before a Flutter that sets `targetSdk` 37, the app has to learn to ask for the local network
   ([D-14](../../decisions.md#d-14-androids-version-follows-flutter-up-to-36)).
 
