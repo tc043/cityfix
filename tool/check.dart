@@ -37,7 +37,12 @@ const _parts = [
   Part('docs', 'the links and paths in the documents lead somewhere', _docs),
   Part('test-app', 'flutter test', _testApp, cores: 2),
   Part('web', 'the app for browsers builds, and has all it needs with it', _web, cores: 2),
-  Part('browser', 'that app starts in Chrome, from the real server', _browser, after: {'web'}),
+  Part(
+    'browser',
+    'that app starts in Chrome, from the real server, and a screen reader can log in',
+    _browser,
+    after: {'web'},
+  ),
   Part('analyze', 'the analyzer has nothing to say in all three packages', _analyze, cores: 2),
   Part('test-server', 'dart test in server/', _testServer),
   Part('test-shared', 'dart test in shared/', _testShared),
@@ -408,10 +413,13 @@ Future<String> _real() async {
 String get _webFolder => '${_work.path}/web';
 
 Future<String> _web() async {
-  const options = ['--no-pub', '--no-web-resources-cdn', '--output'];
+  const options = ['--wasm', '--no-pub', '--no-web-resources-cdn', '--output'];
   await _run(_flutter, ['build', 'web', ...options, _webFolder]);
-  // Without this one, the browser would ask Google for it.
-  for (final file in ['index.html', 'main.dart.js', 'canvaskit/canvaskit.wasm']) {
+  // Chrome gets the first two, other browsers the others: docs/decisions.md, D-10. If one of
+  // Flutter's own files were missing, the browser would ask Google for it.
+  const wasm = ['main.dart.wasm', 'canvaskit/skwasm.wasm'];
+  const javaScript = ['main.dart.js', 'canvaskit/canvaskit.wasm'];
+  for (final file in ['index.html', ...wasm, ...javaScript]) {
     if (!File('$_webFolder/$file').existsSync()) throw Failed('There is no $file.');
   }
   final files = Directory(_webFolder).listSync(recursive: true).whereType<File>();
@@ -423,28 +431,56 @@ Future<String> _browser() async {
   final chrome = _chrome();
   if (chrome == null) throw const Skipped('there is no Chrome. CHROME_EXECUTABLE can name it');
   if (!File('$_webFolder/index.html').existsSync()) await _web();
+  // What a browser other than Chrome gets.
+  const noWasm = '<script>WebAssembly.validate = () => false;</script>';
+  final start = File('$_webFolder/index.html').readAsStringSync();
+  File('$_webFolder/js.html').writeAsStringSync(start.replaceFirst('<body>', '<body>$noWasm'));
   final server = await _Server.start('browser.db', ['--web', _webFolder]);
   try {
-    final picture = File('${_work.path}/browser.png');
-    final page = await _run(chrome, [
-      ...['--headless', '--no-sandbox', '--no-first-run', '--window-size=390,844'],
-      ...['--user-data-dir=${_work.path}/chrome', '--enable-logging=stderr'],
-      // A graphics card that is only a program, for computers without one.
-      ...['--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
-      // The app has to do without the rest of the internet.
-      ...['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost', '--no-proxy-server'],
-      ...['--virtual-time-budget=20000', '--screenshot=${picture.path}', '--dump-dom'],
-      '${server.address}',
-    ], limit: const Duration(minutes: 3));
-    final errors = RegExp(r'"(Uncaught[^\n]*)').allMatches(page).map((found) => found[1]);
-    if (errors.isNotEmpty) throw Failed(errors.join('\n'));
-    if (!page.contains('<flutter-view')) throw Failed('It did not start.\n${_useful(page)}');
-    final colors = _colorsIn(picture.readAsBytesSync());
-    if (colors < 20) throw Failed('The page is blank: it has only $colors colors.');
-    return 'its first page is there, without the rest of the internet';
+    await _loginPage(chrome, server.address, 'skwasm');
+    await _loginPage(chrome, server.address.resolve('js.html'), 'canvaskit');
+    return 'its login is there for a screen reader too, without the rest of the internet';
   } finally {
     await server.stop();
   }
+}
+
+/// Opens [address] in Chrome, presses nothing, and looks at what is there. [renderer] tells which of
+/// the two apps it has to be: the one in WebAssembly has "skwasm".
+Future<void> _loginPage(String chrome, Uri address, String renderer) async {
+  final picture = File('${_work.path}/browser.png');
+  Future<String> open() => _run(chrome, [
+    ...['--headless', '--no-sandbox', '--no-first-run', '--window-size=390,844'],
+    ...['--user-data-dir=${_work.path}/chrome', '--enable-logging=stderr', '--accept-lang=en'],
+    // A graphics card that is only a program, for computers without one.
+    ...['--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+    // The app has to do without the rest of the internet.
+    ...['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost', '--no-proxy-server'],
+    ...['--virtual-time-budget=20000', '--screenshot=${picture.path}', '--dump-dom'],
+    '$address',
+  ], limit: const Duration(minutes: 3));
+  var page = await open();
+  // Chrome's clock runs ahead here, so on a busy computer it is sometimes done just before the
+  // first frame is.
+  for (var left = 3; page.contains('id="loading"') && left > 0; left--) {
+    page = await open();
+  }
+  final errors = RegExp(r'"(Uncaught[^\n]*)').allMatches(page).map((found) => found[1]);
+  if (errors.isNotEmpty) throw Failed(errors.join('\n'));
+  if (!page.contains('<flutter-view')) throw Failed('It did not start.\n${_useful(page)}');
+  if (!page.contains('flt-renderer="$renderer"')) throw Failed('$address is not with $renderer.');
+  if (page.contains('id="loading"')) throw const Failed('"Loading" is still over the app.');
+  // A screen reader reads these, and not the picture that the app draws.
+  final elements = {
+    'the field for the email': RegExp('<input[^>]* aria-label="Email"'),
+    'the field for the password': RegExp('<input[^>]* aria-label="Password"'),
+    'the button': RegExp('<[^>]* role="button"[^>]*>Log in<'),
+  };
+  for (final MapEntry(key: what, value: element) in elements.entries) {
+    if (!element.hasMatch(page)) throw Failed('A screen reader does not find $what of the login.');
+  }
+  final colors = _colorsIn(picture.readAsBytesSync());
+  if (colors < 20) throw Failed('The page is blank: it has only $colors colors.');
 }
 
 String? _chrome() {

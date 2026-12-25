@@ -26,7 +26,7 @@ status: draft
 | [`test/`](../../../test/) | The tests of the app. The others are in `server/test` and `shared/test` |
 | [`tool/`](../../../tool/) | The checks, and what makes the icons |
 | [`docs/`](../../../docs/) | [The API](../../api.md), [the decisions](../../decisions.md) and this wiki |
-| [`assets/images/`](../../../assets/images/) | The logo, in the app and for the icons |
+| [`assets/images/`](../../../assets/images/) | The logo: `logo.png` for the icons, and its middle, `logo.webp`, in the app |
 | `android/`, `ios/`, `macos/`, `web/`, `windows/`, `linux/` | What Flutter makes for each platform, with our names, texts, permissions and icons. The key for Android is in `android/key.properties`, not in git |
 | [`.github/workflows/check.yml`](../../../.github/workflows/check.yml) | Runs the checks on GitHub |
 
@@ -34,7 +34,7 @@ status: draft
 
 | File | What it is |
 | --- | --- |
-| [`lib/main.dart`](../../../lib/main.dart) | Starts the app. Nothing here waits for the network |
+| [`lib/main.dart`](../../../lib/main.dart) | Starts the app, in browsers for screen readers too. Nothing here waits for the network |
 | [`lib/app.dart`](../../../lib/app.dart) | Hands out what is in `lib/data`, and shows the login or the home page |
 | [`lib/theme.dart`](../../../lib/theme.dart) | The colors, light and dark, also those of the statuses |
 

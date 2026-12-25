@@ -29,7 +29,7 @@ It makes the file if there is none. Below, `cityfix_server` is this program.
 | `--data FILE`, before the command, or `CITYFIX_DATA` | The SQLite file. `cityfix.db` in this folder by default |
 | `serve --port 8080`, or `PORT` | The port |
 | `serve --host 127.0.0.1` | Answers only this computer. All networks by default |
-| `serve --web FOLDER` | Also hands out the app for browsers: `build/web`, from `flutter build web` |
+| `serve --web FOLDER` | Also hands out the app for browsers: `build/web`, once it is [built](../README.md#try-it) |
 | `serve --backups FOLDER` | Makes a backup in this folder each day. [See below](#look-after-it) |
 | `serve --behind-proxy` | Believes the proxy in front who asks. See below |
 

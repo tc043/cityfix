@@ -108,12 +108,9 @@ class _Logo extends StatelessWidget {
     return ClipRRect(
       borderRadius: BorderRadius.circular(12),
       child: Image.asset(
-        'assets/images/logo.png',
+        'assets/images/logo.webp',
         width: width,
         height: height,
-        // The picture is only the middle 600 pixels of the file. Around it, there is nothing.
-        fit: BoxFit.none,
-        scale: 600 / width,
         semanticLabel: 'CityFix',
       ),
     );

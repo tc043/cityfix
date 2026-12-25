@@ -5,6 +5,7 @@
   <base href="$FLUTTER_BASE_HREF">
 
   <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>CityFix</title>
   <meta name="description" content="Report what is broken in your city, and see it get fixed.">
   <meta name="theme-color" content="#006A60">
@@ -16,9 +17,45 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="CityFix">
   <link rel="apple-touch-icon" href="icons/Icon-maskable-192.png">
+
+  <!-- The colors are those of lib/theme.dart. -->
+  <style>
+    body { margin: 0; background: #f4fbf8; }
+    #loading {
+      position: fixed; inset: 0; z-index: 1; padding: 1rem; overflow: auto;
+      display: grid; grid-template-columns: minmax(0, 1fr);
+      align-content: safe center; justify-items: center;
+      font: 1rem/1.5 Roboto, system-ui, sans-serif; text-align: center;
+      color: #161d1c; accent-color: #006a60; color-scheme: light;
+    }
+    #loading h1 { margin: 0; font-size: 2rem; font-weight: 500; color: #006a60; }
+    /* Nothing says why it takes long: the network may be slow, or a file missing. */
+    #late { max-width: 20rem; visibility: hidden; animation: late 0s 30s forwards; }
+    #loading progress { max-width: 100%; }
+    #loading button { font: inherit; }
+    @keyframes late { to { visibility: visible; } }
+    @media (prefers-color-scheme: dark) {
+      body { background: #0e1513; }
+      #loading { color: #dde4e1; accent-color: #82d5c8; color-scheme: dark; }
+      #loading h1 { color: #82d5c8; }
+    }
+  </style>
 </head>
 <body>
-  <noscript>CityFix needs JavaScript.</noscript>
+  <!-- What one sees until the app is there. That takes a while the first time. -->
+  <div id="loading" role="status">
+    <h1>CityFix</h1>
+    <noscript>CityFix needs JavaScript.<style>#loading :is(p, progress) { display: none; }</style></noscript>
+    <p>Loading…</p>
+    <progress aria-label="Loading"></progress>
+    <p id="late">
+      This is taking long. With a slow network, please wait a little more. If it does not end:
+      <button type="button" onclick="location.reload()">Load again</button>
+    </p>
+  </div>
+  <script>
+    addEventListener('flutter-first-frame', () => document.getElementById('loading').remove());
+  </script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>
