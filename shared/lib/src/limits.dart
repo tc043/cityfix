@@ -57,8 +57,9 @@ Words? checkReason(String text) => _checkText(text, (t) => t.sayWhy, maxReasonLe
 Words? checkPlace(double latitude, double longitude) =>
     latitude.abs() <= 90 && longitude.abs() <= 180 ? null : (t) => t.placeNotOnMap;
 
-/// Anything but spaces, control characters and characters that show nothing.
-final _something = RegExp(r'[^\s\p{Cc}\p{Cf}]', unicode: true);
+/// Anything but spaces, control characters and characters that show nothing. The last one is the
+/// empty one of the Braille signs.
+final _something = RegExp(r'[^\s\p{Cc}\p{Cf}\p{DI}\u2800]', unicode: true);
 
 Words? _checkText(String text, Words ifEmpty, int max) {
   final trimmed = text.trim();

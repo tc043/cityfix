@@ -11,7 +11,11 @@ void main() {
       (checkComment, maxCommentLength),
       (checkReason, maxReasonLength),
     ]) {
-      for (final nothing in ['', ' \n\t', '\u200B', ' \u0000\uFEFF\u2060 ']) {
+      for (final nothing in [
+        ...['', ' \n\t', '\u200B', ' \u0000\uFEFF\u2060 '],
+        // These count as letters or signs, and show nothing all the same.
+        ...['\u3164', '\u115F\u1160', '\uFE0F', '\u034F', '\u2800'],
+      ]) {
         expect(check(nothing)!(texts), startsWith('Please '), reason: nothing);
       }
       for (final letter in ['a', 'ü', '😀', '👨‍👩‍👧‍👦', '🏴󠁧󠁢󠁥󠁮󠁧󠁿']) {
