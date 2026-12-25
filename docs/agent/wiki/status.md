@@ -20,7 +20,7 @@ These are the results of 2026-12-25, on x86-64 Linux with Flutter 3.50.4:
 | Check, and its part of `tool/check.dart` | Result |
 | --- | --- |
 | Tests of the app (`test-app`) | 668 passed |
-| Tests of the server (`test-server`) and of what both use (`test-shared`) | 183 and 24 passed |
+| Tests of the server (`test-server`) and of what both use (`test-shared`) | 183 and 25 passed |
 | The server as a program: accounts, a report with a photo, a role, a backup and a start from it (`real`) | passed |
 | The app for browsers builds (`web`), as WebAssembly and as JavaScript | passed |
 | Both start in Chrome without the rest of the internet. A screen reader finds the login, and a link opens its report (`browser`) | passed |

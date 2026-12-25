@@ -40,7 +40,7 @@ number, `apiVersion` in `shared/lib/src/client.dart`, as the header `cityfix-api
   `oldestApi` in `server/lib/src/api.dart`, but for `health`: that is not for apps. An app that can't read an
   answer that has the header says which of the two is too old. An app without the header is from before there
   was one, and counts as 0. It gets its notices in the way that it knows. A server without the header is too
-  old for the app if it does not know a request.
+  old for the app if it does not know a request, or if the app can't read its answer to somebody who is logged in.
 - The server is updated first, and then the app.
 
 ## How much and how often
