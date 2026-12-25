@@ -37,8 +37,9 @@ Words? checkName(String name) => _checkText(name, (t) => t.enterName, maxNameLen
 
 Words? checkEmail(String email) {
   final text = email.trim();
-  if (!_email.hasMatch(text)) return (t) => t.invalidEmail;
-  return text.length > maxEmailLength ? (t) => t.emailTooLong : null;
+  // First the length: for 60,000 dots, the expression takes a minute, and the server stands still.
+  if (text.length > maxEmailLength) return (t) => t.emailTooLong;
+  return _email.hasMatch(text) ? null : (t) => t.invalidEmail;
 }
 
 Words? checkPassword(String password) {
