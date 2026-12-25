@@ -465,7 +465,7 @@ class MalayAppTexts extends MalayTexts implements AppTexts {
   @override
   String get accountDeleted => 'Akaun anda sudah dipadam, bersama semua yang anda tulis.';
   @override
-  String get rules => 'Peraturan dan privasi';
+  String get rules => 'Peraturan & privasi';
   @override
   String get registeringAccepts => 'Dengan mendaftar, anda menerima peraturan CityFix.';
   @override
