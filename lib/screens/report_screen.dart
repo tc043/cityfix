@@ -150,6 +150,8 @@ class _ReportScreenState extends State<ReportScreen> {
   }
 
   Future<void> _setStatus(ReportStatus status) => _change(() async {
+    // Its client is a new one if the user has to log in again while the question is open.
+    final session = _session;
     final isRejected = status == ReportStatus.rejected;
     await askWhy(
       context,
@@ -162,7 +164,7 @@ class _ReportScreenState extends State<ReportScreen> {
       needed: isRejected,
       send: (note, {required option}) async {
         final before = _report;
-        final report = await _client.setStatus(widget.id, status, note: note);
+        final report = await session.client.setStatus(widget.id, status, note: note);
         // If it may have changed meanwhile, the answer can be older than that.
         _events.changed(mounted && identical(_report, before) ? report : null, before);
       },
@@ -194,13 +196,13 @@ class _ReportScreenState extends State<ReportScreen> {
   }
 
   Future<void> _delete(Report report) => _change(() async {
-    final client = _client;
+    final session = _session;
     final done = await askToDelete(
       context,
       title: context.texts.askDeleteReport,
       text: context.texts.deletesCommentsToo,
       mine: report.mine,
-      delete: (reason) => client.removeReport(widget.id, reason: reason),
+      delete: (reason) => session.client.removeReport(widget.id, reason: reason),
     );
     if (!done) return;
     if (mounted) {

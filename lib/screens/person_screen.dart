@@ -67,11 +67,12 @@ class _PersonScreenState extends State<PersonScreen> {
   }
 
   /// Does one thing at a time, and shows them as they are then.
-  Future<void> _change(Future<void> Function(CityFixClient client) change) async {
+  Future<void> _change(Future<void> Function(Session session) change) async {
     final session = _session;
     setState(() => _busy = true);
     try {
-      await change(session.client);
+      // Its client is a new one if the user has to log in again while the question is open.
+      await change(session);
     } on Exception catch (error) {
       if (!mounted) return;
       showMessage(context, describeError(context.texts, error), isError: true);
@@ -84,7 +85,7 @@ class _PersonScreenState extends State<PersonScreen> {
     if (mounted) setState(() => _busy = false);
   }
 
-  Future<void> _suspend(Account account) => _change((client) async {
+  Future<void> _suspend(Account account) => _change((session) async {
     final events = context.read<ReportEvents>();
     await askWhy(
       context,
@@ -93,7 +94,7 @@ class _PersonScreenState extends State<PersonScreen> {
       action: context.texts.suspend,
       option: context.texts.alsoDeleteAll,
       send: (reason, {required option}) async {
-        final person = await client.suspend(account.id, reason: reason!, removeAll: option);
+        final person = await session.client.suspend(account.id, reason: reason!, removeAll: option);
         if (mounted) setState(() => _person = person);
         // Their votes are gone, and maybe their reports.
         events.changed();
@@ -101,8 +102,8 @@ class _PersonScreenState extends State<PersonScreen> {
     );
   });
 
-  Future<void> _letBackIn() => _change((client) async {
-    final person = await client.unsuspend(widget.id);
+  Future<void> _letBackIn() => _change((session) async {
+    final person = await session.client.unsuspend(widget.id);
     if (mounted) setState(() => _person = person);
   });
 

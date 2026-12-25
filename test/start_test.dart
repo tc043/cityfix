@@ -282,6 +282,17 @@ void main() {
       });
     }
 
+    testWidgets('by the server, a report can be deleted after the login', (tester) async {
+      final harness = await Harness.start(tester, name: 'Ann');
+      final report = await harness.session.client.reportProblem('Pothole');
+      await harness.openPage(ReportScreen(id: report.id));
+      await harness.tap(find.byTooltip('Delete this report'));
+      await harness.endSession();
+      await harness.login('Ann');
+      await harness.tap('Delete');
+      expect(find.text('Report deleted'), findsOneWidget);
+    });
+
     testWidgets('with a change of the server, nothing stays open', (tester) async {
       final harness = await startWithOpenPages(tester);
       await harness.session.changeServer(Uri.parse('https://other.test'));

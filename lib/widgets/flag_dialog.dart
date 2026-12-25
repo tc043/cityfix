@@ -65,7 +65,8 @@ class _FlagDialogState extends State<_FlagDialog> with FormSender {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: _note,
-    builder: (_, dialog) => UnsavedGuard(unsaved: _note.text.trim().isNotEmpty, child: dialog!),
+    builder: (_, dialog) =>
+        UnsavedGuard(unsaved: _note.text.trim().isNotEmpty, busy: busy, child: dialog!),
     child: AlertDialog(
       scrollable: true,
       title: Text(context.texts.reportToStaff),

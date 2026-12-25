@@ -121,9 +121,9 @@ class _WhyDialogState extends State<_WhyDialog> with FormSender {
   }
 
   @override
-  Widget build(BuildContext context) => PopScope(
-    // It may be done already, and nobody would hear if not.
-    canPop: !busy,
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: _reason,
+    builder: (_, dialog) => UnsavedGuard(unsaved: _typed != null, busy: busy, child: dialog!),
     child: AlertDialog(
       scrollable: true,
       title: Text(widget.title),
