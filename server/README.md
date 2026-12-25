@@ -142,7 +142,8 @@ cityfix_server --data FILE backup /backups/2026-05-20.db   # not a copy by hand:
   docker compose run --rm --entrypoint sh cityfix -c 'rm /data/cityfix.db* && cp /backups/2026-05-20.db /data/cityfix.db'
   docker compose start cityfix
   ```
-- **Update**: back up, replace the program, start it. It brings the file up to date by itself, and an older
-  program can't open it any more. With Docker: `git pull` and `docker compose up -d --build`.
+- **Update**: back up, stop the server, replace the program, start it. It brings the file up to date by itself,
+  and an older program can't open it any more. One that still runs meanwhile can't save everything. With Docker:
+  `git pull` and `docker compose up -d --build`.
 - `GET /api/health` answers `{"ok":true}` as long as the server can read the database. When the disk is full,
   people can still read, but not log in or write.
