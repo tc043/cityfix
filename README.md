@@ -7,9 +7,9 @@ photo, put it on the map and send it. Others vote and comment, and the staff say
 
 ![In a browser on a computer, in dark mode](docs/pictures/desk.webp)
 
-CityFix is an app for Android, browsers and Linux, and a small server that keeps everything in one file.
-There are also the iPhone, macOS and Windows versions that Flutter makes, but nobody has built them since
-[the change to the server](docs/decisions.md#d-1-a-server-of-our-own-with-sqlite).
+CityFix is an app for phones, browsers and computers, and a small server that keeps everything in one file.
+GitHub builds and starts it for Android, Linux, Windows and macOS. The version for the iPhone builds too, but
+nobody has started it yet. [What was tried, and what was not](docs/agent/wiki/status.md).
 
 ## What it does
 
@@ -23,9 +23,10 @@ The app speaks English and Malay, as the phone does or as you choose. For anothe
 
 ## Download it
 
-What is on the [page of releases](https://github.com/tc043/cityfix/releases) needs nothing else to run: the server
-for Linux with the app for browsers in it, and the app for Linux, Windows and macOS. The app for Android is there
-if [the release was made with a key](#make-a-release). Each release says how to start what is in it.
+There is no release of this version yet, so [build it](#try-it), or [make one](#make-a-release). It will be on the
+[page of releases](https://github.com/tc043/cityfix/releases), and needs nothing else to run: the server for Linux
+with the app for browsers in it, and the app for Linux, Windows and macOS, and for Android if the release was
+made with a key.
 
 ## Try it
 
@@ -103,6 +104,8 @@ The file in `dist/` is the same as in a release. `dart tool/package.dart server`
 **For the iPhone**, with `BYPASS_PERMISSION_LOCATION_ALWAYS=1 flutter build ipa` on a Mac, or Apple asks why the app
 wants the location all the time. It needs an account as a developer at Apple.
 
+**For the app stores**: they ask for the address of a privacy text. It is `https://SERVER/#/about` on your server.
+
 ### Make a release
 
 Put the version into `pubspec.yaml`, with a number behind the `+` that is higher than the last one, or no phone
@@ -135,6 +138,6 @@ dart tool/check.dart
 ```
 
 checks everything but the Android build, which `--android` adds, and Docker. GitHub does all of it for every pull
-request. It also builds the app for all systems, and tries it on an Android phone. Read [`AGENTS.md`](AGENTS.md) first. The [wiki](docs/agent/wiki/index.md) says where everything
-is, [decisions](docs/decisions.md) why it is so, and [the API](docs/api.md) what the app and the server say
-to each other.
+request. It also builds the app for all systems, and tries it on an Android emulator. Read [`AGENTS.md`](AGENTS.md)
+first. The [wiki](docs/agent/wiki/index.md) says where everything is, [decisions](docs/decisions.md) why it is so,
+and [the API](docs/api.md) what the app and the server say to each other.

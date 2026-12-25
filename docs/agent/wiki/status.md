@@ -4,49 +4,63 @@ title: Status
 sources:
   - resource: ../../../tool/check.dart
   - resource: "dart tool/check.dart --android"
+  - resource: ../../../.github/workflows/builds.yml
 generated:
   by: "claude-code"
-  at: "2026-12-24T04:10:00+00:00"
+  at: "2026-12-25T07:18:00+00:00"
 verified: []
 status: draft
-stale_after: "2027-01-23T00:00:00+00:00"
+stale_after: "2027-01-24T00:00:00+00:00"
 ---
 
 # Status
 
-These are the results of 2026-12-24, on x86-64 Linux with Flutter 3.50.4:
+These are the results of 2026-12-25, on x86-64 Linux with Flutter 3.50.4:
 
 | Check, and its part of `tool/check.dart` | Result |
 | --- | --- |
-| Tests of the app (`test-app`) | 450 passed |
-| Tests of the server (`test-server`) and of what both use (`test-shared`) | 110 and 19 passed |
+| Tests of the app (`test-app`) | 662 passed |
+| Tests of the server (`test-server`) and of what both use (`test-shared`) | 183 and 24 passed |
 | The server as a program: accounts, a report with a photo, a role, a backup and a start from it (`real`) | passed |
-| The app for browsers builds (`web`) and starts in Chrome without the rest of the internet (`browser`) | passed |
+| The app for browsers builds (`web`), as WebAssembly and as JavaScript | passed |
+| Both start in Chrome without the rest of the internet. A screen reader finds the login, and a link opens its report (`browser`) | passed |
 | Format and analyzer (`format`, `analyze`) | clean |
 | No Firebase and no keys (`tree`), links and paths (`docs`) | clean |
 | The app for Android builds, and asks for three permissions (`android`) | passed |
 
-Without Android, this took 2 minutes on 4 processors. On GitHub, all of it passed too.
+GitHub also does this for each pull request ([`builds.yml`](../../../.github/workflows/builds.yml)), and all of it
+passed:
+
+| Where | What |
+| --- | --- |
+| An Android 14 emulator | The whole app with a real server. A report that was written without the server is sent after Android has closed the app |
+| Linux, Windows and macOS | The app for release builds, starts, and still runs 15 seconds later |
+| iPhone | The app builds. Nothing starts it |
+| Docker | The image builds, answers over HTTPS through its proxy, and starts again, also from a backup |
+
+## Measured
+
+- **First visit in a browser**, at 1.6 Mbit/s: something to see after 0.2 s, the app after 16 s, 2.9 MB. In a
+  browser without WebAssembly for Flutter, 18 s and 3.4 MB. The next visit takes 1.5 s.
+- **200,000 reports**: the server answers for the lists, the map and the numbers in 58 ms at most.
+- **29 made-up accounts from one address**: none of their votes counted on the first day.
 
 ## What this doesn't show
 
-- The Android app was built, but not started: there was no phone or emulator. So the camera, the location, the
-  address of a place and the way to the phone's settings are only checked with stand-ins.
-- The versions for iPhone, macOS and Windows were not built. Their folders are what Flutter 3.50 makes, with our
-  names, texts, permissions and icons.
-- The Docker image was not built, and the commands for it in
-  [the server's README](../../../server/README.md) were not tried: there was no Docker.
+- No real phone, no real screen reader, and no browser but Chrome.
+- Nobody has clicked through the versions for iPhone, macOS and Windows.
+- The Malay texts were not read by somebody who speaks it from home.
+- No server has run on the internet for longer, and no release was made.
 
 ## Tried by hand
-
-These are not part of `tool/check.dart`, which only sees that the first page in Chrome is there and not blank.
 
 - In Chrome, with the real server: registering, a report with a photo, a status, a vote and comments from staff,
   the notices about them, a server that goes away and comes back, a session that ends while a report is being
   written, and two tabs with different users.
-- On Linux as a program, which keeps its data like a phone: a report was written without the server, and the
-  program killed. It opened again without the server, and sent the report by itself when that was back, with
-  the time when it was written.
+- An 85 MB file of the version before, with data in every table: the server brought it up to date, also after it
+  was killed 25 times half way.
+- The app of the version before with this server: all works, but staff can't reject a report or remove one of
+  somebody else until they have the new app, which asks for the reason.
 - For Android, release builds: without a key it stops and says so, and with a key or with `CITYFIX_DEBUG_KEY=1`
   it is signed with that one.
 
@@ -55,10 +69,12 @@ These are not part of `tool/check.dart`, which only sees that the first page in 
 - Nobody hears of anything while the app is closed ([D-6](../../decisions.md#d-6-notices-in-place-of-push)).
 - In a browser, a report can't wait for a network, and letters that Roboto lacks need Google's font server
   ([D-10](../../decisions.md#d-10-the-app-for-browsers-comes-from-the-server)).
+- Links open the browser and not the app
+  ([D-24](../../decisions.md#d-24-in-browsers-reports-and-tabs-have-an-address)).
+- If the network goes just as an account is deleted, the app can't know that it is gone. It asks for a login, and
+  reports that wait to be sent stay on the phone.
 - Before a Flutter that sets `targetSdk` 37, the app has to learn to ask for the local network
   ([D-14](../../decisions.md#d-14-androids-version-follows-flutter-up-to-36)).
-- For the App Store, `geolocator` wants `BYPASS_PERMISSION_LOCATION_ALWAYS=1 flutter build ios`, or Apple asks
-  why the app wants the location all the time.
 
 ## How to refresh
 
@@ -66,4 +82,4 @@ These are not part of `tool/check.dart`, which only sees that the first page in 
 dart tool/check.dart --android
 ```
 
-Then update the table, `generated` and `stale_after`.
+Then update the tables, `generated` and `stale_after`.
