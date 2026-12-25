@@ -396,10 +396,10 @@ class EnglishAppTexts extends EnglishTexts implements AppTexts {
   String get commentOnReport => 'Comment on this report:';
   @override
   String flagReason(FlagReason reason) => switch (reason) {
-    FlagReason.spam => 'Spam or advertising',
-    FlagReason.offensive => 'Offensive',
-    FlagReason.private => 'Shows something private',
-    FlagReason.wrong => 'Not true, or in the wrong place',
+    FlagReason.spam => 'It is advertising or spam',
+    FlagReason.offensive => 'It insults or threatens somebody',
+    FlagReason.private => 'It shows something private',
+    FlagReason.wrong => 'It is not true, or in the wrong place',
     FlagReason.other => 'Something else',
   };
   @override

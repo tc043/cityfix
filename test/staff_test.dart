@@ -319,12 +319,12 @@ void main() {
       expect(_mark('2'), findsOneWidget);
       await app.tap('Reported to staff');
       expect(find.byType(FlaggedScreen), findsOneWidget);
-      expect(find.text('Offensive (2)'), findsOneWidget);
+      expect(find.text('It insults or threatens somebody (2)'), findsOneWidget);
       expect(find.text('“Rude”'), findsOneWidget);
       expect(find.text('Call now'), findsOneWidget);
       expect(find.text('Comment on this report: “Cheap watches”'), findsOneWidget);
       await app.scrollTo(app.on('Cheap watches', 'Delete'));
-      expect(find.text('Spam or advertising (1)'), findsOneWidget);
+      expect(find.text('It is advertising or spam (1)'), findsOneWidget);
       expect(find.text('Something else (1)'), findsOneWidget);
       expect(find.text('“He is everywhere”'), findsOneWidget);
     });
@@ -423,7 +423,7 @@ void main() {
       final report = await app.session.client.reportProblem('Hole');
       await (await app.server.join('Ann')).flag(report.id, reason: FlagReason.wrong);
       await app.openPage(const FlaggedScreen());
-      expect(find.text('Not true, or in the wrong place (1)'), findsOneWidget);
+      expect(find.text('It is not true, or in the wrong place (1)'), findsOneWidget);
       await app.tap('Delete');
       expect(find.byType(TextField), findsNothing);
       await app.tap(_doIt);

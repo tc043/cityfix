@@ -409,10 +409,10 @@ class MalayAppTexts extends MalayTexts implements AppTexts {
   String get commentOnReport => 'Komen pada laporan ini:';
   @override
   String flagReason(FlagReason reason) => switch (reason) {
-    FlagReason.spam => 'Spam atau iklan',
-    FlagReason.offensive => 'Menyinggung perasaan',
+    FlagReason.spam => 'Iklan atau spam',
+    FlagReason.offensive => 'Menghina atau mengancam seseorang',
     FlagReason.private => 'Mendedahkan perkara peribadi',
-    FlagReason.wrong => 'Tidak benar, atau salah tempat',
+    FlagReason.wrong => 'Tidak benar, atau di tempat yang salah',
     FlagReason.other => 'Sebab lain',
   };
   @override
