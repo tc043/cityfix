@@ -76,7 +76,7 @@ void main() {
     ) async {
       final semantics = tester.ensureSemantics();
       final harness = await Harness.start(tester, name: 'Ann');
-      await addReports(harness.session.client, 1);
+      await addReports(await harness.server.join('Ben'), 1);
       await harness.tap('Reports');
       final card = tester.getSemantics(find.text('Problem 1')).getSemanticsData();
       expect(card.label, startsWith('Pending'));
@@ -588,6 +588,38 @@ void main() {
       await harness.tap(find.byTooltip('Vote for this'));
       expect(find.text('This report is no longer there'), findsOneWidget);
       expect(shown(tester), ['Problem 1']);
+    });
+
+    testWidgets('is not for the own report, whose button says so', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final harness = await Harness.start(tester, name: 'Ann');
+      final [report] = await addReports(harness.session.client, 1);
+      await (await harness.server.join('Ben')).vote(report.id, on: true);
+      await harness.tap('Reports');
+      const why = "You can't vote for your own report";
+      expect(
+        find.semantics.byPredicate((node) => node.tooltip == why).evaluate().single,
+        isSemantics(label: '1', isButton: true, hasToggledState: false, hasTapAction: true),
+      );
+      await harness.tap(find.byTooltip(why));
+      expect(find.widgetWithText(SnackBar, why), findsOneWidget);
+      expect(find.byType(ReportScreen), findsNothing);
+      expect(harness.server.requests['PUT /api/reports/${report.id}/vote'], 1);
+      expect(find.descendant(of: find.byTooltip(why), matching: find.text('1')), findsOneWidget);
+      semantics.dispose();
+    });
+
+    testWidgets('that the server refuses goes back, and says why', (tester) async {
+      final harness = await Harness.start(tester);
+      await addReports(await harness.server.join('Ben'), 1);
+      await harness.server.join('Ann', ago: const Duration(hours: 23));
+      await harness.type('Email', 'ann@example.org');
+      await harness.type('Password', 'password of Ann');
+      await harness.tap(find.widgetWithText(FilledButton, 'Log in'));
+      await harness.tap(find.text('Reports').last);
+      await harness.tap(find.byTooltip('Vote for this'));
+      expect(find.text('You can vote one day after you registered'), findsOneWidget);
+      expect(voteButton('0'), findsOneWidget);
     });
 
     testWidgets('adds to those of others', (tester) async {
