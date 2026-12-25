@@ -7,6 +7,10 @@ services:
       context: ..
       dockerfile: server/Dockerfile
     command: serve --web /opt/cityfix/web --behind-proxy --backups /backups
+    # What README.md says about --area and --contact. Whatever .env does not have, is not set.
+    environment:
+      - CITYFIX_AREA
+      - CITYFIX_CONTACT
     restart: unless-stopped
     volumes:
       - data:/data

@@ -13,7 +13,11 @@ import 'accounts.dart';
 import 'database.dart';
 import 'errors.dart';
 import 'limiter.dart';
+import 'moderation.dart';
 import 'reports.dart';
+
+/// The oldest `apiVersion` of an app that can still use this server. An app that doesn't say has 0.
+const oldestApi = 0;
 
 /// The largest body of a request without a photo, and with one: as base64 it is a third larger.
 const _maxBody = 64 * 1024;
@@ -41,20 +45,26 @@ const _security = {
 };
 
 /// Answers everything: the API under `/api`, the photos, and the app for browsers if [web] is
-/// the folder it was built to.
+/// the folder it was built to. Reports have to be in [area], and [contact] says how to reach whoever
+/// runs this server.
 Handler cityFixHandler(
   Database db, {
   Accounts? accounts,
   DateTime Function()? now,
   String? web,
   bool behindProxy = false,
+  Area? area,
+  String? contact,
+  int oldest = oldestApi,
 }) {
   final api = _Api(
     db,
     accounts ?? Accounts(db, now: now),
-    Reports(db, now: now),
+    Reports(db, now: now, area: area),
     now ?? DateTime.now,
     behindProxy: behindProxy,
+    contact: contact,
+    oldest: oldest,
   );
   final page = web == null ? null : createStaticHandler(web, defaultDocument: 'index.html');
   Future<Response> answer(Request request) async {
@@ -72,14 +82,27 @@ Handler cityFixHandler(
 typedef _Answer = FutureOr<Response> Function(Request request, Account user, Json body);
 
 class _Api {
-  _Api(this.db, this.accounts, this.reports, DateTime Function() now, {required this.behindProxy})
-    : _tries = Limiter(const Duration(minutes: 15), (t) => t.tooManyTries, now),
-      _today = Limiter(const Duration(days: 1), (t) => t.tooMuchToday, now) {
+  _Api(
+    this.db,
+    this.accounts,
+    this.reports,
+    DateTime Function() now, {
+    required this.behindProxy,
+    required this.contact,
+    required this.oldest,
+  }) : moderation = Moderation(db, accounts, reports, now: now),
+       _tries = Limiter(const Duration(minutes: 15), (t) => t.tooManyTries, now),
+       _today = Limiter(const Duration(days: 1), (t) => t.tooMuchToday, now),
+       _votes = Limiter(const Duration(days: 1), (t) => t.votesFromNetwork, now) {
     _router
       ..get('/api/health', (Request _) {
         db.select('SELECT id FROM users LIMIT 1');
         return _json({'ok': true});
       })
+      ..get(
+        '/api/about',
+        (Request _) => _json(About(contact: contact, area: reports.area).toJson()),
+      )
       ..post('/api/register', _register)
       ..post('/api/login', _login)
       ..post(
@@ -97,6 +120,7 @@ class _Api {
           return _me(user);
         }),
       )
+      ..delete('/api/me', _user(_removeMe))
       ..put(
         '/api/me/avatar',
         _user(maxBody: _maxBodyWithPhoto, (_, user, body) {
@@ -116,17 +140,7 @@ class _Api {
       ..get('/api/reports', _user(_list))
       ..get('/api/pins', _user(_pins))
       ..get('/api/stats', _user(_stats))
-      ..get(
-        '/api/notices',
-        _user((_, user, _) {
-          final (:notices, :unread, :flagged) = reports.notices(user);
-          return _json({
-            'notices': [for (final n in notices) n.toJson()],
-            'unread': unread,
-            'flagged': flagged,
-          });
-        }),
-      )
+      ..get('/api/notices', _user(_notices))
       ..post(
         '/api/notices/read',
         _user((_, user, body) {
@@ -138,8 +152,9 @@ class _Api {
       )
       ..delete(
         '/api/comments/<id>',
-        _user((request, user, _) {
-          reports.removeComment(user, int.tryParse(_id(request)) ?? -1);
+        _user((request, user, body) {
+          final id = int.tryParse(_id(request)) ?? -1;
+          reports.removeComment(user, id, reason: _optional(body, 'reason'));
           return _json({});
         }),
       )
@@ -150,8 +165,8 @@ class _Api {
       ..put('/api/reports/<id>', _user(maxBody: _maxBodyWithPhoto, _add))
       ..delete(
         '/api/reports/<id>',
-        _user((request, user, _) {
-          reports.remove(user, _id(request));
+        _user((request, user, body) {
+          reports.remove(user, _id(request), reason: _optional(body, 'reason'));
           return _json({});
         }),
       )
@@ -160,16 +175,14 @@ class _Api {
         _user((request, user, body) {
           final status = ReportStatus.tryParse(_string(body, 'status'));
           if (status == null) throw Refused.wrong('No such status', field: 'status');
-          return _json(reports.setStatus(user, _id(request), status).toJson());
+          final note = _optional(body, 'note');
+          return _json(reports.setStatus(user, _id(request), status, note: note).toJson());
         }),
       )
-      ..put(
-        '/api/reports/<id>/vote',
-        _user((request, user, _) => _json(reports.vote(user, _id(request), on: true).toJson())),
-      )
+      ..put('/api/reports/<id>/vote', _user((request, user, _) => _vote(request, user, on: true)))
       ..delete(
         '/api/reports/<id>/vote',
-        _user((request, user, _) => _json(reports.vote(user, _id(request), on: false).toJson())),
+        _user((request, user, _) => _vote(request, user, on: false)),
       )
       ..get(
         '/api/reports/<id>/comments',
@@ -189,19 +202,96 @@ class _Api {
           return _json(reports.addComment(user, _id(request), _string(body, 'text')).toJson());
         }),
       )
+      ..post('/api/flags', _user(_flag))
+      ..get(
+        '/api/flags',
+        _user((request, user, _) {
+          final page = moderation.flagged(user, after: request.url.queryParameters['after']);
+          return _json({
+            'flagged': [for (final f in page.items) f.toJson()],
+            'next': page.next,
+          });
+        }),
+      )
+      ..delete(
+        '/api/flags',
+        _user((_, user, body) {
+          moderation.dismiss(user, _string(body, 'report'), comment: _comment(body));
+          return _json({});
+        }),
+      )
+      ..get(
+        '/api/blocks',
+        _user(
+          (_, user, _) => _json({
+            'people': [for (final person in moderation.blocked(user)) person.toJson()],
+          }),
+        ),
+      )
+      ..put(
+        '/api/blocks/<id>',
+        _user((request, user, _) {
+          moderation.block(user, _id(request));
+          return _json({});
+        }),
+      )
+      ..delete(
+        '/api/blocks/<id>',
+        _user((request, user, _) {
+          moderation.unblock(user, _id(request));
+          return _json({});
+        }),
+      )
+      ..get(
+        '/api/people',
+        _user(
+          (_, user, _) => _json({
+            'people': [for (final person in moderation.suspended(user)) person.toJson()],
+          }),
+        ),
+      )
+      ..get(
+        '/api/people/<id>',
+        _user((request, user, _) => _json(moderation.person(user, _id(request)).toJson())),
+      )
+      ..put(
+        '/api/people/<id>/suspended',
+        _user((request, user, body) {
+          final removeAll = body['removeAll'] ?? false;
+          if (removeAll is! bool) throw Refused.wrong('removeAll has to be true or false');
+          final reason = _optional(body, 'reason');
+          return _json(
+            moderation.suspend(user, _id(request), reason: reason, removeAll: removeAll).toJson(),
+          );
+        }),
+      )
+      ..delete(
+        '/api/people/<id>/suspended',
+        _user((request, user, _) => _json(moderation.unsuspend(user, _id(request)).toJson())),
+      )
       ..get('/photos/<id>', _photo);
   }
 
   final Database db;
   final Accounts accounts;
   final Reports reports;
+  final Moderation moderation;
 
   /// Whether another server passes the requests on, and says who they are from.
   final bool behindProxy;
+
+  /// How to reach whoever runs this server.
+  final String? contact;
+
+  /// See [oldestApi].
+  final int oldest;
   final Limiter _tries;
 
   /// Nobody means to do so much by hand. It keeps one user from filling the disk.
   final Limiter _today;
+
+  /// How many from one address have voted for a report.
+  final Limiter _votes;
   final _router = Router(notFoundHandler: (_) => throw Refused(404, (t) => t.nothingHere));
 
   /// How many bytes of bodies are in memory, and how many of these are from which user.
@@ -211,12 +301,34 @@ class _Api {
   /// How many passwords are under way, by address.
   final _passwords = <String, int>{};
 
+  /// Whether whoever runs the server was told of a proxy.
+  bool _toldOfProxy = false;
+
   Future<Response> answer(Request request) async {
+    final answer = await _answer(request);
+    // So that an app knows that this is CityFix, and which one.
+    return request.url.pathSegments.first == 'api'
+        ? answer.change(headers: const {apiHeader: '$apiVersion'})
+        : answer;
+  }
+
+  Future<Response> _answer(Request request) async {
     Response refuse(Refused error) => _json({
       'error': error.message(Texts.of(request.headers['accept-language'])),
       'field': ?error.field,
     }, status: error.statusCode);
+    if (!behindProxy && !_toldOfProxy && request.headers.containsKey('x-forwarded-for')) {
+      _toldOfProxy = true;
+      stderr.writeln(
+        'A request came through another server, such as for HTTPS. If that is yours, start this one '
+        'with --behind-proxy. Without it, all users share one address, and what is allowed for one.',
+      );
+    }
     try {
+      // Whoever watches the server is no app.
+      if (request.url.path case final path when path.startsWith('api/') && path != 'api/health') {
+        if (_version(request) < oldest) throw Refused(426, (t) => t.appTooOld);
+      }
       return await _router(request);
     } on Refused catch (error) {
       return refuse(error);
@@ -243,7 +355,9 @@ class _Api {
     final password = _string(body, 'password');
     return _entered(
       await _withPassword(request, () {
-        _tries.count({'register ${_network(request)}': 30});
+        final who = 'register ${_network(request)}';
+        _tries.count({who: 30});
+        _today.count({who: 100});
         return accounts.register(name, email, password);
       }),
     );
@@ -261,7 +375,7 @@ class _Api {
     return _entered(
       await _tries.countWrong(
         most,
-        () => _withPassword(request, () => accounts.login(email, password)),
+        () => _withPassword(request, () => accounts.login(email, password, contact: contact)),
       ),
     );
   }
@@ -293,11 +407,21 @@ class _Api {
     // Before the tries are counted: this says nothing about the current one.
     Accounts.checkNew(password);
     final token = _token(request)!;
-    await _tries.countWrong(
-      {'password ${user.id}': 10},
-      () =>
-          _withPassword(request, () => accounts.changePassword(user.id, current, password, token)),
+    return _checked(
+      request,
+      user,
+      () => accounts.changePassword(user.id, current, password, token),
     );
+  }
+
+  Future<Response> _removeMe(Request request, Account user, Json body) {
+    final password = _string(body, 'password');
+    return _checked(request, user, () => accounts.removeWith(user.id, password, _token(request)!));
+  }
+
+  /// Does [work] that needs the password of somebody who is logged in, and counts wrong ones.
+  Future<Response> _checked(Request request, Account user, Future<void> Function() work) async {
+    await _tries.countWrong({'password ${user.id}': 10}, () => _withPassword(request, work));
     return _json({});
   }
 
@@ -331,7 +455,18 @@ class _Api {
       return value;
     }
 
-    final pins = reports.pins(side('south'), side('west'), side('north'), side('east'));
+    final wanted = [
+      for (final code in request.url.queryParameters['status']?.split(',') ?? const <String>[])
+        ReportStatus.tryParse(code) ?? (throw Refused.wrong('No such status')),
+    ];
+    final pins = reports.pins(
+      user,
+      side('south'),
+      side('west'),
+      side('north'),
+      side('east'),
+      status: wanted.isEmpty ? ReportStatus.known : wanted,
+    );
     return _json({
       'pins': [for (final pin in pins) pin.toJson()],
     });
@@ -368,6 +503,65 @@ class _Api {
     }
     throw Refused.invalid((t) => t.choosePlace, field: 'place');
   }
+
+  Response _vote(Request request, Account user, {required bool on}) {
+    final id = _id(request);
+    final what = 'vote $id ${_network(request)}';
+    final report = db.transaction(() {
+      final before = reports.one(user, id, withChanges: false).voted;
+      final report = reports.vote(user, id, on: on);
+      // Only one that goes through counts, or a crowd of new accounts would keep out everyone else
+      // at this address. If it is one too many, it is not kept.
+      if (report.voted && !before) _votes.count({what: 5});
+      if (before && !report.voted) _votes.forget(what);
+      return report;
+    });
+    return _json(report.toJson());
+  }
+
+  Response _notices(Request request, Account user, Json _) {
+    final (:notices, :unread) = reports.notices(user);
+    // An app from before the versions can only read these two kinds, and calls the text something
+    // else. This can go when [oldestApi] is no longer 0.
+    if (_version(request) == 0) {
+      final known = [
+        for (final n in notices)
+          if (n.kind == NoticeKind.status || n.kind == NoticeKind.comment) n,
+      ];
+      return _json({
+        'notices': [
+          for (final n in known) {...n.toJson(), 'description': n.text},
+        ],
+        'unread': known.where((n) => !n.read).length,
+      });
+    }
+    return _json({
+      'notices': [for (final n in notices) n.toJson()],
+      'unread': unread,
+      if (user.role.isStaff) 'flagged': moderation.countFlagged(),
+    });
+  }
+
+  Response _flag(Request request, Account user, Json body) {
+    _today.count({'flag ${user.id}': 50});
+    final reason = FlagReason.values.asNameMap()[_string(body, 'reason')];
+    if (reason == null) throw Refused.wrong('No such reason', field: 'reason');
+    moderation.flag(
+      user,
+      _string(body, 'report'),
+      comment: _comment(body),
+      reason: reason,
+      note: _optional(body, 'note'),
+    );
+    return _json({});
+  }
+
+  /// The ID of a comment in [body], if this is about one.
+  static int? _comment(Json body) => switch (body['comment']) {
+    null => null,
+    final int id => id,
+    _ => throw Refused.wrong('comment has to be a number', field: 'comment'),
+  };
 
   Response _photo(Request request) {
     final id = _id(request);
@@ -416,6 +610,9 @@ class _Api {
   };
 
   static String _id(Request request) => request.params['id']!;
+
+  /// The `apiVersion` of the app that asks.
+  static int _version(Request request) => int.tryParse(request.headers[apiHeader] ?? '') ?? 0;
 
   static String? _token(Request request) {
     final header = request.headers['authorization'];

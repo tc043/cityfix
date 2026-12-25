@@ -22,7 +22,8 @@ spread over several.
 The app shows what a user may do, but the server checks each request. Nobody can make themselves or others an
 admin over the network. The first admin is made like any other, by whoever has the server.
 
-It costs: an admin can't make moderators in the app, nor remove somebody's account.
+It costs: an admin can't make moderators in the app, nor remove somebody's account. They can suspend it
+([D-21](#d-21-moderators-look-after-posts-and-admins-also-after-people)).
 
 ## D-3. The server is in Dart
 
@@ -158,6 +159,46 @@ old one was the domain of somebody else. This one is the address that GitHub giv
 
 It costs: whoever built the app with the old ID has two of them now, and logs in again in the new one. Who
 publishes a changed copy needs an ID of their own: `git grep io.github.tc043.cityfix` finds all places.
+
+## D-20. Fake votes are made harder, not impossible
+
+Without a check of the email address ([D-7](#d-7-no-mail)), one person can make many accounts. So nobody can
+vote before a day has passed since they registered, only 5 new votes a day for one report come from one
+address, and an address makes at most 100 accounts a day. Nobody votes for their own report. When an admin
+suspends somebody, their votes go. The limits of an address need `--behind-proxy` if there is a proxy.
+
+- **Not a check by email or phone:** it needs a mail account or costs money, and whoever wants many addresses
+  has them.
+- **Not a puzzle with pictures:** the good ones are a service of somebody else.
+
+It costs: whoever has patience or many addresses still gets some votes through, and a test shows how many. A
+new user has to wait. In an office that shares one address, the sixth vote of the day for a report has to wait
+too.
+
+## D-21. Moderators look after posts, and admins also after people
+
+Both change the status of reports, remove what others wrote with a reason, and see what was flagged. Only
+admins see who somebody is, with their email address, and suspend them. Staff can't be blocked or suspended:
+people have to hear from the city, and nobody on the staff can lock out the others. Making somebody staff
+([D-2](#d-2-the-server-decides-and-only-its-command-line-gives-roles)) ends both.
+
+Every change of a status is written down with who did it. Staff see the name, and the others only that it was
+staff: they speak for the city, and nobody should go after one of them.
+
+It costs: whoever is suspended can register again with another email address. Against a bad admin, only the
+command line helps.
+
+## D-22. Removing an account removes all that they wrote
+
+Users can do it themselves with their password, as both app stores demand. Reports, photos, comments, votes,
+flags and blocks go at once and for good, also the comments of others on these reports. What they did as
+staff stays, without their name.
+
+- **Not keeping the reports without a name:** the description, the photo or the place can say who it was, such
+  as a hole in front of their own house.
+
+It costs: the city loses reports that it may still need, and the numbers of the past change. Older backups
+still have all of it. Whoever is suspended can't log in, so they have to ask whoever runs the server.
 
 ## D-23. What the app says is in Dart classes, one for each language
 

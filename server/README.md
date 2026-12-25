@@ -35,6 +35,8 @@ It makes the file if there is none. Below, `cityfix_server` is this program.
 | `serve --web FOLDER` | Also hands out the app for browsers: `build/web`, from `flutter build web` |
 | `serve --backups FOLDER` | Makes a backup in this folder each day. [See below](#look-after-it) |
 | `serve --behind-proxy` | Believes the proxy in front who asks. See below |
+| `serve --area 2.9,101.5,3.3,101.9`, or `CITYFIX_AREA` | Takes only reports in this area: its south, west, north and east side in degrees. The whole world by default |
+| `serve --contact help@example.org`, or `CITYFIX_CONTACT` | How people reach you, in your words. Everyone can read it, and whoever is suspended is told |
 
 The file has the emails and the password hashes of all users, so the server makes it, and each backup, so
 that only its own user can read them. On Windows, the folder has to keep others out. Anyone can register,
@@ -58,9 +60,9 @@ cityfix_server --data /var/lib/cityfix/cityfix.db serve --host 127.0.0.1 --behin
   --web build/web --backups /backups
 ```
 
-- With `--behind-proxy`, the limits on passwords count for the address in `X-Forwarded-For`. Without it, all
-  users would share them. Use it only if nobody can get past the proxy, because anyone else could make that
-  address up.
+- With `--behind-proxy`, the limits on passwords, new accounts and votes count for the address in
+  `X-Forwarded-For`. Without it, all users share them, and the server says so when it sees that header. Use it
+  only if nobody can get past the proxy, because anyone else could make that address up.
 - A proxy must let 8 MB through for a photo. Caddy does; nginx needs `client_max_body_size 8m;` and
   `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`.
 - The app and the server have to be at the top of the address: `/api` and `/photos` are not looked for in
@@ -80,6 +82,7 @@ docker compose up -d                                                    # the fi
 docker compose exec cityfix cityfix_server role ann@example.org admin    # once Ann has registered in the app
 ```
 
+- `CITYFIX_AREA` and `CITYFIX_CONTACT` from the table above belong into `.env` too.
 - With `DOMAIN=localhost`, you can try it on your own computer. The browser warns, since nobody but Caddy has signed
   the certificate.
 - `docker compose exec cityfix cityfix_server` is `cityfix_server --data FILE` for everything in
@@ -103,14 +106,15 @@ cityfix_server --data FILE remove ann@example.org          # says who that is. W
 cityfix_server --data FILE backup /backups/2026-05-20.db   # not a copy by hand: that can miss the newest
 ```
 
-- **The first admin** registers in the app like everyone, and then gets the role as above. Moderators and
-  admins can do the same: change the status of reports and remove what others wrote.
+- **The first admin** registers in the app like everyone, and then gets the role as above. Moderators change
+  the status of reports, remove what others wrote and see what people have flagged. Admins also suspend
+  people. Whoever becomes staff is no longer blocked or suspended.
 - Nobody checks whose an email address is: the name and the day of registration that `role` and
   `reset-password` print have to be those of the person you mean.
 - **A new password** does not help right after ten wrong ones: from the same address, the login works again
   after a quarter of an hour.
 - **`remove`** takes the account with its reports, photos, comments and votes, for good. Older backups still
-  have them.
+  have them. People can do the same in the app with their password.
 - **A backup each day** comes with `serve --backups /backups`: one right after the start if there is none
   of today, such as `cityfix-2026-05-20.db`, and then one after each midnight. It takes about a minute for
   each GB, on purpose, so that nobody waits meanwhile. The newest 14 stay, and no other file in the folder

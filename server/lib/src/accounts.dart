@@ -115,7 +115,8 @@ class Accounts {
     }
   }
 
-  Future<(String token, Account)> login(String email, String password) async {
+  /// Who is suspended is told why, and how to reach whoever runs the server: [contact].
+  Future<(String token, Account)> login(String email, String password, {String? contact}) async {
     final row = db.first('SELECT id, password FROM users WHERE email = ?', [email.trim()]);
     final hash = row?['password'] as String? ?? passwords.nobody;
     if (!await passwords.check(password, hash) || row == null) throw _wrongLogin;
@@ -123,6 +124,8 @@ class Accounts {
     return db.transaction(() {
       // While that took its time, the password may have changed.
       if (_hashOf(id) != hash) throw _wrongLogin;
+      final why = db.first('SELECT suspended FROM users WHERE id = ?', [id])!['suspended'];
+      if (why is String) throw Refused(403, (t) => t.suspended(why, contact));
       return (_start(id), account(id)!);
     });
   }
@@ -198,6 +201,22 @@ class Accounts {
     final hash = await passwords.hash(password);
     db.transaction(() => _setHash(id, hash));
   }
+
+  /// Removes the user with this [token], if the password is theirs.
+  Future<void> removeWith(String id, String password, String token) async {
+    final wrong = Refused.invalid((t) => t.wrongPassword, field: 'password');
+    final hash = _hashOf(id);
+    if (hash == null || !await passwords.check(password, hash)) throw wrong;
+    db.transaction(() {
+      // As when changing it.
+      if (withToken(token) == null) throw Refused.loggedOut();
+      if (_hashOf(id) != hash) throw wrong;
+      remove(id);
+    });
+  }
+
+  /// Removes somebody with all that they wrote. The database knows what that is.
+  void remove(String id) => db.execute('DELETE FROM users WHERE id = ?', [id]);
 
   /// Refuses a [password] that nobody can have.
   static void checkNew(String password) {

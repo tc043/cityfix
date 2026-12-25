@@ -548,7 +548,7 @@ Future<String> _docker() async {
     'docker',
     ['compose', '--project-name', 'cityfix-check', ...words],
     folder: 'server',
-    environment: const {'DOMAIN': 'localhost'},
+    environment: const {'DOMAIN': 'localhost', 'CITYFIX_CONTACT': 'whoever runs this check'},
     limit: const Duration(minutes: 30),
   );
   Future<String> server(List<String> words) =>
@@ -574,6 +574,7 @@ Future<String> _docker() async {
       await compose(['cp', certificate, signedBy]);
     });
     await client('before');
+    await compose(['exec', '-T', 'cityfix', 'printenv', 'CITYFIX_CONTACT']);
     await server(['role', 'mod@example.org', 'moderator']);
     await server(['backup', '/backups/copy.db']);
     await compose(['restart']);

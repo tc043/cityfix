@@ -65,7 +65,7 @@ void main() {
 
     test('sent again stays as it is by now', () async {
       await ann.send(report('1'));
-      await mod.setStatus(reportId('1'), ReportStatus.rejected);
+      await mod.setStatus(reportId('1'), ReportStatus.rejected, note: 'No');
       expect((await ann.send(report('1', photo: jpeg))).status, ReportStatus.rejected);
       expect(server.count('photos'), 0);
     });
@@ -145,7 +145,7 @@ void main() {
       expect(server.count('photos'), 0);
       await expectLater(ann.removeReport(reportId('1')), refused(404));
       await ann.send(report('2', photo: jpeg));
-      await mod.removeReport(reportId('2'));
+      await mod.removeReport(reportId('2'), reason: 'No');
       expect(server.count('reports'), 0);
       expect(server.count('photos'), 0);
     });
@@ -185,6 +185,7 @@ void main() {
         ('PATCH', '/api/me'),
         ('PUT', '/api/me/avatar'),
         ('DELETE', '/api/me/avatar'),
+        ('DELETE', '/api/me'),
         ('POST', '/api/me/password'),
         ('POST', '/api/logout'),
         ('GET', '/api/reports'),
@@ -201,6 +202,16 @@ void main() {
         ('GET', '/api/notices'),
         ('POST', '/api/notices/read'),
         ('GET', '/api/stats?days=7&offset=0'),
+        ('POST', '/api/flags'),
+        ('GET', '/api/flags'),
+        ('DELETE', '/api/flags'),
+        ('GET', '/api/blocks'),
+        ('PUT', '/api/blocks/1'),
+        ('DELETE', '/api/blocks/1'),
+        ('GET', '/api/people'),
+        ('GET', '/api/people/1'),
+        ('PUT', '/api/people/1/suspended'),
+        ('DELETE', '/api/people/1/suspended'),
       ]) {
         for (final token in [null, '', 'made up']) {
           final answer = await server.ask(method, path, token: token);
@@ -218,7 +229,7 @@ void main() {
       await ann.send(report('good'));
       comment = (await bob.addComment(id, 'I see it')).id;
       await bob.vote(id, on: true);
-      await mod.setStatus(id, ReportStatus.rejected);
+      await mod.setStatus(id, ReportStatus.rejected, note: 'It is somewhere else');
     });
 
     test('is not there for others, whatever they ask', () async {
@@ -267,16 +278,185 @@ void main() {
     });
   });
 
-  test('a user has one vote', () async {
-    await ann.send(report('1'));
+  group('votes', () {
     final id = reportId('1');
-    await Future.wait([for (var i = 0; i < 5; i++) bob.vote(id, on: true)]);
-    final voted = await ann.vote(id, on: true);
-    expect((voted.votes, voted.voted), (2, true));
-    await bob.vote(id, on: false);
-    final again = await bob.vote(id, on: false);
-    expect((again.votes, again.voted), (1, false));
-    await expectLater(bob.vote(reportId('2'), on: true), refused(404));
+    setUp(() => ann.send(report('1')));
+
+    test('are one for each user', () async {
+      await Future.wait([for (var i = 0; i < 5; i++) bob.vote(id, on: true)]);
+      final voted = await mod.vote(id, on: true);
+      expect((voted.votes, voted.voted), (2, true));
+      await bob.vote(id, on: false);
+      final again = await bob.vote(id, on: false);
+      expect((again.votes, again.voted), (1, false));
+      await expectLater(bob.vote(reportId('2'), on: true), refused(404));
+    });
+
+    test('are not for their own report', () async {
+      await expectLater(
+        ann.vote(id, on: true),
+        refused(403, message: "You can't vote for your own report"),
+      );
+      expect((await ann.vote(id, on: false)).votes, 0);
+    });
+
+    test('come from who registered a day ago', () async {
+      final eve = await server.join('Eve', ago: Duration.zero);
+      clock.pass(const Duration(hours: 23, minutes: 59));
+      await expectLater(
+        eve.vote(id, on: true),
+        refused(403, message: 'You can vote one day after you registered'),
+      );
+      clock.pass(const Duration(minutes: 1));
+      expect((await eve.vote(id, on: true)).votes, 1);
+      // Taking it back always works, whatever the time says.
+      server.db.execute("UPDATE users SET created_at = created_at + 86400000 WHERE name = 'Eve'");
+      expect((await eve.vote(id, on: false)).votes, 0);
+      await expectLater(eve.vote(id, on: true), refused(403));
+    });
+
+    group('of many accounts that one person has made', () {
+      late TestServer server;
+      late CityFixClient ann;
+      setUp(() async {
+        server = TestServer(now: clock.call, behindProxy: true);
+        ann = await server.join('Ann');
+        await ann.send(report('1'));
+        // She counts as a new account at this address too.
+        clock.pass(const Duration(minutes: 15));
+      });
+      tearDown(() => server.close());
+
+      Future<List<CityFixClient>> crowd(int count, String name) async => [
+        for (var i = 0; i < count; i++) await server.join('$name$i', ago: Duration.zero),
+      ];
+
+      /// All vote at the same moment. Gives how often there was which answer.
+      Future<Map<int, int>> vote(
+        List<CityFixClient> crowd,
+        String from, {
+        String on = 'PUT',
+      }) async {
+        final counts = <int, int>{};
+        for (final answer in await Future.wait([
+          for (final user in crowd)
+            server.ask(
+              on,
+              '/api/reports/$id/vote',
+              token: user.token,
+              headers: {'x-forwarded-for': from},
+            ),
+        ])) {
+          counts.update(answer.statusCode, (n) => n + 1, ifAbsent: () => 1);
+        }
+        return counts;
+      }
+
+      Future<int> votes() async => (await ann.report(id)).votes;
+
+      test('do not count at once: this was 30 votes in 12 seconds', () async {
+        final accounts = await crowd(30, 'Fake');
+        expect(await vote(accounts, '10.0.0.1'), {403: 30});
+        expect(await votes(), 0);
+      });
+
+      test('can still be some, with patience and more addresses: it is only harder', () async {
+        final accounts = await crowd(30, 'Fake');
+        clock.pass(const Duration(days: 1));
+        expect(await vote(accounts, '10.0.0.1'), {200: 5, 429: 25});
+        expect(await votes(), 5);
+        // Those that are refused take nothing away from others, and those that voted can come back.
+        expect(await vote(accounts, '10.0.0.1'), {200: 5, 429: 25});
+        // Another address, or another day, gives five more.
+        expect(await vote(accounts, '10.0.0.2'), {200: 10, 429: 20});
+        clock.pass(const Duration(days: 1));
+        expect(await vote(accounts, '10.0.0.1'), {200: 15, 429: 15});
+        expect(await votes(), 15);
+      });
+
+      test('do not keep the others at this address from voting', () async {
+        final accounts = await crowd(20, 'New');
+        final bob = await server.join('Bob');
+        await vote(accounts, '10.0.0.1');
+        expect(await vote([bob], '10.0.0.1'), {200: 1});
+        // Whoever can't decide uses up nothing.
+        for (var i = 0; i < 10; i++) {
+          expect(await vote([bob], '10.0.0.1', on: 'DELETE'), {200: 1});
+          expect(await vote([bob], '10.0.0.1'), {200: 1});
+        }
+        // And taking back what is not there gives no room for more.
+        clock.pass(const Duration(hours: 24));
+        expect(await vote(accounts, '10.0.0.1'), {200: 5, 429: 15});
+        final others = await crowd(5, 'Other');
+        expect(await vote(others, '10.0.0.1', on: 'DELETE'), {200: 5});
+        expect(await vote(accounts, '10.0.0.1'), {200: 5, 429: 15});
+        expect(await votes(), 6);
+      });
+    });
+  });
+
+  group('what staff did to a report', () {
+    final id = reportId('1');
+    setUp(() => ann.send(report('1')));
+
+    test('is there with its reason, and staff see who it was', () async {
+      final admin = await server.join('Ada', role: Role.admin);
+      final start = clock.time;
+      await mod.setStatus(id, ReportStatus.inProgress);
+      clock.pass(const Duration(hours: 1));
+      await mod.setStatus(id, ReportStatus.rejected, note: ' Not our road ');
+      clock.pass(const Duration(hours: 1));
+      final last = await admin.setStatus(id, ReportStatus.pending, note: 'It is ours after all');
+      List<Object?> all(Report report) => [
+        for (final c in report.changes!) (c.status, c.note, c.by, c.at.difference(start).inHours),
+      ];
+      final seen = [
+        (ReportStatus.inProgress, null, 'Mod', 0),
+        (ReportStatus.rejected, 'Not our road', 'Mod', 1),
+        (ReportStatus.pending, 'It is ours after all', 'Ada', 2),
+      ];
+      expect(all(last), seen);
+      expect(all(await mod.report(id)), seen);
+      for (final user in [ann, bob]) {
+        expect(all(await user.report(id)), [for (final c in seen) (c.$1, c.$2, null, c.$4)]);
+      }
+      // Every answer with one report has them, and no list does.
+      expect((await bob.vote(id, on: true)).changes, hasLength(3));
+      expect((await ann.send(report('1'))).changes, hasLength(3));
+      expect((await bob.reports()).items.single.changes, isNull);
+
+      // What was done stays when who did it goes.
+      await mod.removeAccount('password of Mod');
+      expect(all(await admin.report(id)), [
+        for (final c in seen) (c.$1, c.$2, c.$3 == 'Mod' ? null : c.$3, c.$4),
+      ]);
+    });
+
+    test('needs a reason if it is a rejection', () async {
+      for (final note in [null, '', '  ', 'a' * (maxReasonLength + 1)]) {
+        await expectLater(
+          mod.setStatus(id, ReportStatus.rejected, note: note),
+          refused(400, field: 'note'),
+        );
+      }
+      await expectLater(
+        mod.setStatus(id, ReportStatus.resolved, note: 'a' * (maxReasonLength + 1)),
+        refused(400, field: 'note'),
+      );
+      expect((await ann.report(id)).changes, isEmpty);
+      expect((await ann.report(id)).status, ReportStatus.pending);
+      expect(
+        (await mod.setStatus(id, ReportStatus.resolved, note: ' ')).changes!.single.note,
+        isNull,
+      );
+    });
+
+    test('is there once, also when it is sent twice', () async {
+      await mod.setStatus(id, ReportStatus.rejected, note: 'One');
+      final again = await mod.setStatus(id, ReportStatus.rejected, note: 'Two');
+      expect(again.changes!.single.note, 'One');
+      expect((await ann.notices()).unread, 1);
+    });
   });
 
   group('pages', () {
@@ -287,7 +467,7 @@ void main() {
           report('$i', at: clock.time.subtract(Duration(minutes: i ~/ 3))),
         );
         if (i % 4 == 0) await mod.vote(reportId('$i'), on: true);
-        if (i % 9 == 0) await ann.vote(reportId('$i'), on: true);
+        if (i % 9 == 0) await (i.isEven ? bob : ann).vote(reportId('$i'), on: true);
         if (i % 2 == 0) await mod.setStatus(reportId('$i'), ReportStatus.inProgress);
       }
     });

@@ -47,7 +47,7 @@ void main() {
       await expectLater(ann.removeComment(one.id), refused(403));
       await bob.removeComment(one.id);
       await expectLater(bob.removeComment(one.id), refused(404));
-      await mod.removeComment(two.id);
+      await mod.removeComment(two.id, reason: 'Off topic');
       expect((await ann.report(id)).comments, 0);
       expect((await ann.comments(id)).items, isEmpty);
     });
@@ -79,6 +79,18 @@ void main() {
       expect(server.count('comments'), 0);
       expect(server.count('notices'), 0);
     });
+
+    test('and reports say whether staff wrote them', () async {
+      await mod.addComment(id, 'We are on it');
+      await bob.addComment(id, 'Thank you');
+      expect((await ann.comments(id)).items.map((c) => c.author.isStaff), [false, true]);
+      await mod.send(pothole('2', at: clock.time));
+      expect(
+        (await ann.reports()).items.map((r) => r.author.isStaff),
+        unorderedEquals([false, true]),
+      );
+      expect((await mod.me()).isStaff, isTrue);
+    });
   });
 
   group('notices', () {
@@ -94,6 +106,7 @@ void main() {
       expect(notices, hasLength(2));
       expect((notices[0].status, notices[0].commentBy), (ReportStatus.inProgress, null));
       expect((notices[1].status, notices[1].commentBy), (null, 'Bob'));
+      expect(notices.map((n) => n.kind), [NoticeKind.status, NoticeKind.comment]);
       expect((notices[0].reportId, notices[0].text), (id, 'Pothole 1'));
       for (final other in [bob, mod]) {
         expect((await other.notices()).notices, isEmpty);
@@ -104,6 +117,95 @@ void main() {
       await mod.send(pothole('2', at: clock.time));
       await mod.setStatus(reportId('2'), ReportStatus.resolved);
       expect((await mod.notices()).unread, 0);
+    });
+
+    test('say what staff said', () async {
+      await mod.setStatus(id, ReportStatus.rejected, note: 'Not our road');
+      final notice = (await ann.notices()).notices.single;
+      expect((notice.kind, notice.status), (NoticeKind.status, ReportStatus.rejected));
+      expect((notice.note, notice.reportId), ('Not our road', id));
+    });
+
+    test('are one for each change, also when staff change their mind', () async {
+      await mod.setStatus(id, ReportStatus.rejected, note: 'Not our road');
+      await mod.setStatus(id, ReportStatus.pending, note: 'It is ours after all');
+      await mod.setStatus(id, ReportStatus.rejected, note: 'No, it is not');
+      expect((await ann.notices()).notices.map((n) => (n.status, n.note)), [
+        (ReportStatus.rejected, 'No, it is not'),
+        (ReportStatus.pending, 'It is ours after all'),
+        (ReportStatus.rejected, 'Not our road'),
+      ]);
+    });
+
+    test('say that staff removed a report, and are all that is left of it', () async {
+      await bob.addComment(id, 'I fell into it');
+      await mod.setStatus(id, ReportStatus.inProgress);
+      for (final reason in [null, ' ', 'a' * (maxReasonLength + 1)]) {
+        await expectLater(mod.removeReport(id, reason: reason), refused(400, field: 'reason'));
+      }
+      await mod.removeReport(id, reason: ' This is not a pothole ');
+      final (:notices, :unread, flagged: _) = await ann.notices();
+      final notice = notices.single;
+      expect((unread, notice.kind, notice.read), (1, NoticeKind.reportRemoved, false));
+      expect((notice.text, notice.note), ('Pothole 1', 'This is not a pothole'));
+      expect((notice.reportId, notice.status, notice.commentBy), (null, null, null));
+      // Bob only commented on it.
+      expect((await bob.notices()).notices, isEmpty);
+      // It can come again, as after any removal.
+      await ann.send(pothole('1', at: clock.time));
+      expect((await ann.notices()).unread, 1);
+    });
+
+    test('say that staff removed a comment, and stay when the report goes', () async {
+      final comment = await bob.addComment(id, 'Buy my watches');
+      for (final reason in [null, ' ']) {
+        await expectLater(
+          mod.removeComment(comment.id, reason: reason),
+          refused(400, field: 'reason'),
+        );
+      }
+      await mod.removeComment(comment.id, reason: 'This is an advertisement');
+      Future<Notice> notice() async => (await bob.notices()).notices.single;
+      expect((await notice()).kind, NoticeKind.commentRemoved);
+      expect((await notice()).text, 'Buy my watches');
+      expect((await notice()).note, 'This is an advertisement');
+      expect((await notice()).reportId, id);
+      expect((await ann.notices()).notices, isEmpty, reason: 'the comment is gone');
+
+      // There is nothing to open while others can't see the report, or when it is gone.
+      await mod.setStatus(id, ReportStatus.rejected, note: 'No');
+      expect((await notice()).reportId, isNull);
+      await mod.setStatus(id, ReportStatus.pending);
+      expect((await notice()).reportId, id);
+      await ann.removeReport(id);
+      expect((await notice()).reportId, isNull);
+      expect((await notice()).text, 'Buy my watches');
+      expect((await bob.notices()).unread, 1);
+    });
+
+    test('do not come from what people do to their own', () async {
+      final comment = await bob.addComment(id, 'Oops');
+      await bob.removeComment(comment.id);
+      await ann.removeReport(id);
+      // Staff need no reason for their own either.
+      await mod.send(pothole('2', at: clock.time));
+      await mod.removeComment((await mod.addComment(reportId('2'), 'Oops')).id);
+      await mod.removeReport(reportId('2'));
+      expect(server.count('notices'), 0);
+    });
+
+    test('come to staff like to everyone, when another one removes what they wrote', () async {
+      final ada = await server.join('Ada', role: Role.admin);
+      await mod.send(pothole('2', at: clock.time));
+      final comment = await ada.addComment(reportId('2'), 'Is this true?');
+      // It is on their own report, and still that of somebody else.
+      await expectLater(mod.removeComment(comment.id), refused(400, field: 'reason'));
+      await mod.removeComment(comment.id, reason: 'It is');
+      expect((await ada.notices()).notices.single.note, 'It is');
+      await expectLater(ada.removeReport(reportId('2')), refused(400, field: 'reason'));
+      await ada.removeReport(reportId('2'), reason: 'It is not');
+      expect((await mod.notices()).notices.single.kind, NoticeKind.reportRemoved);
+      expect((await ada.notices()).notices.single.reportId, isNull);
     });
 
     test('are read up to the one that was seen', () async {

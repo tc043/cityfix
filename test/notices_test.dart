@@ -79,7 +79,7 @@ void main() {
     await app.openNotices();
     expect(find.textContaining('Nothing yet'), findsOneWidget);
     final staff = await app.server.join('Mia', role: Role.moderator);
-    await staff.setStatus(id, ReportStatus.rejected);
+    await staff.setStatus(id, ReportStatus.rejected, note: 'Not our road');
     await tester.fling(find.byType(ListView), const Offset(0, 400), 1000);
     await app.settle();
     expect(find.textContaining('Nothing yet'), findsNothing);
@@ -135,7 +135,7 @@ void main() {
     final staff = await app.server.join('Mia', role: Role.admin);
     await staff.rename('Wolfeschlegel' * 6);
     for (final status in [...ReportStatus.known.skip(1), ReportStatus.pending]) {
-      await staff.setStatus(id, status);
+      await staff.setStatus(id, status, note: 'Because ' * 40);
       await staff.addComment(id, 'Hello');
     }
     await open();

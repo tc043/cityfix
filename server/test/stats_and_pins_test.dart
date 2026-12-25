@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:cityfix_server/cityfix_server.dart';
 import 'package:cityfix_server/src/reports.dart';
 import 'package:test/test.dart';
 
@@ -44,7 +45,7 @@ void main() {
       await send('4', const Duration(days: 10));
       await mod.setStatus(reportId('1'), ReportStatus.resolved);
       await mod.setStatus(reportId('4'), ReportStatus.resolved);
-      await mod.setStatus(reportId('2'), ReportStatus.rejected);
+      await mod.setStatus(reportId('2'), ReportStatus.rejected, note: 'No');
       final seen = await stats();
       expect(seen.byStatus, {
         ReportStatus.pending: 1,
@@ -152,6 +153,52 @@ void main() {
       expect(all, hasLength(Reports.maxPins));
       expect(all.first, '${Reports.maxPins + 4}');
       expect(all.last, '5');
+    });
+
+    test('are only those with the statuses that were asked for', () async {
+      const all = [...ReportStatus.known];
+      for (final status in all) {
+        await at(status.name, 3.1, 101.6);
+        if (status == ReportStatus.pending) continue;
+        await mod.setStatus(reportId(status.name), status, note: 'So');
+      }
+      for (final (status, seen) in [
+        (null, ['pending', 'inProgress', 'resolved']),
+        (ReportStatus.open, ['pending', 'inProgress']),
+        ({ReportStatus.resolved}, ['resolved']),
+        // Nobody gets these, not even staff.
+        ({ReportStatus.rejected}, <String>[]),
+        ({ReportStatus.resolved, ReportStatus.rejected}, ['resolved']),
+      ]) {
+        for (final user in [ann, mod]) {
+          final pins = await user.pins(south: 3, west: 101, north: 4, east: 102, status: status);
+          expect(pins.map((pin) => pin.id.replaceAll('_', '')), unorderedEquals(seen));
+          expect(pins.map((pin) => pin.status.name), unorderedEquals(seen));
+        }
+      }
+      for (final wrong in ['', 'gone', 'pending,', 'pending,gone', 'pending%20']) {
+        final path = '/api/pins?south=3&west=101&north=4&east=102&status=$wrong';
+        expect((await server.ask('GET', path, token: ann.token)).statusCode, 400, reason: wrong);
+      }
+    });
+
+    test('are all there, also if the newest are elsewhere', () async {
+      final id = (await ann.me()).id;
+      server.db.transaction(() {
+        for (var i = 0; i < Reports.maxPins * 4; i++) {
+          // The oldest are in the city, but for one.
+          final latitude = i < 700 || i == Reports.maxPins * 4 - 1 ? 3.1 : 50;
+          server.db.execute(
+            'INSERT INTO reports (id, user_id, description, latitude, longitude, created_at) '
+            'VALUES (?, ?, ?, ?, ?, ?)',
+            ['$i', id, 'Pothole', latitude, 101.6, i],
+          );
+        }
+      });
+      final city = await pins(3, 101, 4, 102);
+      expect(city, hasLength(701));
+      expect(city.take(3), ['${Reports.maxPins * 4 - 1}', '699', '698']);
+      expect(city.last, '0');
     });
 
     test('refuse sides that are no numbers', () async {

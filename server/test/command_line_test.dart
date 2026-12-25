@@ -63,11 +63,15 @@ void main() {
   }
 
   /// Starts the server, and gives it and a client for it.
-  Future<(Process, CityFixClient)> serve({String? file, List<String> options = const []}) async {
+  Future<(Process, CityFixClient)> serve({
+    String? file,
+    List<String> options = const [],
+    Map<String, String>? environment,
+  }) async {
     final process = await Process.start(program, [
       ...['--data', file ?? data, 'serve', '--port', '0', '--host', '127.0.0.1'],
       ...options,
-    ]);
+    ], environment: environment);
     running.add(process);
     process.stderr.transform(utf8.decoder).listen(errors.write);
     final address = Completer<Uri>();
@@ -122,6 +126,10 @@ void main() {
     await eve.send(pothole('of-eve', photo: jpeg));
     await ann.addComment(reportId('of-eve'), 'Is this true?');
     await ann.send(pothole('of-ann'));
+    // They registered a while ago, or they couldn't vote yet.
+    final before = openDatabase(data)
+      ..execute('UPDATE users SET created_at = created_at - 90000000');
+    addTearDown(before.close);
     for (final user in [bob, eve]) {
       await user.vote(reportId('of-ann'), on: true);
       await user.addComment(reportId('of-ann'), 'By the way');
@@ -229,7 +237,7 @@ void main() {
     expect(backups.listSync(), hasLength(1));
     expect(FileStat.statSync(today).modeString(), 'rw-------');
     final copy = openDatabase(today);
-    expect(copy.first('SELECT count(*) AS n FROM reports')!['n'], 60);
+    expect(copy.first('SELECT count(*) AS n FROM reports')!['n'], 61);
     copy.close();
     await join(server, 'ann');
 
@@ -291,12 +299,41 @@ void main() {
     final said = await run(['sample'], 0, startsWith('Log in with'));
     final password = RegExp(r'password (\S+)').firstMatch(said)![1]!;
     final emails = RegExp(r'\S+@example\.org').allMatches(said).map((m) => m[0]!).toList();
-    expect(emails, hasLength(8));
+    expect(emails, hasLength(9));
+    expect(said, matches(RegExp('jason@example.org +suspended')));
     await run(['sample'], 1, contains('needs an empty one'));
     final (_, server) = await serve();
     final admin = await server.login(email: emails.first, password: password);
     expect(admin.role, Role.admin);
-    expect((await server.stats()).total, 60);
+    expect((await server.stats()).total, 61);
+    await expectLater(
+      server.login(email: emails.last, password: password),
+      refused(403, message: contains('suspended')),
+    );
+  });
+
+  test('the area and the contact come from options or settings', () async {
+    const options = ['--area', '-33.9, 151,-33.7,151.3', '--contact', ' help@example.org '];
+    final (_, server) = await serve(options: options);
+    final about = await server.about();
+    expect(about.contact, 'help@example.org');
+    expect(about.area!.toJson(), {'south': -33.9, 'west': 151, 'north': -33.7, 'east': 151.3});
+    final ann = await join(server, 'ann');
+    await expectLater(ann.send(pothole('1')), refused(400, field: 'place'));
+
+    const settings = {'CITYFIX_AREA': '-20,170,0,-170', 'CITYFIX_CONTACT': 'Room 12'};
+    final (_, fiji) = await serve(file: '$data.2', environment: settings);
+    expect((await fiji.about()).contact, 'Room 12');
+    expect((await fiji.about()).area!.contains(-17, -179), isTrue);
+    final (_, blank) = await serve(file: '$data.3', environment: {'CITYFIX_CONTACT': ''});
+    expect((await blank.about()).contact, isNull);
+    for (final wrong in [
+      ...['', 'Kuala Lumpur', '1,2,3', '1,2,3,4,5', '1,2,x,4', '2,101,NaN,102'],
+      // North is below south, no width, and off the map.
+      ...['3,101,2,102', '3,101,3,102', '2,101,3,101', '-91,101,3,102', '2,101,3,181'],
+    ]) {
+      await run(['serve', '--area', wrong], 1, contains('is no area. It has to be SOUTH,WEST'));
+    }
   });
 
   test('says what is wrong in plain words', () async {

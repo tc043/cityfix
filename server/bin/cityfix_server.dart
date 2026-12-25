@@ -108,6 +108,20 @@ class _Serve extends _Command {
         'behind-proxy',
         negatable: false,
         help: 'Another server passes the requests on, such as for HTTPS, and nobody gets past it.',
+      )
+      ..addOption(
+        'area',
+        help:
+            'Where reports can be, in degrees: SOUTH,WEST,NORTH,EAST. Everywhere without it. The '
+            'setting CITYFIX_AREA does the same.',
+        defaultsTo: Platform.environment['CITYFIX_AREA'],
+      )
+      ..addOption(
+        'contact',
+        help:
+            'How people reach you, such as an email address. Everyone can see it. The setting '
+            'CITYFIX_CONTACT does the same.',
+        defaultsTo: Platform.environment['CITYFIX_CONTACT'],
       );
   }
 
@@ -133,10 +147,18 @@ class _Serve extends _Command {
     if (backups != null && backups.trim().isEmpty) {
       usageException('The folder for the backups is blank.');
     }
+    final area = _area(options.option('area'));
+    final contact = options.option('contact')?.trim() ?? '';
     final db = openDatabase(file);
     final HttpServer server;
     try {
-      final handler = cityFixHandler(db, web: web, behindProxy: options.flag('behind-proxy'));
+      final handler = cityFixHandler(
+        db,
+        web: web,
+        behindProxy: options.flag('behind-proxy'),
+        area: area,
+        contact: contact.isEmpty ? null : contact,
+      );
       server = await listen(handler, host, port);
     } on SocketException catch (error) {
       db.close();
@@ -168,6 +190,22 @@ class _Serve extends _Command {
 
     unawaited(ProcessSignal.sigint.watch().first.then(stop));
     if (!Platform.isWindows) unawaited(ProcessSignal.sigterm.watch().first.then(stop));
+  }
+
+  static Area? _area(String? text) {
+    if (text == null) return null;
+    final sides = [for (final side in text.split(',')) double.tryParse(side.trim())];
+    if (sides case [final south?, final west?, final north?, final east?]
+        when south < north &&
+            west != east &&
+            checkPlace(south, west) == null &&
+            checkPlace(north, east) == null) {
+      return Area(south: south, west: west, north: north, east: east);
+    }
+    throw Problem(
+      '"$text" is no area. It has to be SOUTH,WEST,NORTH,EAST in degrees, such as '
+      '2.9,101.5,3.3,101.9 for Kuala Lumpur.',
+    );
   }
 }
 
@@ -238,7 +276,7 @@ class _Remove extends _Command {
     if (!argResults!.flag('yes')) {
       throw Problem('This is $all\nWith --yes, all of it is removed for good.');
     }
-    db.execute('DELETE FROM users WHERE id = ?', [id]);
+    Accounts(db).remove(id);
     stdout.writeln('Removed $all');
   });
 }
@@ -276,7 +314,9 @@ class _Sample extends _Command {
       stdout.writeln(
         [
           'Log in with the password $password as one of these:',
-          for (final person in people) '  ${person.email.padRight(24)} ${person.role.name}',
+          for (final PersonDetails(:account, :suspended) in people)
+            '  ${account.email.padRight(24)} '
+                '${suspended == null ? account.role.name : 'suspended, so this one gets no further'}',
         ].join('\n'),
       );
     } finally {
