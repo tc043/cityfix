@@ -56,7 +56,7 @@ class Passwords {
       _running++;
     } else {
       // Whoever comes after these would give up before it is their turn.
-      if (_waiting.length >= _most * 10) throw const Refused.busy();
+      if (_waiting.length >= _most * 10) throw Refused.busy();
       final turn = Completer<void>();
       _waiting.add(turn);
       await turn.future;
@@ -89,13 +89,13 @@ class Accounts {
   /// the longest time.
   static const maxSessions = 20;
 
-  static const _wrongLogin = Refused(403, 'The email or password is wrong');
+  static final _wrongLogin = Refused(403, (t) => t.wrongLogin);
 
   Future<(String token, Account)> register(String name, String email, String password) async {
     final problem = switch ((checkName(name), checkEmail(email), checkPassword(password))) {
-      (final String message, _, _) => Refused.invalid(message, field: 'name'),
-      (_, final String message, _) => Refused.invalid(message, field: 'email'),
-      (_, _, final String message) => Refused.invalid(message, field: 'password'),
+      (final message?, _, _) => Refused.invalid(message, field: 'name'),
+      (_, final message?, _) => Refused.invalid(message, field: 'email'),
+      (_, _, final message?) => Refused.invalid(message, field: 'password'),
       _ => null,
     };
     if (problem != null) throw problem;
@@ -111,11 +111,12 @@ class Accounts {
       });
     } on SqliteException catch (error) {
       if (error.extendedResultCode != SqlExtendedError.SQLITE_CONSTRAINT_UNIQUE) rethrow;
-      throw const Refused(409, 'There is an account with this email already', field: 'email');
+      throw Refused(409, (t) => t.emailTaken, field: 'email');
     }
   }
 
-  Future<(String token, Account)> login(String email, String password) async {
+  /// Who is suspended is told why, and how to reach whoever runs the server: [contact].
+  Future<(String token, Account)> login(String email, String password, {String? contact}) async {
     final row = db.first('SELECT id, password FROM users WHERE email = ?', [email.trim()]);
     final hash = row?['password'] as String? ?? passwords.nobody;
     if (!await passwords.check(password, hash) || row == null) throw _wrongLogin;
@@ -123,6 +124,8 @@ class Accounts {
     return db.transaction(() {
       // While that took its time, the password may have changed.
       if (_hashOf(id) != hash) throw _wrongLogin;
+      final why = db.first('SELECT suspended FROM users WHERE id = ?', [id])!['suspended'];
+      if (why is String) throw Refused(403, (t) => t.suspended(why, contact));
       return (_start(id), account(id)!);
     });
   }
@@ -180,13 +183,13 @@ class Accounts {
   /// Changes the password and logs out every device but the one with [token].
   Future<void> changePassword(String id, String current, String password, String token) async {
     checkNew(password);
-    const wrong = Refused.invalid('This is not your password', field: 'current');
+    final wrong = Refused.invalid((t) => t.wrongPassword, field: 'current');
     final old = _hashOf(id);
     if (old == null || !await passwords.check(current, old)) throw wrong;
     final hash = await passwords.hash(password);
     db.transaction(() {
       // Meanwhile, the password may have changed, and that logs this device out too.
-      if (withToken(token) == null) throw const Refused.loggedOut();
+      if (withToken(token) == null) throw Refused.loggedOut();
       if (_hashOf(id) != old) throw wrong;
       _setHash(id, hash, keep: token);
     });
@@ -198,6 +201,29 @@ class Accounts {
     final hash = await passwords.hash(password);
     db.transaction(() => _setHash(id, hash));
   }
+
+  /// Removes the user with this [token], if the password is theirs.
+  Future<void> removeWith(String id, String password, String token) async {
+    final wrong = Refused.invalid((t) => t.wrongPassword, field: 'password');
+    final hash = _hashOf(id);
+    if (hash == null || !await passwords.check(password, hash)) throw wrong;
+    db.transaction(() {
+      // As when changing it.
+      if (withToken(token) == null) throw Refused.loggedOut();
+      if (_hashOf(id) != hash) throw wrong;
+      _remove(id);
+    });
+    db.emptyLog();
+  }
+
+  /// Removes somebody with all that they wrote.
+  void remove(String id) {
+    _remove(id);
+    db.emptyLog();
+  }
+
+  /// The database knows what they wrote.
+  void _remove(String id) => db.execute('DELETE FROM users WHERE id = ?', [id]);
 
   /// Refuses a [password] that nobody can have.
   static void checkNew(String password) {

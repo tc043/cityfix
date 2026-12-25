@@ -7,12 +7,16 @@ import 'package:provider/provider.dart';
 import '../data/pager.dart';
 import '../data/report_events.dart';
 import '../data/session.dart';
+import '../texts/texts.dart';
+import 'ask_why.dart';
 import 'avatar.dart';
 import 'content_width.dart';
 import 'forms.dart';
 import 'long_text_field.dart';
 import 'messages.dart';
+import 'more_menu.dart';
 import 'pager_end.dart';
+import 'person_link.dart';
 import 'problem.dart';
 
 /// The comments on a report, newest first, below its [header]. The field for a new one stays at the
@@ -24,6 +28,7 @@ class Comments extends StatefulWidget {
     required this.report,
     required this.header,
     required this.onRefresh,
+    required this.onBlock,
     this.startHere = false,
   });
 
@@ -33,6 +38,9 @@ class Comments extends StatefulWidget {
 
   /// Loads the report and the comments again, when the user pulls.
   final Future<void> Function() onRefresh;
+
+  /// Called with the author of a comment. Null while something else is being done.
+  final ValueChanged<Person>? onBlock;
 
   /// Whether to scroll past the [header] at first.
   final bool startHere;
@@ -102,7 +110,9 @@ class _CommentsState extends State<Comments> {
 
   Future<void> _send() async {
     final text = _text.text;
-    if (checkComment(text) case final error?) return setState(() => _error = error);
+    if (checkComment(text) case final error?) {
+      return setState(() => _error = error(context.texts));
+    }
     setState(() {
       _sending = true;
       _error = null;
@@ -120,29 +130,30 @@ class _CommentsState extends State<Comments> {
       // Below the text, which is still there to be sent again.
       final isLoggedOut = error is ApiException && error.isLoggedOut;
       // Or the login is above this page now, and says it.
-      if (mounted && !isLoggedOut) setState(() => _error = describeError(error));
+      if (mounted && !isLoggedOut) setState(() => _error = describeError(context.texts, error));
       if (error is ApiException) events.changed();
     }
     if (mounted) setState(() => _sending = false);
   }
 
   Future<void> _remove(Comment comment) async {
-    final sure = await confirm(
-      context,
-      title: 'Delete this comment?',
-      text: "This can't be undone.",
-      action: 'Delete',
-    );
-    if (!sure || !mounted) return;
     final events = context.read<ReportEvents>();
     final session = context.read<Session>();
     setState(() => _leaving.add(comment.id));
+    var done = false;
     Object? failure;
     try {
-      await session.client.removeComment(comment.id);
+      done = await askToDelete(
+        context,
+        title: context.texts.deleteCommentQuestion,
+        text: context.texts.cantBeUndone,
+        mine: comment.mine,
+        delete: (reason) => session.client.removeComment(comment.id, reason: reason),
+      );
     } on ApiException catch (error) {
       // Somebody else was faster.
-      if (error.statusCode != 404) failure = error;
+      done = error.statusCode == 404;
+      if (!done) failure = error;
       // The user is no longer one of the staff, and has to see that.
       if (error.statusCode == 403) unawaited(session.refresh());
     } on Exception catch (error) {
@@ -150,13 +161,11 @@ class _CommentsState extends State<Comments> {
     }
     _leaving.remove(comment.id);
     // The page may have loaded again meanwhile, without it.
-    if (failure == null && _pager.has(comment)) _changeCount(events, -1);
+    if (done && _pager.has(comment)) _changeCount(events, -1);
     if (!mounted) return;
-    if (failure == null) {
-      _pager.remove(comment);
-    } else {
-      setState(() {});
-      showMessage(context, describeError(failure), isError: true);
+    done ? _pager.remove(comment) : setState(() {});
+    if (failure != null) {
+      showMessage(context, describeError(context.texts, failure), isError: true);
     }
   }
 
@@ -190,7 +199,7 @@ class _CommentsState extends State<Comments> {
                               key: _title,
                               padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
                               child: Text(
-                                'Comments (${widget.report.comments})',
+                                context.texts.commentsTitle(widget.report.comments),
                                 style: Theme.of(context).textTheme.titleMedium,
                               ),
                             ),
@@ -213,12 +222,19 @@ class _CommentsState extends State<Comments> {
                             itemCount: comments.length + 1,
                             itemBuilder: (context, index) {
                               if (index == comments.length) {
-                                return PagerEnd(_pager, empty: 'No comments yet.');
+                                return PagerEnd(_pager, empty: context.texts.noComments);
                               }
                               final comment = comments[index];
                               return _CommentLine(
                                 comment,
                                 key: ValueKey(comment.id),
+                                menu: comment.mine
+                                    ? null
+                                    : MoreMenu(
+                                        widget.report,
+                                        comment: comment,
+                                        onBlock: widget.onBlock,
+                                      ),
                                 mayRemove: comment.mine || isStaff,
                                 onRemove: _leaving.contains(comment.id)
                                     ? null
@@ -246,9 +262,7 @@ class _CommentsState extends State<Comments> {
       listenable: _text,
       builder: (_, page) => UnsavedGuard(
         unsaved: _text.text.trim().isNotEmpty,
-        text: _sending
-            ? 'Your comment is still being sent. If that fails, it will be lost.'
-            : 'What you entered here will be lost.',
+        text: _sending ? context.texts.commentBeingSent : null,
         child: page!,
       ),
       child: page,
@@ -263,7 +277,7 @@ class _CommentsState extends State<Comments> {
         Expanded(
           child: LongTextField(
             controller: _text,
-            label: 'Write a comment',
+            label: context.texts.writeComment,
             maxLength: maxCommentLength,
             error: _error,
             enabled: !_sending,
@@ -277,7 +291,7 @@ class _CommentsState extends State<Comments> {
         ListenableBuilder(
           listenable: _text,
           builder: (context, _) => IconButton(
-            tooltip: 'Send',
+            tooltip: context.texts.send,
             onPressed: _sending || _text.text.trim().isEmpty ? null : _send,
             icon: _sending
                 ? const SizedBox.square(dimension: 24, child: CircularProgressIndicator())
@@ -290,9 +304,18 @@ class _CommentsState extends State<Comments> {
 }
 
 class _CommentLine extends StatelessWidget {
-  const _CommentLine(this.comment, {super.key, required this.mayRemove, required this.onRemove});
+  const _CommentLine(
+    this.comment, {
+    super.key,
+    required this.menu,
+    required this.mayRemove,
+    required this.onRemove,
+  });
 
   final Comment comment;
+
+  /// Only at a comment of somebody else.
+  final Widget? menu;
   final bool mayRemove;
 
   /// Null while it is being removed.
@@ -307,19 +330,29 @@ class _CommentLine extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: 12,
         children: [
-          Avatar(comment.author),
+          PersonLink(comment.author, isPicture: true, child: Avatar(comment.author)),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  comment.author.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.titleSmall,
+                Wrap(
+                  spacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    PersonLink(
+                      comment.author,
+                      child: Text(
+                        comment.author.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleSmall,
+                      ),
+                    ),
+                    if (comment.author.isStaff) const _StaffMark(),
+                  ],
                 ),
                 Text(
-                  describeTime(comment.createdAt),
+                  describeTime(context.texts, comment.createdAt),
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
@@ -331,14 +364,37 @@ class _CommentLine extends StatelessWidget {
           ),
           if (mayRemove)
             IconButton(
-              tooltip: 'Delete comment',
+              tooltip: context.texts.deleteComment(comment.author.name),
               onPressed: onRemove,
               icon: const Icon(Icons.delete_outline),
-            )
-          else
-            const SizedBox(width: 12),
+            ),
+          ?menu,
         ],
       ),
+    );
+  }
+}
+
+/// Says that somebody speaks for the city, whatever name anybody else gives themselves.
+class _StaffMark extends StatelessWidget {
+  const _StaffMark();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final color = theme.colorScheme.primary;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 2,
+      children: [
+        Icon(Icons.verified_user, size: 14, color: color),
+        Flexible(
+          child: Text(
+            context.texts.staff,
+            style: theme.textTheme.labelMedium?.copyWith(color: color),
+          ),
+        ),
+      ],
     );
   }
 }

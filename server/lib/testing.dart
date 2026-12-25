@@ -7,6 +7,7 @@ import 'package:shelf/shelf.dart' as shelf;
 import 'package:sqlite3/sqlite3.dart';
 
 import 'cityfix_server.dart';
+import 'src/api.dart' show oldestApi;
 
 /// The real server, with its data in memory.
 class TestServer {
@@ -15,6 +16,9 @@ class TestServer {
     Passwords passwords = const Passwords.forTests(),
     String? web,
     bool behindProxy = false,
+    Area? area,
+    String? contact,
+    int oldest = oldestApi,
     Database? db,
   }) : db = db ?? openDatabase(),
        _now = now ?? DateTime.now {
@@ -25,6 +29,9 @@ class TestServer {
       now: now,
       web: web,
       behindProxy: behindProxy,
+      area: area,
+      contact: contact,
+      oldest: oldest,
     );
   }
 
@@ -47,12 +54,21 @@ class TestServer {
 
   CityFixClient client() => CityFixClient(address, client: httpClient, now: _now);
 
-  /// A new user who is logged in, with an email such as `ann@example.org`.
-  Future<CityFixClient> join(String name, {Role role = Role.user}) async {
+  /// A new user who is logged in, with an email such as `ann@example.org`. They registered some time
+  /// [ago], so that they can vote.
+  Future<CityFixClient> join(
+    String name, {
+    Role role = Role.user,
+    Duration ago = const Duration(days: 2),
+  }) async {
     final user = client();
     final email = '${name.toLowerCase()}@example.org';
     final account = await user.register(name: name, email: email, password: 'password of $name');
-    db.execute('UPDATE users SET role = ? WHERE id = ?', [role.name, account.id]);
+    db.execute('UPDATE users SET role = ?, created_at = ? WHERE id = ?', [
+      role.name,
+      _now().subtract(ago).millisecondsSinceEpoch,
+      account.id,
+    ]);
     return user;
   }
 

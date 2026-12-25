@@ -5,14 +5,13 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:image/image.dart' as image;
 
+import '../texts/texts.dart';
+
 /// There is no photo to send, and [message] tells the user why.
 class PhotoException implements Exception {
   const PhotoException(this.message);
 
-  final String message;
-
-  @override
-  String toString() => message;
+  final String Function(AppTexts) message;
 }
 
 /// Makes a photo ready to send: a JPEG that is not too large for the server, upright, on white where
@@ -23,7 +22,7 @@ Future<Uint8List> shrinkPhoto(Uint8List bytes, {int longestSide = 1600}) async {
   try {
     pixels = await _pixels(bytes, longestSide);
   } on Object {
-    throw const PhotoException("CityFix can't open this photo. Please choose another one.");
+    throw PhotoException((texts) => texts.photoUnreadable);
   }
   // This takes longer than the user would wait for the next frame.
   return compute(_encode, pixels);

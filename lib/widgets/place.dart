@@ -3,6 +3,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../texts/texts.dart';
 import 'map_tiles.dart';
 
 /// How to write a place without an address.
@@ -64,7 +65,7 @@ Marker placePin(BuildContext context, LatLng point) => Marker(
     Icons.location_pin,
     size: 48,
     color: Theme.of(context).colorScheme.error,
-    semanticLabel: 'The place of the problem',
+    semanticLabel: context.texts.placeOfProblem,
   ),
 );
 
@@ -87,7 +88,7 @@ class SmallMap extends StatelessWidget {
           Positioned.fill(
             child: Semantics(
               button: true,
-              label: 'Open the map',
+              label: context.texts.openMap,
               child: Material(
                 type: MaterialType.transparency,
                 child: InkWell(
@@ -112,7 +113,7 @@ class _MapScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Place')),
+    appBar: AppBar(title: Text(context.texts.place)),
     body: _Map(point, moves: true),
   );
 }

@@ -1,8 +1,15 @@
-# The image of the server needs no more than these.
+# The image needs no more than these: the server, the app for browsers, and what both use.
 *
 !server
 !shared
+!assets
+!lib
+!web
+!*.yaml
+!pubspec.lock
+!tool/get_flutter.sh
 **/.dart_tool
+**/.env
 **/build
 **/test
 **/*.db*

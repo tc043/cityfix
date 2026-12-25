@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:cityfix/data/device.dart';
 import 'package:cityfix/data/photo.dart';
+import 'package:cityfix/texts/english.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -304,7 +305,13 @@ void main() {
         answers((_) => throw PlatformException(code: code));
         await expectLater(
           device.pickPhoto(camera: true),
-          throwsA(isA<PhotoException>().having((e) => e.message, 'message', contains(message))),
+          throwsA(
+            isA<PhotoException>().having(
+              (e) => e.message(const EnglishAppTexts()),
+              'message',
+              contains(message),
+            ),
+          ),
         );
       }
       answers((_) => '${folder.path}/gone.jpg');

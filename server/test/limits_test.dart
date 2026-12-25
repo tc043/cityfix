@@ -88,6 +88,10 @@ void main() {
         ('POST', '/api/notices/read', {'upTo': 1.5}, null),
         ('PUT', '/api/reports/$id/status', {'status': 1}, 'status'),
         ('PUT', '/api/reports/$id/status', {'status': 'gone'}, 'status'),
+        ('PUT', '/api/reports/$id/status', {'status': 'other'}, 'status'),
+        ('PUT', '/api/reports/$id/status', {'status': 'pending', 'note': 1}, 'note'),
+        ('DELETE', '/api/reports/$id', {'reason': 1}, 'reason'),
+        ('DELETE', '/api/me', {'password': 1}, 'password'),
         ('PUT', '/api/reports/$id', report({'description': 1}), 'description'),
         ('PUT', '/api/reports/$id', report({'description': ' '}), 'description'),
         ('PUT', '/api/reports/$id', report({'latitude': '3.1'}), 'place'),
@@ -319,7 +323,7 @@ void main() {
   });
 
   test('what is refused for one reason does not count for the others', () {
-    final limiter = Limiter(const Duration(minutes: 1), 'Too many', clock.call);
+    final limiter = Limiter(const Duration(minutes: 1), (_) => 'Too many', clock.call);
     limiter.count({'address': 1});
     for (var i = 0; i < 3; i++) {
       expect(() => limiter.count({'account': 1, 'address': 1}), throwsA(isA<Refused>()));

@@ -8,8 +8,8 @@ import 'errors.dart';
 const _application = 0x43697479;
 
 /// Each entry takes the database one version further. Never change one that is on `main`: add
-/// another, or the files that people have are left behind.
-const _versions = [
+/// another, or the files that people have are left behind. Only tests use this from outside.
+const versions = [
   '''
   PRAGMA application_id = $_application;
 
@@ -119,6 +119,102 @@ const _versions = [
     DELETE FROM photos WHERE id = old.avatar;
   END;
   ''',
+  '''
+  -- Why somebody can't log in, and since when.
+  ALTER TABLE users ADD COLUMN suspended TEXT;
+  ALTER TABLE users ADD COLUMN suspended_at INTEGER
+    CHECK ((suspended_at IS NULL) = (suspended IS NULL));
+  CREATE INDEX users_by_suspended ON users (suspended_at) WHERE suspended IS NOT NULL;
+
+  -- Somebody can now remove themselves with all that they wrote, or be blocked.
+  CREATE INDEX comments_by_user ON comments (user_id);
+  CREATE INDEX votes_by_user ON votes (user_id);
+  -- As before, and with whose it is, or each would have to be looked up for who has blocked somebody.
+  DROP INDEX reports_by_place;
+  CREATE INDEX reports_by_place ON reports (latitude, longitude, status, created_at, id, user_id);
+  DROP INDEX comments_by_report;
+  CREATE INDEX comments_by_report ON comments (report_id, id, user_id);
+
+  -- What staff did to a report.
+  CREATE TABLE changes (
+    id INTEGER PRIMARY KEY,
+    report_id TEXT NOT NULL REFERENCES reports ON DELETE CASCADE,
+    status TEXT NOT NULL CHECK (status IN ('pending', 'in_progress', 'resolved', 'rejected')),
+    note TEXT,
+    user_id TEXT REFERENCES users ON DELETE SET NULL,
+    created_at INTEGER NOT NULL
+  ) STRICT;
+  CREATE INDEX changes_by_report ON changes (report_id, id);
+  CREATE INDEX changes_by_user ON changes (user_id) WHERE user_id IS NOT NULL;
+
+  CREATE TABLE blocks (
+    user_id TEXT NOT NULL REFERENCES users ON DELETE CASCADE,
+    blocked_id TEXT NOT NULL REFERENCES users ON DELETE CASCADE,
+    PRIMARY KEY (user_id, blocked_id)
+  ) STRICT, WITHOUT ROWID;
+  CREATE INDEX blocks_by_blocked ON blocks (blocked_id);
+
+  -- What people tell the staff about a report, or about a comment on it.
+  CREATE TABLE flags (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id TEXT NOT NULL REFERENCES users ON DELETE CASCADE,
+    report_id TEXT NOT NULL REFERENCES reports ON DELETE CASCADE,
+    comment_id INTEGER REFERENCES comments ON DELETE CASCADE,
+    reason TEXT NOT NULL CHECK (reason IN ('spam', 'offensive', 'private', 'wrong', 'other')),
+    note TEXT,
+    created_at INTEGER NOT NULL
+  ) STRICT;
+  -- One for each user and thing. For SQL, no comment is not the same as no comment.
+  CREATE UNIQUE INDEX flags_by_user ON flags (user_id, report_id, ifnull(comment_id, 0));
+  CREATE INDEX flags_by_report ON flags (report_id, comment_id, id);
+  CREATE INDEX flags_by_comment ON flags (comment_id) WHERE comment_id IS NOT NULL;
+
+  -- What somebody is told about what they wrote. Now also that it was removed: then `text` has it.
+  CREATE TABLE new_notices (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id TEXT NOT NULL REFERENCES users ON DELETE CASCADE,
+    kind TEXT NOT NULL CHECK (kind IN ('status', 'comment', 'reportRemoved', 'commentRemoved')),
+    report_id TEXT REFERENCES reports ON DELETE SET NULL,
+    status TEXT,
+    comment_id INTEGER REFERENCES comments ON DELETE CASCADE,
+    text TEXT,
+    note TEXT,
+    created_at INTEGER NOT NULL,
+    read INTEGER NOT NULL DEFAULT 0,
+    CHECK ((kind = 'status') = (status IS NOT NULL)),
+    CHECK ((kind = 'comment') = (comment_id IS NOT NULL)),
+    CHECK ((kind IN ('reportRemoved', 'commentRemoved')) = (text IS NOT NULL))
+  ) STRICT;
+  INSERT INTO new_notices (id, user_id, kind, report_id, status, comment_id, created_at, read)
+    SELECT id, user_id, iif(status IS NULL, 'comment', 'status'), report_id, status, comment_id,
+      created_at, read
+    FROM notices;
+  -- No ID comes a second time, also if the last notices are gone.
+  DELETE FROM sqlite_sequence WHERE name = 'new_notices';
+  INSERT INTO sqlite_sequence SELECT 'new_notices', seq FROM sqlite_sequence WHERE name = 'notices';
+  -- What is known of the changes until now.
+  INSERT INTO changes (report_id, status, created_at)
+    SELECT report_id, status, created_at FROM notices WHERE status IS NOT NULL ORDER BY id;
+  DROP TABLE notices;
+  ALTER TABLE new_notices RENAME TO notices;
+  CREATE INDEX notices_by_user ON notices (user_id, id);
+  CREATE INDEX notices_by_report ON notices (report_id);
+  CREATE INDEX notices_by_comment ON notices (comment_id);
+  -- What was removed with its reason stays. The rest is only about the report.
+  CREATE TRIGGER report_goes BEFORE DELETE ON reports BEGIN
+    DELETE FROM notices WHERE report_id = old.id AND kind != 'commentRemoved';
+  END;
+
+  -- Staff see everything, everyone sees what they write, and they can't be suspended.
+  CREATE TRIGGER became_staff AFTER UPDATE OF role ON users WHEN new.role != 'user' BEGIN
+    DELETE FROM blocks WHERE user_id = new.id;
+    DELETE FROM blocks WHERE blocked_id = new.id;
+    UPDATE users SET suspended = NULL, suspended_at = NULL WHERE id = new.id;
+  END;
+
+  -- Nobody votes for their own report any more.
+  DELETE FROM votes WHERE user_id = (SELECT user_id FROM reports WHERE id = votes.report_id);
+  ''',
 ];
 
 /// Opens the file at [path], or a database in memory without one, and brings it up to date.
@@ -148,6 +244,8 @@ Database _open(String? path, {required bool update}) {
     // The command line may change something while the server runs.
     db.execute('PRAGMA busy_timeout = 5000');
     db.execute('PRAGMA foreign_keys = ON');
+    // Or what is removed can still be read in the file, and in each backup of it.
+    db.execute('PRAGMA secure_delete = ON');
     // Nothing is changed in a file before it is clear whose it is. First the tables, then the number:
     // another CityFix may be making both right now.
     if (db.first('SELECT 1 FROM sqlite_schema') != null &&
@@ -171,21 +269,24 @@ Database _open(String? path, {required bool update}) {
 }
 
 void _update(Database db, String? path) {
-  if (db.userVersion > _versions.length) {
+  if (db.userVersion > versions.length) {
     throw Problem('A newer CityFix has used $path. Please update this one.');
   }
   db.execute('PRAGMA journal_mode = WAL');
-  if (db.userVersion == _versions.length) return;
+  if (db.userVersion == versions.length) return;
   // Two programs may open a new file at the same moment, so look again when the other is done.
   db.transaction(() {
-    for (var version = db.userVersion; version < _versions.length; version++) {
-      db.execute(_versions[version]);
+    for (var version = db.userVersion; version < versions.length; version++) {
+      db.execute(versions[version]);
       db.userVersion = version + 1;
     }
   });
 }
 
 extension Transactions on Database {
+  /// Empties the log beside the file, where what was removed just now can still be read.
+  void emptyLog() => execute('PRAGMA wal_checkpoint(TRUNCATE)');
+
   /// Does all of [change], or nothing if it throws.
   T transaction<T>(T Function() change) {
     execute('BEGIN IMMEDIATE');

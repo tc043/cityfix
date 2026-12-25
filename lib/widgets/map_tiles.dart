@@ -1,6 +1,10 @@
+import 'package:cityfix_shared/cityfix_shared.dart';
 import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
+
+import '../texts/texts.dart';
 
 /// The pictures of the map. OpenStreetMap wants to know which app asks, and to be named. Put this
 /// below the other layers: it also names the map for who can't see it, and colors what is missing.
@@ -9,12 +13,12 @@ class MapTiles extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Semantics(
-    label: 'Map',
+    label: context.texts.map,
     child: ColoredBox(
       color: Theme.of(context).colorScheme.surfaceContainerHighest,
       child: TileLayer(
         urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-        userAgentPackageName: 'my.edu.tarc.cityfix',
+        userAgentPackageName: 'io.github.tc043.cityfix',
         tileProvider: context.read<TileProvider?>(),
         tileBuilder: Theme.of(context).brightness == Brightness.dark ? darkModeTileBuilder : null,
         // One that failed without a network is asked for again when the user comes back to it.
@@ -43,12 +47,29 @@ class MapCredit extends StatelessWidget {
         child: SimpleAttributionLayer(
           backgroundColor: colors.surface.withValues(alpha: 0.8),
           foregroundColor: colors.onSurface,
-          builder: (_) =>
-              const Text('© OpenStreetMap contributors', style: TextStyle(fontSize: 11)),
+          builder: (_) => Text(context.texts.mapCredit, style: const TextStyle(fontSize: 11)),
         ),
       ),
     );
   }
+}
+
+/// Shows all of the area that the server is for. Null if it has none, or does not say.
+Future<CameraFit?> fitArea(CityFixClient client) async {
+  final Area? area;
+  try {
+    area = (await client.about()).area;
+  } on Exception {
+    // Nobody asked.
+    return null;
+  }
+  if (area == null) return null;
+  final Area(:south, :west, :north, :east) = area;
+  return CameraFit.coordinates(
+    // It may lie across the date line.
+    coordinates: [LatLng(south, west), LatLng(north, west <= east ? east : east + 360)],
+    padding: const EdgeInsets.all(12),
+  );
 }
 
 /// Lets + and - zoom a map that has the keyboard. The arrow keys move it already.

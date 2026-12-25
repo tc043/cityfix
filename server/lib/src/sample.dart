@@ -9,6 +9,7 @@ import 'package:sqlite3/sqlite3.dart';
 import 'accounts.dart';
 import 'database.dart';
 import 'errors.dart';
+import 'moderation.dart';
 import 'reports.dart';
 
 const _people = [
@@ -20,6 +21,8 @@ const _people = [
   ('Grace', Role.user),
   ('Kumar', Role.user),
   ('Siti', Role.user),
+  // Gets suspended.
+  ('Jason', Role.user),
 ];
 
 const _places = [
@@ -74,9 +77,22 @@ const _comments = [
   'We have passed this on to the contractor.',
 ];
 
+/// Why staff rejected a report.
+const _rejections = [
+  'This road belongs to a private company. Please write to them.',
+  'We were there twice and found nothing. Please report it again with a photo.',
+  'This was reported before, and we are on it.',
+];
+
+/// What staff say when they start, and when they are done.
+const _starts = ['The contractor comes this week.', 'We need a part that has to be ordered.'];
+const _ends = ['Repaired this morning.', 'Done. Thank you for telling us!'];
+
+const _advertisement = 'CHEAP WATCHES!!! Best price in town, call now';
+
 /// Fills an empty database with what a small city could have in it, for trying the app out. Gives
 /// the people in it, and the one password that they all have.
-Future<(List<Account>, String password)> addSample(
+Future<(List<PersonDetails>, String password)> addSample(
   Database db, {
   // The password is random, so there is no need to take long.
   Passwords passwords = const Passwords(rounds: 10),
@@ -95,6 +111,7 @@ Future<(List<Account>, String password)> addSample(
   var time = daysAgo(62);
   final accounts = Accounts(db, passwords: passwords, now: () => time);
   final reports = Reports(db, now: () => time);
+  final moderation = Moderation(db, accounts, reports, now: () => time);
   final password = randomId(9);
   for (final (name, role) in _people) {
     final email = '${name.toLowerCase().replaceAll(' ', '.')}@example.org';
@@ -106,7 +123,8 @@ Future<(List<Account>, String password)> addSample(
     for (final row in db.select('SELECT id FROM users ORDER BY rowid'))
       accounts.account(row['id'] as String)!,
   ];
-  final [admin, moderator, ...others] = people;
+  final [admin, moderator, ...others, jason] = people;
+  people.removeLast();
 
   final events = <(DateTime, void Function())>[];
   void at(double days, void Function() event) => events.add((daysAgo(days), event));
@@ -136,7 +154,9 @@ Future<(List<Account>, String password)> addSample(
       );
     });
     for (final person in [...people]..shuffle(random)) {
-      if (random.nextInt(3) == 0) at(later(), () => reports.vote(person, id, on: true));
+      if (person != author && random.nextInt(3) == 0) {
+        at(later(), () => reports.vote(person, id, on: true));
+      }
       if (random.nextInt(8) == 0) {
         // The last two are what staff would say.
         final staff = person.role.isStaff;
@@ -145,13 +165,44 @@ Future<(List<Account>, String password)> addSample(
       }
     }
     // Most of the old ones are done, and the newest are still to be looked at.
+    void set(double days, Account staff, ReportStatus status, String? note) =>
+        at(days, () => reports.setStatus(staff, id, status, note: note));
     if (rejected) {
-      at(started, () => reports.setStatus(moderator, id, ReportStatus.rejected));
+      set(started, moderator, ReportStatus.rejected, _rejections[i % _rejections.length]);
     } else if (reported > 4 && luck < 8) {
-      at(started, () => reports.setStatus(moderator, id, ReportStatus.inProgress));
-      if (luck < 6) at(done, () => reports.setStatus(admin, id, ReportStatus.resolved));
+      final note = i % 3 == 0 ? _starts[i % _starts.length] : null;
+      set(started, moderator, ReportStatus.inProgress, note);
+      if (luck < 6) {
+        set(done, admin, ReportStatus.resolved, i % 4 == 0 ? _ends[i ~/ 4 % _ends.length] : null);
+      }
     }
   }
+
+  // Jason advertises, and some tell the staff. That is not dealt with yet.
+  final advertisement = randomId();
+  final (street, latitude, longitude) = _places.first;
+  at(6, () {
+    reports.add(
+      jason,
+      advertisement,
+      description: _advertisement,
+      latitude: latitude,
+      longitude: longitude,
+      address: '$street, Kuala Lumpur',
+    );
+  });
+  at(5.5, () => moderation.flag(others[0], advertisement, reason: FlagReason.spam));
+  at(5.4, () {
+    const note = 'The same is everywhere in town';
+    moderation.flag(others[1], advertisement, reason: FlagReason.spam, note: note);
+  });
+  at(5.3, () => moderation.flag(others[2], advertisement, reason: FlagReason.wrong));
+  at(5.2, () {
+    final last = reports.list(others[0]).items.firstWhere((r) => r.author.id != jason.id);
+    final comment = reports.addComment(jason, last.id, _advertisement).id;
+    moderation.flag(others[3], last.id, comment: comment, reason: FlagReason.spam);
+  });
+  at(5, () => moderation.suspend(admin, jason.id, reason: 'You advertise in reports and comments'));
   at(2, () {
     for (final person in people) {
       reports.readNotices(person, 1 << 32);
@@ -162,7 +213,12 @@ Future<(List<Account>, String password)> addSample(
     time = moment;
     event();
   }
-  return (people, password);
+  return (
+    [
+      for (final person in [...people, jason]) moderation.person(admin, person.id),
+    ],
+    password,
+  );
 }
 
 /// A hole in a road, by day or by night, as a PNG.

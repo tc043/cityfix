@@ -11,6 +11,8 @@ import 'package:cityfix/screens/notices_screen.dart';
 import 'package:cityfix/screens/password_screen.dart';
 import 'package:cityfix/screens/profile_tab.dart';
 import 'package:cityfix/screens/register_screen.dart';
+import 'package:cityfix/texts/english.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
@@ -230,7 +232,7 @@ void main() {
         'cityfix.example.org:port': null,
       };
       cases.forEach((typed, expected) {
-        final problem = checkServer(typed);
+        final problem = checkServer(typed)?.call(const EnglishAppTexts());
         if (expected == null) {
           expect(problem, contains('enter an address'), reason: typed);
           expect(parseServer(typed), isNull, reason: typed);
@@ -308,6 +310,16 @@ void main() {
       expect(find.textContaining("Can't reach https://example.org"), findsOneWidget);
       await app.tap('Cancel');
       expect(find.text('Server: ${TestServer.address}'), findsOneWidget);
+    });
+
+    testWidgets('says all that is wrong, also in large letters', (tester) async {
+      final app = await Harness.start(tester, size: const Size(360, 640), textScale: 2);
+      await app.tap('Change');
+      app.goOffline();
+      await app.type('Address', 'cityfix.streets-and-lamps.kuala-lumpur.example.org');
+      await app.tap('Use this server');
+      final problem = find.textContaining('and is there a network?');
+      expect(tester.renderObject<RenderParagraph>(problem).didExceedMaxLines, isFalse);
     });
 
     testWidgets('gives up on a server that never answers', (tester) async {
@@ -733,7 +745,7 @@ void main() {
 
     testWidgets('says what is wrong with a photo', (tester) async {
       final app = await start(tester);
-      app.device.photoProblem = const PhotoException('CityFix may not use the camera.');
+      app.device.photoProblem = PhotoException((_) => 'CityFix may not use the camera.');
       await app.tap('Take a photo');
       expect(find.text('CityFix may not use the camera.'), findsOneWidget);
       expect(_isOn(tester, _button('Save')), isFalse);
@@ -809,9 +821,13 @@ void main() {
             Future<void> look() async {
               expectReadable(tester);
               await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
-              // Where a page scrolls, this complains about what is half out of sight.
+              // Where a page scrolls, this complains about what is half out of sight. So none does here.
               if (size.width == 1280) {
+                tester.view.physicalSize = const Size(1280, 1600);
+                await tester.pump();
                 await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+                tester.view.physicalSize = size;
+                await tester.pump();
               }
             }
 

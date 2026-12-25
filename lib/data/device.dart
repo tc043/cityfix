@@ -5,24 +5,26 @@ import 'package:geolocator/geolocator.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../texts/texts.dart';
 import 'photo.dart';
+import 'reload.dart' if (dart.library.js_interop) 'reload_in_browser.dart' as platform;
 
 /// Why the app does not know where the user is.
 enum NoPlace {
-  off('Location is turned off on this device.'),
-  denied('CityFix may not use your location. You can allow it in the settings.'),
-  notFound("Your location can't be found right now.");
+  off,
+  denied,
+  notFound;
 
-  const NoPlace(this.message);
-  final String message;
+  String message(AppTexts texts) => switch (this) {
+    off => texts.locationOff,
+    denied => texts.locationDenied,
+    notFound => texts.locationNotFound,
+  };
 }
 
 class NoPlaceException implements Exception {
   const NoPlaceException(this.reason);
   final NoPlace reason;
-
-  @override
-  String toString() => reason.message;
 }
 
 /// The parts of the phone that the app uses. Tests put another one in its place.
@@ -93,6 +95,10 @@ class Device {
     }
   }
 
+  /// Gets the newest version of the app, or null if a page of the app can't do that. In a browser, it
+  /// is enough to load the page again.
+  VoidCallback? get loadNewVersion => platform.reload;
+
   LatLng _latLng(Position position) => LatLng(position.latitude, position.longitude);
 
   /// The address of a place in one line, or null if it can't be found within a few seconds.
@@ -119,7 +125,7 @@ class Device {
   /// A photo, at most [longestSide] pixels long, or null if the user chose none. Throws a
   /// [PhotoException] if the app may not use the camera or the photos, or can't open this one.
   Future<Uint8List?> pickPhoto({required bool camera, int longestSide = 1600}) async {
-    if (camera && !hasCamera) throw const PhotoException('CityFix finds no camera here.');
+    if (camera && !hasCamera) throw PhotoException((texts) => texts.noCamera);
     final Uint8List bytes;
     try {
       final file = await ImagePicker().pickImage(
@@ -130,22 +136,20 @@ class Device {
       if (file == null) return null;
       bytes = await file.readAsBytes();
     } on PlatformException catch (error) {
-      throw PhotoException(switch (error.code) {
-        'camera_access_denied' || 'camera_access_restricted' =>
-          'CityFix may not use the camera. You can allow it in the settings of your phone.',
-        'photo_access_denied' || 'photo_access_restricted' =>
-          'CityFix may not see your photos. You can allow it in the settings of your phone.',
-        'no_available_camera' => 'CityFix finds no camera here.',
-        'already_active' => 'Please finish choosing the other photo first.',
-        _ => _notOpened,
-      });
+      throw PhotoException(
+        (texts) => switch (error.code) {
+          'camera_access_denied' || 'camera_access_restricted' => texts.cameraDenied,
+          'photo_access_denied' || 'photo_access_restricted' => texts.photosDenied,
+          'no_available_camera' => texts.noCamera,
+          'already_active' => texts.otherPhotoFirst,
+          _ => texts.photoNotOpened,
+        },
+      );
     } on Object {
-      throw const PhotoException(_notOpened);
+      throw PhotoException((texts) => texts.photoNotOpened);
     }
     return shrinkPhoto(bytes, longestSide: longestSide);
   }
-
-  static const _notOpened = "The photo can't be opened. Please try again.";
 
   /// Android may close the app to have enough memory for the camera. This is the photo that was
   /// taken then, once, or null. Ask for it when a page that can use a photo opens.

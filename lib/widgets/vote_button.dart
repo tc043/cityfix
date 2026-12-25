@@ -4,10 +4,11 @@ import 'package:provider/provider.dart';
 
 import '../data/report_events.dart';
 import '../data/session.dart';
+import '../texts/texts.dart';
 import 'messages.dart';
 
 /// Votes for a report, or takes the vote back. It changes at once, and goes back if the server says
-/// no.
+/// no. For the user's own report, it only shows the number.
 class VoteButton extends StatefulWidget {
   const VoteButton(this.report, {super.key, this.long = false});
 
@@ -51,7 +52,7 @@ class _VoteButtonState extends State<VoteButton> {
     } on Exception catch (error) {
       _shown = null;
       isRefused = error is ApiException;
-      if (mounted) showMessage(context, describeError(error), isError: true);
+      if (mounted) showMessage(context, describeError(context.texts, error), isError: true);
     }
     _busy = false;
     if (mounted) setState(() {});
@@ -62,18 +63,25 @@ class _VoteButtonState extends State<VoteButton> {
     }
   }
 
+  void _sayWhyNot() => showMessage(context, context.texts.ownVote);
+
   @override
   Widget build(BuildContext context) {
     final (:voted, :votes) = _now;
+    final mine = widget.report.mine;
     final colors = Theme.of(context).colorScheme;
     final color = voted ? colors.primary : colors.onSurfaceVariant;
-    final words = widget.long ? (votes == 1 ? '1 vote' : '$votes votes') : '$votes';
+    final words = widget.long ? context.texts.votes(votes) : '$votes';
     // Or a screen reader takes what is said here for a part of the card around it.
     return MergeSemantics(
       child: Semantics(
-        toggled: voted,
+        toggled: mine ? null : voted,
         child: Tooltip(
-          message: voted ? 'Take back your vote' : 'Vote for this',
+          message: mine
+              ? context.texts.ownVote
+              : voted
+              ? context.texts.takeBackVote
+              : context.texts.voteForThis,
           // While the button is off, a second tap would go through it and open the card.
           child: GestureDetector(
             onTap: () {},
@@ -81,7 +89,11 @@ class _VoteButtonState extends State<VoteButton> {
             child: TextButton.icon(
               // It is off for a moment only, which should not flicker.
               style: TextButton.styleFrom(foregroundColor: color, disabledForegroundColor: color),
-              onPressed: _busy ? null : _vote,
+              onPressed: mine
+                  ? _sayWhyNot
+                  : _busy
+                  ? null
+                  : _vote,
               icon: Icon(voted ? Icons.thumb_up : Icons.thumb_up_outlined),
               label: Text(words),
             ),

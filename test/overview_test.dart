@@ -1,5 +1,7 @@
 import 'package:cityfix/data/report_events.dart';
 import 'package:cityfix/screens/overview_tab.dart';
+import 'package:cityfix/texts/english.dart';
+import 'package:cityfix/texts/malay.dart';
 import 'package:cityfix/widgets/trend_chart.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/rendering.dart';
@@ -45,6 +47,8 @@ void changed(WidgetTester tester) =>
     tester.element(find.byType(OverviewTab)).read<ReportEvents>().changed();
 
 void main() {
+  setUpAll(loadDates);
+
   testWidgets('has headings that say no more than what is below them', (tester) async {
     final semantics = tester.ensureSemantics();
     final app = await Harness.start(tester, name: 'Ann');
@@ -317,9 +321,18 @@ void main() {
     expect(button.left, greaterThanOrEqualTo(0));
   });
 
+  test('the bars have their names in Malay', () {
+    final days = [for (var d = 0; d < 365; d++) DayCount(DateTime(2025, 3, 11 + d), 1)];
+    TrendBar last(TrendPeriod period) => TrendBar.of(const MalayAppTexts(), period, days).last;
+    expect(last(TrendPeriod.week).label, 'Sel 10');
+    expect(last(TrendPeriod.month).label, '10 Mac');
+    expect(last(TrendPeriod.month).name, 'Sel 10 Mac 2026');
+    expect(last(TrendPeriod.year).name, '1–10 Mac 2026');
+  });
+
   test('a year may start on the first of a month', () {
     final days = [for (var d = 0; d < 365; d++) DayCount(DateTime(2025, 1, 1 + d), 1)];
-    final bars = TrendBar.of(TrendPeriod.year, days);
+    final bars = TrendBar.of(const EnglishAppTexts(), TrendPeriod.year, days);
     expect(bars, hasLength(12));
     expect(bars.first.name, 'January 2025');
     expect(bars.first.count, 31);

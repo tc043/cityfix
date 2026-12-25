@@ -7,13 +7,14 @@ import 'notifier.dart';
 import 'report_events.dart';
 import 'session.dart';
 
-/// What happened to the user's reports. While the app is in front, it asks the server every minute.
+/// What happened to what the user wrote. While the app is in front, it asks the server every minute.
 /// So it is also the first to know that something has changed, or that the network is back, and
 /// says so to [ReportEvents].
 class Notices extends Notifier {
   Notices(this._session, this._events) {
     _lifecycle = AppLifecycleListener(onHide: () => _show(false), onShow: () => _show(true));
     _session.addListener(_sessionChanged);
+    _events.addListener(_reportChanged);
     _sessionChanged();
   }
 
@@ -37,6 +38,9 @@ class Notices extends Notifier {
   List<Notice>? notices;
   int unread = 0;
 
+  /// For staff: how much people have reported to them.
+  int flagged = 0;
+
   /// Asks the server. If somebody else has just asked, this waits for the same answer.
   Future<void> refresh() {
     if (_asking case final asking?) return asking;
@@ -51,7 +55,7 @@ class Notices extends Notifier {
     final owner = _owner;
     final marks = _marks;
     if (owner == null) return;
-    final ({List<Notice> notices, int unread}) found;
+    final ({List<Notice> notices, int unread, int flagged}) found;
     try {
       found = await _session.client.notices();
     } on Object {
@@ -66,6 +70,7 @@ class Notices extends Notifier {
     _failed = false;
     notices = found.notices;
     unread = found.unread;
+    flagged = found.flagged;
     notifyListeners();
     if (isNews || isBack) _events.changed();
   }
@@ -96,9 +101,14 @@ class Notices extends Notifier {
     _asking = null;
     _failed = false;
     notices = null;
-    unread = 0;
+    unread = flagged = 0;
     notifyListeners();
     _start();
+  }
+
+  /// What was reported to the staff may be gone, or whoever did it.
+  void _reportChanged() {
+    if (flagged > 0) _askQuietly();
   }
 
   void _show(bool inFront) {
@@ -120,6 +130,7 @@ class Notices extends Notifier {
   void dispose() {
     _lifecycle.dispose();
     _session.removeListener(_sessionChanged);
+    _events.removeListener(_reportChanged);
     _timer?.cancel();
     super.dispose();
   }

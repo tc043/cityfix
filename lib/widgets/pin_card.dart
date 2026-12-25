@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../data/report_events.dart';
 import '../data/session.dart';
+import '../texts/texts.dart';
 import 'messages.dart';
 import 'place.dart';
 import 'problem.dart';
@@ -79,13 +80,18 @@ class _PinCardState extends State<_PinCard> {
               children: [
                 IconButton(
                   onPressed: _index == 0 ? null : () => _show(_index - 1),
-                  tooltip: 'The report before',
+                  tooltip: context.texts.previousReport,
                   icon: const Icon(Icons.chevron_left),
                 ),
-                Expanded(child: Text('${_index + 1} of $count here', textAlign: TextAlign.center)),
+                Expanded(
+                  child: Text(
+                    context.texts.numberHere(_index + 1, count),
+                    textAlign: TextAlign.center,
+                  ),
+                ),
                 IconButton(
                   onPressed: _index == count - 1 ? null : () => _show(_index + 1),
-                  tooltip: 'The next report',
+                  tooltip: context.texts.nextReport,
                   icon: const Icon(Icons.chevron_right),
                 ),
               ],
@@ -112,7 +118,7 @@ class _PinCardState extends State<_PinCard> {
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             StatusChip(report.status),
-            Text(describeTime(report.createdAt), style: theme.textTheme.bodySmall),
+            Text(describeTime(context.texts, report.createdAt), style: theme.textTheme.bodySmall),
           ],
         ),
         Text(
@@ -125,7 +131,7 @@ class _PinCardState extends State<_PinCard> {
         if (report.photo case final photo?) ReportPhoto(photo, height: 120),
         FilledButton(
           onPressed: () => Navigator.pop(context, report),
-          child: const Text('Open report'),
+          child: Text(context.texts.openReport),
         ),
       ],
     );

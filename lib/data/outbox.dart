@@ -54,7 +54,9 @@ class Outbox extends Notifier {
   /// throws if the server can't be reached. It calls [onKept] at once if it is kept meanwhile.
   Future<bool> send(NewReport report, {void Function()? onKept}) async {
     final owner = _session.owner;
-    if (owner == null) throw const ApiException(401, 'Please log in again');
+    if (owner == null) {
+      throw ApiException(401, Texts.of(_session.client.language).logInAgain);
+    }
     // Before it is sent: the system may close the app while it waits for the answer.
     final kept = _keep(owner, report);
     if (kept) onKept?.call();
@@ -113,8 +115,8 @@ class Outbox extends Notifier {
       await sending;
     } on ApiException {
       return; // It did not get there.
-    } on OfflineException {
-      // Perhaps only the answer got lost.
+    } on Exception {
+      // Perhaps only the answer got lost, or this version can't read it.
     }
     try {
       await client.removeReport(id);
@@ -123,6 +125,16 @@ class Outbox extends Notifier {
     } finally {
       _events.changed();
     }
+  }
+
+  /// Removes all that waits for this owner, whose account is gone. Or it would be sent if somebody
+  /// registers with the same email again.
+  void forget(String owner) {
+    _change(() {
+      for (final report in _store.waiting(owner)) {
+        _store.removeWaiting(report.id);
+      }
+    });
   }
 
   /// If the same report is on its way already, this waits for that.
@@ -137,9 +149,10 @@ class Outbox extends Notifier {
   }
 
   /// What the server says is wrong with the report itself, so that it is no use to send it again.
-  /// Anything else is about the login, the address or the server, and may be over in a while.
+  /// Anything else is about the login, the address, the server or the version of the app, and may be
+  /// over in a while.
   static String? _refusal(Object error) => switch (error) {
-    ApiException(statusCode: 401 || 404 || 408 || 429 || >= 500) => null,
+    ApiException(statusCode: 401 || 404 || 408 || 426 || 429 || >= 500) => null,
     ApiException(:final message) => message,
     _ => null,
   };

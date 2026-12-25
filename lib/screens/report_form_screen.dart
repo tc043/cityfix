@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../data/outbox.dart';
+import '../texts/texts.dart';
 import '../widgets/content_width.dart';
 import '../widgets/forms.dart';
 import '../widgets/long_text_field.dart';
@@ -66,15 +67,19 @@ class _ReportFormScreenState extends State<ReportFormScreen> with FormSender {
       );
     } on Exception catch (error) {
       if (route.isActive) rethrow;
-      if (navigator.mounted) showMessage(navigator.context, describeError(error), isError: true);
+      if (navigator.mounted) {
+        showMessage(
+          navigator.context,
+          describeError(navigator.context.texts, error),
+          isError: true,
+        );
+      }
       return;
     }
     if (navigator.mounted) {
       showMessage(
         navigator.context,
-        sent
-            ? 'Reported. Thank you!'
-            : "Your report can't be sent right now. CityFix keeps it and sends it later.",
+        sent ? navigator.context.texts.reportSent : navigator.context.texts.reportKept,
       );
     }
     close();
@@ -83,15 +88,13 @@ class _ReportFormScreenState extends State<ReportFormScreen> with FormSender {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: _description,
-    builder: (_, page) => UnsavedGuard(
+    builder: (context, page) => UnsavedGuard(
       unsaved: _unsaved,
-      text: busy
-          ? 'Your report is still being sent. If that fails, it will be lost.'
-          : 'What you entered here will be lost.',
+      text: busy ? context.texts.stillSending : null,
       child: page!,
     ),
     child: Scaffold(
-      appBar: AppBar(title: const Text('Report a problem')),
+      appBar: AppBar(title: Text(context.texts.reportProblem)),
       body: FormBody(
         form: form,
         maxWidth: maxContentWidth,
@@ -99,12 +102,13 @@ class _ReportFormScreenState extends State<ReportFormScreen> with FormSender {
         children: [
           LongTextField(
             controller: _description,
-            label: 'What is the problem?',
+            label: context.texts.whatIsTheProblem,
             maxLength: maxDescriptionLength,
             enabled: !busy,
             minLines: 3,
             maxLines: 8,
-            validator: (text) => checkDescription(text!) ?? refused('description'),
+            validator: (text) =>
+                checkDescription(text!)?.call(context.texts) ?? refused('description'),
             onChanged: (_) => changed('description'),
           ),
           PhotoField(
@@ -118,8 +122,10 @@ class _ReportFormScreenState extends State<ReportFormScreen> with FormSender {
           FormField<void>(
             autovalidateMode: AutovalidateMode.onUserInteractionIfError,
             validator: (_) => switch (_place?.point) {
-              null => 'Please tap the map where the problem is.',
-              final point => checkPlace(point.latitude, point.longitude) ?? refused('place'),
+              null => context.texts.tapThePlace,
+              final point =>
+                checkPlace(point.latitude, point.longitude)?.call(context.texts) ??
+                    refused('place'),
             },
             builder: (field) => PlacePicker(
               error: field.errorText,
@@ -131,7 +137,7 @@ class _ReportFormScreenState extends State<ReportFormScreen> with FormSender {
             ),
           ),
           if (problem case final problem?) FormProblem(problem),
-          SubmitButton('Send report', busy: busy, onPressed: _send),
+          SubmitButton(context.texts.sendReport, busy: busy, onPressed: _send),
         ],
       ),
     ),

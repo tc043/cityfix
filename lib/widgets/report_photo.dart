@@ -4,9 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../data/session.dart';
+import '../texts/texts.dart';
 import 'content_width.dart';
-
-const _description = 'Photo of the problem';
 
 ImageProvider _full(BuildContext context, String path) =>
     NetworkImage('${context.read<Session>().client.photoUrl(path)}');
@@ -59,7 +58,7 @@ class _ReportPhotoState extends State<ReportPhoto> {
           width: double.infinity,
           height: widget.height,
           fit: BoxFit.cover,
-          semanticLabel: _description,
+          semanticLabel: context.texts.photoOfProblem,
           errorBuilder: (_, _, _) {
             _failed = true;
             return SizedBox(
@@ -86,20 +85,20 @@ class PhotoScreen extends StatelessWidget {
     final small = Image(
       image: _small(context, path),
       fit: BoxFit.contain,
-      semanticLabel: _description,
+      semanticLabel: context.texts.photoOfProblem,
       loadingBuilder: (_, photo, progress) =>
           progress == null ? photo : const Center(child: CircularProgressIndicator()),
-      errorBuilder: (_, _, _) => const Center(child: Text("The photo can't be loaded.")),
+      errorBuilder: (_, _, _) => Center(child: Text(context.texts.photoNotLoaded)),
     );
     return Scaffold(
-      appBar: AppBar(title: const Text('Photo')),
+      appBar: AppBar(title: Text(context.texts.photo)),
       body: InteractiveViewer(
         maxScale: 8,
         child: SizedBox.expand(
           child: Image(
             image: _full(context, path),
             fit: BoxFit.contain,
-            semanticLabel: _description,
+            semanticLabel: context.texts.photoOfProblem,
             frameBuilder: (_, photo, frame, _) => frame == null ? small : photo,
             errorBuilder: (_, _, _) => small,
           ),

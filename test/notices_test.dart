@@ -46,6 +46,28 @@ void main() {
     expect(tester.widget<ReportScreen>(find.byType(ReportScreen)).id, road);
   });
 
+  testWidgets('says why staff deleted something, and opens what is still there', (tester) async {
+    final app = await Harness.start(tester, name: 'Ann');
+    final ann = app.session.client;
+    final mine = await ann.reportProblem('Cheap watches');
+    final other = await (await app.server.join('Ben')).reportProblem('Hole');
+    final comment = await ann.addComment(other.id, 'Call now');
+    final staff = await app.server.join('Mia', role: Role.moderator);
+    await staff.removeReport(mine.id, reason: 'Advertising');
+    await staff.removeComment(comment.id, reason: 'Be kind');
+    await app.openNotices();
+
+    expect(find.text('The staff deleted your comment:'), findsOneWidget);
+    expect(find.text('Staff: Be kind'), findsOneWidget);
+    expect(find.text('“Cheap watches”'), findsOneWidget);
+    expect(find.text('Staff: Advertising'), findsOneWidget);
+    expect(find.textContaining('Mia'), findsNothing);
+    await app.tap('The staff deleted your report:');
+    expect(find.byType(ReportScreen), findsNothing, reason: 'there is nothing to open');
+    await app.tap('The staff deleted your comment:');
+    expect(tester.widget<ReportScreen>(find.byType(ReportScreen)).id, other.id);
+  });
+
   testWidgets('to open the page marks them as read, but shows which were new', (tester) async {
     final app = await Harness.start(tester, name: 'Ann');
     final id = addReport(app.server);
@@ -79,11 +101,12 @@ void main() {
     await app.openNotices();
     expect(find.textContaining('Nothing yet'), findsOneWidget);
     final staff = await app.server.join('Mia', role: Role.moderator);
-    await staff.setStatus(id, ReportStatus.rejected);
+    await staff.setStatus(id, ReportStatus.rejected, note: 'Not our road');
     await tester.fling(find.byType(ListView), const Offset(0, 400), 1000);
     await app.settle();
     expect(find.textContaining('Nothing yet'), findsNothing);
     expect(find.text('Your report is now: Rejected'), findsOneWidget);
+    expect(find.text('Staff: Not our road'), findsOneWidget);
   });
 
   testWidgets('says when there is no network, and goes on when there is', (tester) async {
@@ -134,8 +157,8 @@ void main() {
     final id = addReport(app.server, description: 'Oberweserdampfschifffahrt ' * 60);
     final staff = await app.server.join('Mia', role: Role.admin);
     await staff.rename('Wolfeschlegel' * 6);
-    for (final status in [...ReportStatus.values.skip(1), ReportStatus.pending]) {
-      await staff.setStatus(id, status);
+    for (final status in [...ReportStatus.known.skip(1), ReportStatus.pending]) {
+      await staff.setStatus(id, status, note: 'Because ' * 40);
       await staff.addComment(id, 'Hello');
     }
     await open();

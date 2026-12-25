@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/device.dart';
 import '../data/photo.dart';
+import '../texts/texts.dart';
 
 void showMessage(
   BuildContext context,
@@ -27,24 +28,31 @@ void showMessage(
 }
 
 /// What to tell the user about something that went wrong.
-String describeError(Object error) => switch (error) {
+String describeError(AppTexts texts, Object error) => switch (error) {
   ApiException(:final message) => message,
-  OfflineException() || PhotoException() || NoPlaceException() => '$error',
-  _ => 'Something went wrong. Please try again.',
+  OfflineException() => texts.offline,
+  MismatchException(:final appIsOlder) => appIsOlder ? texts.appTooOld : texts.serverTooOld,
+  PhotoException(:final message) => message(texts),
+  NoPlaceException(:final reason) => reason.message(texts),
+  _ => texts.somethingFailed,
 };
 
 /// Such as "just now", "5 min ago" or "3 May 2026, 14:05".
-String describeTime(DateTime time, {DateTime? now}) {
+String describeTime(AppTexts texts, DateTime time, {DateTime? now}) {
   final past = (now ?? DateTime.now()).difference(time);
   // The clock of a phone may be a little behind that of the server. If it is far behind, only the
   // date is right.
   if (past < const Duration(minutes: -5) || past >= const Duration(days: 1)) {
-    return DateFormat('d MMM y, HH:mm').format(time.toLocal());
+    return fullTime(texts, time);
   }
-  if (past < const Duration(minutes: 1)) return 'just now';
-  if (past < const Duration(hours: 1)) return '${past.inMinutes} min ago';
-  return '${past.inHours} h ago';
+  if (past < const Duration(minutes: 1)) return texts.justNow;
+  if (past < const Duration(hours: 1)) return texts.minutesAgo(past.inMinutes);
+  return texts.hoursAgo(past.inHours);
 }
+
+/// Such as "3 May 2026, 14:05".
+String fullTime(AppTexts texts, DateTime time) =>
+    DateFormat('d MMM y, HH:mm', texts.language).format(time.toLocal());
 
 /// Asks before something that can't be undone.
 Future<bool> confirm(
@@ -60,7 +68,10 @@ Future<bool> confirm(
         content: Text(text),
         scrollable: true,
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(context.texts.cancel),
+          ),
           FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(action)),
         ],
       ),

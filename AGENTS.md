@@ -20,6 +20,8 @@ here in the same change.
 
 ## Changing something
 
+- What people read is in `shared/lib/src/texts/` (what the server says) and `lib/texts/` (the rest), in every
+  language. A text anywhere else is a mistake. `DateFormat` and `NumberFormat` need `texts.language`.
 - Whether something is allowed or valid is decided on the server. The app checks as well only to tell the
   user sooner, with the functions in `shared/lib/src/limits.dart`.
 - Never change a version of a database that is on `main`, add one: there are files with the old one. The
@@ -31,8 +33,11 @@ here in the same change.
 - A choice that someone could reasonably undo goes into [decisions](docs/decisions.md), and a new file into
   the [code map](docs/agent/wiki/code-map.md).
 - What changes between the app and the server also goes into [`docs/api.md`](docs/api.md).
-- A new permission goes into the texts in `ios/Runner/Info.plist` and `macos/Runner/Info.plist` too, and
-  one for Android into `_permissions` in `tool/check.dart`.
+- A new permission goes into the texts in `ios/Runner/Info.plist` and `macos/Runner/Info.plist` too, in
+  Malay into `ms.lproj/InfoPlist.strings` beside them, and one for Android into `_permissions` in
+  `tool/check.dart`.
+- The ID of the app never changes: [D-17](docs/decisions.md#d-17-the-app-is-iogithubtc043cityfix).
+- Another version of Flutter goes into `tool/get_flutter.sh`, for GitHub and the Docker image.
 - Never hand-edit the icons in `android`, `ios`, `macos`, `web` and `windows`: `dart run tool/icons.dart`
   makes them from the logo.
 
@@ -50,7 +55,10 @@ here in the same change.
 ## Before committing
 
 - `dart tool/check.dart` (`--list` shows the parts, and their names run only those). After a change in
-  `android/`, a permission or a package, `--android` too: it needs the Android SDK.
+  `android/`, a permission or a package, `--android` too: it needs the Android SDK. After one in
+  `server/Dockerfile` or `server/compose.yaml`, `docker`.
+- What this computer can't build or try, GitHub does for a pull request: all systems, an Android phone
+  and Docker (`.github/workflows/builds.yml`).
 - If results or known gaps changed, update [`status.md`](docs/agent/wiki/status.md), and add a line to
   [`log.md`](docs/agent/wiki/log.md).
 - Keep answers and documents short and plain. Say each thing in one place.

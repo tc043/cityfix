@@ -185,7 +185,9 @@ void main() {
         body: {'email': 'ann@example.org', 'password': 'wrong'},
         headers: {'x-forwarded-for': '10.0.0.$i'},
       )).statusCode;
-      expect([for (var i = 0; i < 11; i++) await guess(i)].last, 429);
+      await logOf(() async {
+        expect([for (var i = 0; i < 11; i++) await guess(i)].last, 429);
+      });
     });
 
     test('not when the password changes or the account goes meanwhile', () async {
@@ -214,6 +216,17 @@ void main() {
     }
     await expectLater(server.join('Ann'), refused(429));
     clock.pass(const Duration(minutes: 15));
+    await server.join('Ann');
+  });
+
+  test('100 new accounts from one address are enough for a day', () async {
+    for (var i = 0; i < 100; i++) {
+      if (i % 30 == 0) clock.pass(const Duration(minutes: 15));
+      await server.join('User$i');
+    }
+    clock.pass(const Duration(minutes: 15));
+    await expectLater(server.join('Ann'), refused(429, message: contains('tomorrow')));
+    clock.pass(const Duration(days: 1));
     await server.join('Ann');
   });
 
@@ -311,6 +324,105 @@ void main() {
       );
       await expectLater(change, refused(400, field: 'current'));
       expect(await login('ann@example.org', 'the second one'), 200);
+    });
+  });
+
+  group('removing the account', () {
+    late CityFixClient ann, bob, mod;
+    setUp(() async {
+      ann = await server.join('Ann');
+      bob = await server.join('Bob');
+      mod = await server.join('Mod', role: Role.moderator);
+    });
+
+    test('leaves nothing of what the user wrote, and all of the others', () async {
+      final (ofAnn, ofBob) = (reportId('ann'), reportId('bob'));
+      await ann.setAvatar(jpeg);
+      await ann.send(pothole('ann', photo: jpeg, at: clock.time));
+      await bob.send(pothole('bob', at: clock.time));
+      final (annId, bobId) = ((await ann.me()).id, (await bob.me()).id);
+      // Ann, about Bob and what he wrote.
+      await ann.vote(ofBob, on: true);
+      final comment = await ann.addComment(ofBob, 'I saw this too');
+      await ann.flag(ofBob, reason: FlagReason.wrong);
+      await ann.block(bobId);
+      // The others, about Ann and what she wrote.
+      await bob.vote(ofAnn, on: true);
+      await mod.removeComment((await bob.addComment(ofAnn, 'Fool')).id, reason: 'Be kind');
+      await bob.addComment(ofAnn, 'Sorry');
+      await bob.flag(ofAnn, reason: FlagReason.spam);
+      await mod.flag(ofBob, comment: comment.id, reason: FlagReason.spam);
+      await bob.block(annId);
+      await mod.setStatus(ofAnn, ReportStatus.inProgress);
+      await mod.setStatus(ofBob, ReportStatus.inProgress, note: 'We are on it');
+
+      expect(await server.client().accountExists(annId), isTrue);
+      await ann.removeAccount('password of Ann');
+      expect(await server.client().accountExists(annId), isFalse);
+      expect(ann.token, isNull);
+      expect(await login('ann@example.org', 'password of Ann'), 403);
+      final left = await mod.report(ofBob);
+      expect((left.votes, left.comments), (0, 0));
+      expect((left.changes!.single.by, left.changes!.single.note), ('Mod', 'We are on it'));
+      await expectLater(bob.report(ofAnn), refused(404));
+      expect(await bob.blocked(), isEmpty);
+      // He is still told why his comment went, but not of hers.
+      expect((await bob.notices()).notices.map((n) => (n.kind, n.reportId)), [
+        (NoticeKind.status, ofBob),
+        (NoticeKind.commentRemoved, null),
+      ]);
+      for (final (table, count) in [
+        ...[('users', 2), ('sessions', 2), ('reports', 1), ('votes', 0), ('comments', 0)],
+        ...[('notices', 2), ('photos', 0), ('flags', 0), ('blocks', 0), ('changes', 1)],
+      ]) {
+        expect(server.count(table), count, reason: table);
+      }
+      // Her address is free again.
+      await server.join('Ann');
+    });
+
+    test('of staff keeps what they did for others', () async {
+      await ann.send(pothole('1', at: clock.time));
+      await mod.setStatus(reportId('1'), ReportStatus.rejected, note: 'Not our road');
+      await mod.removeAccount('password of Mod');
+      final change = (await ann.report(reportId('1'))).changes!.single;
+      expect((change.status, change.note), (ReportStatus.rejected, 'Not our road'));
+      expect((await ann.notices()).notices.single.note, 'Not our road');
+    });
+
+    test('needs the password, and wrong ones count as when changing it', () async {
+      for (var i = 0; i < 5; i++) {
+        await expectLater(
+          ann.removeAccount('wrong'),
+          refused(400, field: 'password', message: 'This is not your password'),
+        );
+        await expectLater(
+          ann.changePassword(current: 'wrong', password: 'a new password'),
+          refused(400, field: 'current'),
+        );
+      }
+      await expectLater(ann.removeAccount('password of Ann'), refused(429));
+      expect((await server.ask('DELETE', '/api/me', token: ann.token)).statusCode, 400);
+      await ann.me();
+      clock.pass(const Duration(minutes: 15));
+      await ann.removeAccount('password of Ann');
+      expect(server.count('users'), 2);
+    });
+
+    test('is not done if the password changes or the user is logged out meanwhile', () async {
+      final tablet = server.client();
+      await tablet.login(email: 'ann@example.org', password: 'password of Ann');
+      final removal = passwords.during(
+        () => tablet.removeAccount('password of Ann'),
+        () => ann.changePassword(current: 'password of Ann', password: 'a new password'),
+      );
+      await expectLater(removal, refused(401));
+      final again = passwords.during(
+        () => ann.removeAccount('a new password'),
+        () => server.db.execute('DELETE FROM sessions'),
+      );
+      await expectLater(again, refused(401));
+      expect(server.count('users'), 3);
     });
   });
 

@@ -7,9 +7,11 @@ import 'package:cityfix/data/notices.dart';
 import 'package:cityfix/data/outbox.dart';
 import 'package:cityfix/data/photo.dart';
 import 'package:cityfix/data/report_events.dart';
+import 'package:cityfix/data/settings.dart';
 import 'package:cityfix/screens/edit_profile_screen.dart';
 import 'package:cityfix/screens/login_screen.dart';
 import 'package:cityfix/screens/report_form_screen.dart';
+import 'package:cityfix/texts/english.dart';
 import 'package:cityfix/widgets/forms.dart';
 import 'package:cityfix/widgets/map_tiles.dart';
 import 'package:flutter/services.dart';
@@ -22,6 +24,7 @@ import 'package:provider/provider.dart';
 import 'support/harness.dart';
 import 'support/reports.dart';
 import 'support/sizes.dart';
+import 'support/slow_server.dart';
 import 'support/unsteady_server.dart';
 
 /// A phone that takes its time.
@@ -106,7 +109,7 @@ void main() {
       device: device,
     );
     await harness.openForm();
-    device.photoProblem = const PhotoException('CityFix may not use the camera.');
+    device.photoProblem = PhotoException((_) => 'CityFix may not use the camera.');
     await harness.tap('Take a photo');
     expect(find.text('CityFix may not use the camera.'), findsOneWidget);
     await harness.tap(sendButton);
@@ -162,6 +165,50 @@ void main() {
       expect(harness.center, penang);
     });
 
+    testWidgets('starts with the area of the server if the phone was never found', (tester) async {
+      const perak = Area(south: 3.6, west: 100.3, north: 5.9, east: 101.8);
+      final server = SlowServer(area: perak);
+      final app = await Harness.start(tester, name: 'Ann', server: server);
+      app.device.place = null;
+      await app.openForm();
+      expect(app.center.latitude, closeTo(4.75, 0.1));
+      expect(app.center.longitude, closeTo(101.05, 0.1));
+      // Nobody put it there.
+      expect(pin, findsNothing);
+      await app.type('What is the problem?', 'Hole');
+      await app.tap('Put the pin in the middle');
+      await app.tap(sendButton);
+      expect(await app.reports, hasLength(1));
+
+      // If it comes late, it pulls the map away neither from the finger nor from the user.
+      server.slow.add('/api/about');
+      await app.tap(find.byType(FloatingActionButton));
+      await tester.drag(map, const Offset(60, 40));
+      await app.wait();
+      final before = app.center;
+      server.waiting.single.complete();
+      await app.wait();
+      expect(app.center, before);
+      await tester.pageBack();
+      await app.settle();
+
+      server.waiting.clear();
+      app.device.place = penang;
+      await app.tap(find.byType(FloatingActionButton));
+      await app.wait();
+      server.waiting.single.complete();
+      await app.wait();
+      expect(app.center, penang);
+      await tester.pageBack();
+      await app.settle();
+
+      // From now on, nobody has to ask.
+      server.requests.clear();
+      await app.tap(find.byType(FloatingActionButton));
+      expect(app.center, penang);
+      expect(server.requests['GET /api/about'], isNull);
+    });
+
     for (final reason in NoPlace.values) {
       testWidgets('can be chosen when there is none: ${reason.name}', (tester) async {
         final harness = await Harness.start(tester, name: 'Ann');
@@ -169,7 +216,7 @@ void main() {
           ..place = null
           ..reason = reason;
         await harness.openForm();
-        expect(find.textContaining(reason.message), findsOneWidget);
+        expect(find.textContaining(reason.message(const EnglishAppTexts())), findsOneWidget);
         await harness.type('What is the problem?', 'Hole');
         await harness.tap(sendButton);
         expect(find.text('Please tap the map where the problem is.'), findsOneWidget);
@@ -235,7 +282,7 @@ void main() {
       await harness.tap('My location');
       await harness.wait();
       expect(harness.center, penang);
-      expect(find.textContaining(NoPlace.off.message), findsNothing);
+      expect(find.textContaining(NoPlace.off.message(const EnglishAppTexts())), findsNothing);
     });
 
     testWidgets('opens the settings if they are the reason', (tester) async {
@@ -406,8 +453,11 @@ void main() {
       await tester.pump();
       expect(harness.server.requests.keys.where((asked) => asked.startsWith('PUT')), isEmpty);
       expect(find.text('The photo is not ready yet'), findsOneWidget);
+      // For whom it is stays on the phone only as long as it can get lost.
+      expect(harness.read<Settings>().photoFor, contains('ann@example.org'));
       device.picking!.complete();
       await harness.settle();
+      expect(harness.read<Settings>().photoFor, isNull);
       expect(find.text('The photo is not ready yet'), findsNothing);
       await harness.tap(sendButton);
       expect((await harness.reports).single.photo, isNotNull);
@@ -425,6 +475,7 @@ void main() {
       await harness.open();
       await harness.openForm();
       expect(find.bySemanticsLabel('Your photo'), findsOneWidget);
+      expect(harness.read<Settings>().photoFor, isNull);
       await harness.tap('Remove the photo');
       expect(find.text('Take a photo'), findsNothing);
       expect(find.text('Choose a photo'), findsOneWidget);

@@ -1,10 +1,16 @@
+import 'package:cityfix/data/device.dart';
+import 'package:cityfix/texts/english.dart';
+import 'package:cityfix/texts/malay.dart';
+import 'package:cityfix/texts/texts.dart';
 import 'package:cityfix/theme.dart';
 import 'package:cityfix/widgets/avatar.dart';
 import 'package:cityfix/widgets/messages.dart';
+import 'package:cityfix/widgets/password_field.dart';
 import 'package:cityfix/widgets/problem.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 
 import 'support/harness.dart';
 
@@ -14,10 +20,21 @@ double contrast(Color a, Color b) {
   return one > two ? one / two : two / one;
 }
 
+/// A page in Malay, without the app around it.
+Widget malay(Widget page) => MaterialApp(
+  locale: const Locale('ms'),
+  supportedLocales: AppTexts.locales,
+  localizationsDelegates: GlobalMaterialLocalizations.delegates,
+  home: Scaffold(body: page),
+);
+
 void main() {
+  setUpAll(loadDates);
+
   test('describes a time', () {
+    const texts = EnglishAppTexts();
     final now = DateTime(2026, 3, 1, 12);
-    String past(Duration past) => describeTime(now.subtract(past), now: now);
+    String past(Duration past) => describeTime(texts, now.subtract(past), now: now);
     const second = Duration(seconds: 1);
     expect(past(Duration.zero), 'just now');
     expect(past(const Duration(minutes: 1) - second), 'just now');
@@ -26,11 +43,131 @@ void main() {
     expect(past(const Duration(hours: 1)), '1 h ago');
     expect(past(const Duration(days: 1) - second), '23 h ago');
     expect(past(const Duration(days: 1)), '28 Feb 2026, 12:00');
-    expect(describeTime(DateTime(2025, 12, 31, 23, 59), now: now), '31 Dec 2025, 23:59');
-    expect(describeTime(DateTime(2025, 12, 31, 23, 59).toUtc(), now: now), '31 Dec 2025, 23:59');
+    expect(describeTime(texts, DateTime(2025, 12, 31, 23, 59), now: now), '31 Dec 2025, 23:59');
+    expect(
+      describeTime(texts, DateTime(2025, 12, 31, 23, 59).toUtc(), now: now),
+      '31 Dec 2025, 23:59',
+    );
     // The clock of the phone is behind.
     expect(past(const Duration(minutes: -3)), 'just now');
     expect(past(const Duration(days: -2)), '3 Mar 2026, 12:00');
+  });
+
+  test('says times and numbers in Malay', () {
+    const texts = MalayAppTexts();
+    final now = DateTime(2026, 3, 1, 12);
+    String past(Duration past) => describeTime(texts, now.subtract(past), now: now);
+    expect(past(Duration.zero), 'baru sahaja');
+    expect(past(const Duration(minutes: 1)), '1 minit lalu');
+    expect(past(const Duration(hours: 23)), '23 jam lalu');
+    expect(past(const Duration(days: -2)), '3 Mac 2026, 12:00');
+    expect(describeTime(texts, DateTime(2025, 12, 31, 9, 5), now: now), '31 Dis 2025, 09:05');
+    // One word for one and for many.
+    expect([texts.votes(1), texts.votes(12)], ['1 undi', '12 undi']);
+    expect(texts.commentsTitle(3), 'Komen (3)');
+    expect(
+      texts.noReportsWith(ReportStatus.inProgress),
+      'Tiada laporan dengan status “Dalam tindakan”.',
+    );
+  });
+
+  testWidgets('a problem, a question and a field are in Malay', (tester) async {
+    final controller = TextEditingController();
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(
+      malay(
+        ListView(
+          children: [
+            const Problem(OfflineException(), onRetry: null),
+            const ProblemLine(NoPlaceException(NoPlace.off), onRetry: null),
+            PasswordField(controller: controller, validator: (_) => null),
+          ],
+        ),
+      ),
+    );
+    expect(find.text('CityFix tidak dapat dihubungi. Sila semak sambungan anda.'), findsOneWidget);
+    expect(
+      find.text('Lokasi dimatikan pada peranti ini. Maklumat di sini mungkin bukan yang terkini.'),
+      findsOneWidget,
+    );
+    expect(find.text('Cuba lagi'), findsNWidgets(2));
+    expect(find.text('Kata laluan'), findsOneWidget);
+    expect(find.byTooltip('Tunjukkan kata laluan'), findsOneWidget);
+
+    confirm(
+      tester.element(find.byType(PasswordField)),
+      title: 'Padam?',
+      text: 'Semua sekali.',
+      action: 'Padam',
+    ).ignore();
+    await tester.pumpAndSettle();
+    expect(find.text('Batal'), findsOneWidget);
+  });
+
+  testWidgets('an app or a server that is too old is not a network that is gone', (tester) async {
+    for (final (error, message) in [
+      (const MismatchException(appIsOlder: true), 'This version of CityFix is too old'),
+      (const MismatchException(appIsOlder: false), 'This app is newer than the CityFix server'),
+      (const ApiException(426, 'Please update'), 'Please update'),
+    ]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Column(
+            children: [
+              Expanded(child: Problem(error, onRetry: () {})),
+              ProblemLine(error, onRetry: () {}),
+            ],
+          ),
+        ),
+      );
+      expect(find.textContaining(message), findsNWidgets(2));
+      expect(find.byIcon(Icons.system_update_alt), findsNWidgets(2));
+      expect(find.byIcon(Icons.cloud_off), findsNothing);
+    }
+  });
+
+  testWidgets('in a browser, loading the page again is the update', (tester) async {
+    var loaded = 0, tried = 0;
+    Future<void> show(Object error, {double textScale = 1}) => tester.pumpWidget(
+      Provider<Device>.value(
+        value: FakeDevice()..loadNewVersion = () => loaded++,
+        child: MaterialApp(
+          home: MediaQuery.withClampedTextScaling(
+            minScaleFactor: textScale,
+            child: Scaffold(
+              body: Column(
+                children: [
+                  Expanded(child: Problem(error, onRetry: () => tried++)),
+                  ProblemLine(error, onRetry: () => tried++),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final buttons = find.text('Load the new version');
+    for (final old in [
+      const MismatchException(appIsOlder: true),
+      const ApiException(426, 'Please update'),
+    ]) {
+      await show(old);
+      expect(buttons, findsNWidgets(2));
+      expect(find.text('Try again'), findsNothing);
+    }
+    await tester.tap(buttons.first);
+    await tester.tap(buttons.last);
+    await show(const MismatchException(appIsOlder: true), textScale: 2);
+    await tester.tap(find.byTooltip('Load the new version'));
+    expect((loaded, tried), (3, 0));
+
+    for (final other in [const MismatchException(appIsOlder: false), const OfflineException()]) {
+      await show(other);
+      expect(buttons, findsNothing);
+      expect(find.text('Try again'), findsNWidgets(2));
+    }
+    await tester.tap(find.text('Try again').first);
+    expect((loaded, tried), (3, 1));
   });
 
   for (final mode in Brightness.values) {

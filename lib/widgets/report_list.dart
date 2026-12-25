@@ -9,6 +9,7 @@ import '../data/outbox.dart';
 import '../data/pager.dart';
 import '../data/report_events.dart';
 import '../data/session.dart';
+import '../texts/texts.dart';
 import 'content_width.dart';
 import 'pager_end.dart';
 import 'problem.dart';
@@ -131,9 +132,9 @@ class _ReportListState extends State<ReportList> {
   }
 
   String get _empty => switch (widget.status) {
-    _ when widget.mine => 'You have not reported anything yet.',
-    null => 'Nothing has been reported yet.',
-    final status => 'No reports are ${status.label.toLowerCase()}.',
+    _ when widget.mine => context.texts.nothingReportedByYou,
+    null => context.texts.nothingReported,
+    final status => context.texts.noReportsWith(status),
   };
 
   @override

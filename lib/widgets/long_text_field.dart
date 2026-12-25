@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../texts/texts.dart';
+
 /// Takes a text of more than a line. It counts only when the end is near, and never cuts off what
 /// was pasted.
 class LongTextField extends StatelessWidget {
@@ -48,7 +50,7 @@ class LongTextField extends StatelessWidget {
           alignLabelWithHint: true,
           errorText: error,
           errorMaxLines: 3,
-          counterText: length > maxLength * 0.9 ? '$length of $maxLength' : null,
+          counterText: length > maxLength * 0.9 ? context.texts.lengthOf(length, maxLength) : null,
           counterStyle: length > maxLength
               ? TextStyle(color: Theme.of(context).colorScheme.error)
               : null,

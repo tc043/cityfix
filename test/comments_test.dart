@@ -16,7 +16,7 @@ final sendButton = find.byTooltip('Send');
 /// The button that deletes the comment with this text.
 Finder deleteButton(String text) => find.descendant(
   of: find.ancestor(of: find.text(text), matching: find.byType(Row)).first,
-  matching: find.byTooltip('Delete comment'),
+  matching: find.byTooltip(RegExp('^Delete comment of ')),
 );
 
 String typed(WidgetTester tester) =>
@@ -204,7 +204,7 @@ void main() {
     await ben.addComment(report.id, 'From Ben');
     await harness.session.client.addComment(report.id, 'From Ann');
     await harness.openPage(ReportScreen(id: report.id));
-    expect(find.byTooltip('Delete comment'), findsOneWidget);
+    expect(find.byTooltip(RegExp('^Delete comment')), findsOneWidget);
     await harness.tap(deleteButton('From Ann'));
     await harness.tap('Cancel');
     expect(find.text('From Ann'), findsOneWidget);
@@ -223,14 +223,40 @@ void main() {
     final second = await ben.addComment(report.id, 'Second');
     await harness.openPage(ReportScreen(id: report.id));
     await harness.tap(deleteButton('First'));
+    await harness.type('Reason', 'Spam');
     await harness.tap('Delete');
     expect(find.text('First'), findsNothing);
     await ben.removeComment(second.id);
     await harness.tap(deleteButton('Second'));
+    await harness.type('Reason', 'Spam');
     await harness.tap('Delete');
     expect(find.text('Second'), findsNothing);
     expect(find.text('No comments yet.'), findsOneWidget);
     expect(find.text('Comments (0)'), findsOneWidget);
+  });
+
+  testWidgets('have buttons that say to a screen reader whose they are', (tester) async {
+    final harness = await Harness.start(tester, name: 'Mo', role: Role.moderator);
+    final ben = await harness.server.join('Ben');
+    final report = await ben.reportProblem('Hole');
+    await ben.addComment(report.id, 'From Ben');
+    await (await harness.server.join('Cleo')).addComment(report.id, 'From Cleo');
+    await harness.session.client.addComment(report.id, 'From Mo');
+    await harness.openPage(ReportScreen(id: report.id));
+    final buttons = find.semantics.byPredicate(
+      (node) => node.tooltip.contains('comment of') || node.tooltip.startsWith('More'),
+    );
+    expect(
+      buttons.evaluate().map((node) => node.tooltip),
+      unorderedEquals([
+        'More',
+        'Delete comment of Mo',
+        for (final name in ['Ben', 'Cleo']) ...[
+          'Delete comment of $name',
+          'More about the comment of $name',
+        ],
+      ]),
+    );
   });
 
   testWidgets('stay when they can not be deleted', (tester) async {
@@ -263,7 +289,8 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.tab);
       await harness.settle();
       final at = FocusManager.instance.primaryFocus!.context!;
-      if (at.findAncestorWidgetOfExactType<Tooltip>()?.message == 'Delete comment') buttons++;
+      final name = at.findAncestorWidgetOfExactType<Tooltip>()?.message;
+      if (name == 'Delete comment of Ben') buttons++;
     }
     expect(buttons, 6);
     expect(tester.widget<EditableText>(field).focusNode.hasFocus, isTrue);

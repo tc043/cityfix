@@ -1,0 +1,39 @@
+# CityFix on the internet, with HTTPS. README.md, "With Docker", says how to use it.
+name: cityfix
+
+services:
+  cityfix:
+    build:
+      context: ..
+      dockerfile: server/Dockerfile
+    command: serve --web /opt/cityfix/web --behind-proxy --backups /backups
+    # What README.md says about --area and --contact. Whatever .env does not have, is not set.
+    environment:
+      - CITYFIX_AREA
+      - CITYFIX_CONTACT
+    restart: unless-stopped
+    volumes:
+      - data:/data
+      - backups:/backups
+
+  # Stands in front, and gets the certificate for HTTPS by itself.
+  caddy:
+    image: caddy:2
+    command: caddy reverse-proxy --from ${DOMAIN:?has to be the address of the server, such as cityfix.example.org} --to cityfix:8080
+    restart: unless-stopped
+    ports:
+      - 80:80
+      - 443:443
+      - 443:443/udp
+    volumes:
+      - certificates:/data
+
+volumes:
+  data:
+  backups:
+  certificates:
+
+networks:
+  default:
+    # Or all who come over IPv6 look like one person to the server, and share its limits.
+    enable_ipv6: true

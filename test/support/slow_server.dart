@@ -5,7 +5,7 @@ import 'package:http/http.dart' as http;
 
 /// The test server on a slow network: its answers wait until the test lets them through.
 class SlowServer extends TestServer {
-  SlowServer({super.now});
+  SlowServer({super.now, super.area});
 
   /// The paths, such as `/api/stats`, that have to wait.
   final slow = <String>{};

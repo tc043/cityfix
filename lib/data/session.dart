@@ -30,6 +30,9 @@ class Session extends Notifier {
   static const _accountKey = 'account';
   static const _serverKey = 'server';
 
+  /// The ID of the account that the user wanted to delete, until the server shows that it is there.
+  static const _removingKey = 'removing';
+
   final SharedPreferences preferences;
 
   /// What to use in place of the network, in tests.
@@ -39,6 +42,7 @@ class Session extends Notifier {
   /// their name, or fails, but never becomes something that the next user did.
   late CityFixClient client;
   Account? _account;
+  String? _language;
   int _entries = 0;
   Future<void> _saved = Future.value();
 
@@ -56,6 +60,16 @@ class Session extends Notifier {
   /// Whether it was the server that ended the last session, and not the user.
   bool get expired => _expired;
   bool _expired = false;
+
+  /// The [owner] of the last session, if it ended because the account is deleted.
+  String? get removed => _removed;
+  String? _removed;
+
+  /// What finds out why the server ended the session.
+  Future<void>? _ending;
+
+  /// The language that the server answers in, such as `ms`.
+  set language(String language) => client.language = _language = language;
 
   /// Set it when building the app: `--dart-define=CITYFIX_SERVER=https://cityfix.example.org`.
   static Uri get defaultServer {
@@ -91,7 +105,7 @@ class Session extends Notifier {
 
   Future<CityFixClient?> _enter(Future<Account> Function(CityFixClient) ask) async {
     final entry = ++_entries;
-    final client = CityFixClient(server, client: httpClient);
+    final client = CityFixClient(server, client: httpClient)..language = _language;
     final Account account;
     try {
       account = await ask(client);
@@ -108,6 +122,7 @@ class Session extends Notifier {
     _connect(client);
     _account = account;
     _expired = false;
+    _removed = null;
     notifyListeners();
     await _save(isNew: true);
     return client;
@@ -119,12 +134,43 @@ class Session extends Notifier {
     return _save();
   }
 
+  /// Deletes the account with all that the user wrote, and logs out. If the server says no or can't be
+  /// reached, this throws, and the user stays logged in.
+  Future<void> removeAccount(String password) async {
+    final client = this.client;
+    // Before it is sent: the answer may get lost, or the app closed. See [_end].
+    await _keepRemoving(_account?.id);
+    try {
+      await client.removeAccount(password);
+    } on ApiException catch (error) {
+      if (!error.isLoggedOut) rethrow;
+      await _ending;
+      if (identical(client, this.client)) throw const OfflineException();
+      if (_removed != null) return;
+      rethrow;
+    }
+    // Meanwhile, somebody else may have logged in.
+    if (!identical(client, this.client)) return;
+    _leave(server, removed: true);
+    await _save();
+  }
+
+  Future<void> _keepRemoving(String? id) async {
+    try {
+      await _put(_removingKey, id);
+    } on Object catch (error) {
+      debugPrint('The removal could not be kept: $error');
+    }
+  }
+
   /// Asks the server for the account, in case it changed there.
   Future<void> refresh() async {
     final before = _account;
     if (before == null) return;
+    final removing = preferences.text(_removingKey);
     try {
       final now = await client.me();
+      if (removing != null) unawaited(_keepRemoving(null));
       // What the user changed meanwhile is newer than this answer.
       if (identical(_account, before)) accountChanged(now);
     } on Object {
@@ -141,22 +187,48 @@ class Session extends Notifier {
   }
 
   void _connect(CityFixClient client) {
-    this.client = client;
-    client.onLoggedOut = () {
-      client.token = null;
-      if (!identical(client, this.client) || _account == null) return;
-      _leave(server, expired: true);
-      unawaited(_save());
-    };
+    this.client = client
+      ..language = _language
+      ..onLoggedOut = () {
+        final token = client.token;
+        client.token = null;
+        if (!identical(client, this.client) || _account == null) return;
+        _ending = _end(client, token);
+      };
   }
 
-  void _leave(Uri server, {bool expired = false}) {
+  /// The server has ended the session. If the user wanted to delete the account and no answer came,
+  /// that may be why, but so may a new password. What waits on the phone goes only in the first case,
+  /// so the server has to say that the account is gone.
+  Future<void> _end(CityFixClient client, String? token) async {
+    final id = _account!.id;
+    var removed = false;
+    if (preferences.text(_removingKey) == id) {
+      try {
+        removed = !await client.accountExists(id);
+      } on OfflineException {
+        // Whatever asks the server next finds out.
+        client.token = token;
+        return;
+      } on Exception {
+        // An older server can't say it.
+      }
+      // Meanwhile, the user may have gone elsewhere.
+      if (!identical(client, this.client)) return;
+    }
+    _leave(server, expired: !removed, removed: removed);
+    unawaited(_save());
+  }
+
+  void _leave(Uri server, {bool expired = false, bool removed = false}) {
     final last = client;
     _entries++;
+    _removed = removed ? owner : null;
     _account = null;
     _expired = expired;
     _connect(CityFixClient(server, client: httpClient));
     notifyListeners();
+    if (removed) unawaited(_keepRemoving(null));
     unawaited(_logout(last));
   }
 

@@ -6,7 +6,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../data/device.dart';
+import '../data/session.dart';
 import '../data/settings.dart';
+import '../texts/texts.dart';
 import 'map_tiles.dart';
 import 'place.dart';
 
@@ -40,6 +42,17 @@ class _PlacePickerState extends State<PlacePicker> {
   void dispose() {
     _map.dispose();
     super.dispose();
+  }
+
+  void _ready() {
+    if (context.read<Settings>().lastPlace == null) unawaited(_showArea());
+    unawaited(_locate(asked: false));
+  }
+
+  /// The server takes no report from outside of its area, if it has one.
+  Future<void> _showArea() async {
+    final fit = await fitArea(context.read<Session>().client);
+    if (fit != null && mounted && !_isMoved && _place == null) _map.fitCamera(fit);
   }
 
   /// [asked] is whether the user wants it, and not just the page that opens.
@@ -98,19 +111,20 @@ class _PlacePickerState extends State<PlacePicker> {
     final theme = Theme.of(context);
     final device = context.read<Device>();
     final settings = context.read<Settings>();
+    final texts = context.texts;
     final place = _place;
     final hint = [
-      ?_notFound?.message,
+      ?_notFound?.message(texts),
       if (place != null && place.isTapped)
-        'Tap the map again to move the pin.'
+        texts.tapToMovePin
       else if (place != null && _notFound == null)
-        'This is where you are. Tap the map if the problem is somewhere else.'
+        texts.thisIsWhereYouAre
       else if (place != null)
-        'Tap the map if the problem is somewhere else.'
+        texts.tapIfElsewhere
       else if (_locating)
-        'Looking for your location. You can also tap the map where the problem is.'
+        texts.locating
       else
-        'Tap the map where the problem is.',
+        texts.tapWhereProblemIs,
     ].join(' ');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -142,7 +156,7 @@ class _PlacePickerState extends State<PlacePicker> {
                       // The description is what the keyboard is for.
                       keyboardOptions: KeyboardOptions(autofocus: false),
                     ),
-                    onMapReady: () => _locate(asked: false),
+                    onMapReady: _ready,
                     onTap: (_, point) => _tapped(point),
                     onPositionChanged: (_, byUser) => _isMoved = _isMoved || byUser,
                   ),
@@ -176,19 +190,19 @@ class _PlacePickerState extends State<PlacePicker> {
             OutlinedButton.icon(
               onPressed: _locating ? null : () => _locate(asked: true),
               icon: const Icon(Icons.my_location),
-              label: const Text('My location'),
+              label: Text(texts.myLocation),
             ),
             if (_notFound case final reason? when reason != NoPlace.notFound && device.hasSettings)
               OutlinedButton.icon(
                 onPressed: () => device.openSettings(reason),
                 icon: const Icon(Icons.settings_outlined),
-                label: const Text('Open settings'),
+                label: Text(texts.openSettings),
               ),
             // For who can't tap the map, but can move it with the arrow keys.
             OutlinedButton.icon(
               onPressed: () => _tapped(_map.camera.center),
               icon: const Icon(Icons.filter_center_focus),
-              label: const Text('Put the pin in the middle'),
+              label: Text(texts.pinInTheMiddle),
             ),
           ],
         ),

@@ -3,8 +3,10 @@ import 'dart:math';
 
 import 'package:cityfix/data/device.dart';
 import 'package:cityfix/data/report_events.dart';
+import 'package:cityfix/data/settings.dart';
 import 'package:cityfix/screens/map_tab.dart';
 import 'package:cityfix/screens/report_screen.dart';
+import 'package:cityfix/texts/english.dart';
 import 'package:cityfix/theme.dart';
 import 'package:cityfix/widgets/map_tiles.dart';
 import 'package:cityfix/widgets/pin_groups.dart';
@@ -60,6 +62,7 @@ extension on Harness {
 }
 
 Finder pin(String label) => find.bySemanticsLabel(label);
+Finder filter(String status) => find.widgetWithText(FilterChip, status);
 
 class _Tiles extends TileProvider {
   _Tiles(this.picture);
@@ -112,8 +115,82 @@ void main() {
 
   testWidgets('says that there is nothing', (tester) async {
     final app = await Harness.start(tester, name: 'Ann');
+    addReport(app.server, latitude: penang.latitude, longitude: penang.longitude);
     await app.openMap();
+    expect(find.text('Nothing here is pending or in progress.'), findsOneWidget);
+    await app.tap(filter('In progress'));
+    expect(find.text('Nothing here is pending.'), findsOneWidget);
+    await app.tap(filter('In progress'));
+    await app.tap(filter('Resolved'));
     expect(find.text('Nothing is reported here.'), findsOneWidget);
+  });
+
+  testWidgets('starts with the area of the server if the phone was never found', (tester) async {
+    const perak = Area(south: 3.6, west: 100.3, north: 5.9, east: 101.8);
+    final server = TestServer(area: perak);
+    final app = await Harness.start(tester, name: 'Ann', server: server);
+    app.device.place = null;
+    addReport(server, latitude: 4.6, longitude: 101.1);
+    await app.openMap();
+    final view = app.camera.visibleBounds;
+    expect(view.contains(LatLng(perak.south, perak.west)), isTrue);
+    expect(view.contains(LatLng(perak.north, perak.east)), isTrue);
+    expect(view.north - view.south, lessThan(6));
+    expect(pin('Report, Pending'), findsOneWidget);
+    expect(app.asked, 1);
+
+    // Once it was found, that is the better start, and nobody has to ask.
+    app.device.place = penang;
+    await app.open();
+    await app.openMap();
+    server.requests.clear();
+    app.device.place = null;
+    await app.open();
+    await app.openMap();
+    expect(app.camera.center, penang);
+    expect(server.requests['GET /api/about'], isNull);
+  });
+
+  testWidgets('starts with an area across the date line', (tester) async {
+    final server = TestServer(area: const Area(south: -21, west: 176, north: -12, east: -178));
+    final app = await Harness.start(tester, name: 'Ann', server: server);
+    app.device.place = null;
+    addReport(server, latitude: -17, longitude: 178);
+    addReport(server, latitude: -17, longitude: -179);
+    await app.openMap();
+    expect(app.camera.center.longitude, closeTo(179, 0.1));
+    expect(pin('Report, Pending'), findsNWidgets(2));
+  });
+
+  testWidgets('an area that comes late does not pull the map away', (tester) async {
+    final server = SlowServer(area: const Area(south: 3.6, west: 100.3, north: 5.9, east: 101.8));
+    final app = await Harness.start(tester, name: 'Ann', server: server);
+    server.slow.add('/api/about');
+    final finding = Completer<void>();
+    app.device
+      ..place = penang
+      ..finding = finding.future;
+    await tester.tap(find.byIcon(Icons.map));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    await app.drag(const Offset(50, 0));
+    final center = app.camera.center;
+    server.waiting.single.complete();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(app.camera.center, center);
+    finding.complete();
+    await app.still();
+
+    // Nor away from the user.
+    server.waiting.clear();
+    app.device.finding = null;
+    app.read<Settings>().lastPlace = null;
+    await app.open();
+    await app.openMap();
+    expect(app.camera.center, penang);
+    server.waiting.single.complete();
+    await app.still();
+    expect(app.camera.center, penang);
   });
 
   testWidgets('goes from the country to the user when the place comes late', (tester) async {
@@ -190,7 +267,7 @@ void main() {
     Future<void> ask(NoPlace reason) async {
       app.device.reason = reason;
       await app.tap(find.byTooltip('My location'));
-      expect(find.text(reason.message), findsOneWidget);
+      expect(find.text(reason.message(const EnglishAppTexts())), findsOneWidget);
     }
 
     for (final reason in [NoPlace.off, NoPlace.denied]) {
@@ -323,12 +400,14 @@ void main() {
     addReport(app.server, latitude: 3.142, status: ReportStatus.rejected);
     await app.openMap();
     expect(pin('Report, In progress'), findsOneWidget);
+    expect(pin('Report, Resolved'), findsNothing, reason: 'nobody has to do anything there');
+    // The filters say what the signs mean.
+    for (final name in ['Pending', 'In progress', 'Resolved']) {
+      expect(filter(name), findsOneWidget);
+    }
+    await app.tap(filter('Resolved'));
     expect(pin('Report, Resolved'), findsOneWidget);
     expect(pin('Report, Rejected'), findsNothing);
-    // The legend says what the signs mean.
-    for (final name in ['Pending', 'In progress', 'Resolved']) {
-      expect(find.text(name), findsOneWidget);
-    }
 
     await app.tap(pin('Report, Pending'));
     expect(find.text('Broken lamp'), findsOneWidget);
@@ -339,6 +418,92 @@ void main() {
     await tester.binding.handlePopRoute();
     await app.still();
     expect(find.byType(FlutterMap), findsOneWidget);
+  });
+
+  testWidgets('shows the statuses that are on, and one always is', (tester) async {
+    final semantics = tester.ensureSemantics();
+    final app = await Harness.start(tester, name: 'Ann');
+    addReport(app.server, latitude: 3.145);
+    addReport(app.server, latitude: 3.135, status: ReportStatus.inProgress);
+    addReport(app.server, latitude: 3.13, status: ReportStatus.resolved);
+    await app.openMap();
+    void expectOn(Set<String> on) {
+      for (final name in ['Pending', 'In progress', 'Resolved']) {
+        expect(tester.getSemantics(filter(name)), isSemantics(isSelected: on.contains(name)));
+        expect(pin('Report, $name'), on.contains(name) ? findsOneWidget : findsNothing);
+      }
+    }
+
+    expectOn({'Pending', 'In progress'});
+    expect(app.asked, 1);
+    await app.tap(filter('Pending'));
+    expectOn({'In progress'});
+    expect(app.asked, 2);
+    await app.tap(filter('In progress'));
+    expectOn({'In progress'});
+    expect(app.asked, 2);
+    await app.tap(filter('Resolved'));
+    await app.tap(filter('In progress'));
+    expectOn({'Resolved'});
+    // It stays so when the map moves, and when the user comes back to it.
+    await app.drag(const Offset(0, 30));
+    await app.still();
+    await tester.tap(find.byIcon(Icons.home));
+    await app.settle();
+    await app.openMap();
+    expectOn({'Resolved'});
+    await app.tap(filter('Pending'));
+    await app.tap(filter('In progress'));
+    expectOn({'Pending', 'In progress', 'Resolved'});
+    semantics.dispose();
+  });
+
+  testWidgets('without a network, what is turned off goes at once', (tester) async {
+    final app = await Harness.start(tester, name: 'Ann');
+    addReport(app.server, latitude: 3.145);
+    addReport(app.server, latitude: 3.135, status: ReportStatus.inProgress);
+    await app.openMap();
+    app.goOffline();
+    await app.tap(filter('Pending'));
+    expect(pin('Report, Pending'), findsNothing);
+    expect(pin('Report, In progress'), findsOneWidget);
+    expect(find.textContaining("Can't reach CityFix"), findsOneWidget);
+    await app.tap(filter('Resolved'));
+    app.goOnline();
+    await app.tap('Try again');
+    expect(pin('Report, In progress'), findsOneWidget);
+    expect(find.textContaining("Can't reach CityFix"), findsNothing);
+  });
+
+  testWidgets('those that are open are there, however many others are newer', (tester) async {
+    final app = await Harness.start(tester, name: 'Ann');
+    addReport(app.server, latitude: 3.14, at: DateTime(2026));
+    for (var i = 0; i < 1000; i++) {
+      addReport(app.server, status: ReportStatus.resolved);
+    }
+    await app.openMap();
+    expect(pin('Report, Pending'), findsOneWidget);
+    expect(find.textContaining('newest'), findsNothing);
+    await app.tap(filter('Resolved'));
+    expect(find.text('These are the newest 1000. Go closer for all.'), findsOneWidget);
+  });
+
+  testWidgets('a report that gets resolved leaves the map', (tester) async {
+    final app = await Harness.start(tester, name: 'Mo', role: Role.moderator);
+    addReport(app.server);
+    await app.openMap();
+    await app.tap(pin('Report, Pending'));
+    await app.tap('Open report');
+    final context = tester.element(find.byType(ReportScreen));
+    final before = await app.session.client.report(
+      tester.widget<ReportScreen>(find.byType(ReportScreen)).id,
+    );
+    final now = await app.session.client.setStatus(before.id, ReportStatus.resolved);
+    context.read<ReportEvents>().changed(now, before);
+    await tester.binding.handlePopRoute();
+    await app.still();
+    expect(find.byType(FlutterMap), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('^Report, ')), findsNothing);
   });
 
   testWidgets('a pin without an address shows its coordinates', (tester) async {
@@ -385,12 +550,12 @@ void main() {
     final app = await Harness.start(tester, name: 'Ann');
     app.device.place = null;
     addReport(app.server);
-    addReport(app.server, latitude: 3.1393, status: ReportStatus.resolved);
+    addReport(app.server, latitude: 3.1393, status: ReportStatus.inProgress);
     await app.openMap();
     await app.tap(pin('2 reports'));
     await app.still();
     expect(pin('Report, Pending'), findsOneWidget);
-    expect(pin('Report, Resolved'), findsOneWidget);
+    expect(pin('Report, In progress'), findsOneWidget);
     expect(find.text('Open report'), findsNothing);
   });
 
@@ -491,7 +656,7 @@ void main() {
     expect(find.textContaining("Can't reach CityFix"), findsOneWidget);
     app.device.place = null;
     await app.tap(find.byTooltip('My location'));
-    expect(find.text(NoPlace.denied.message), findsOneWidget);
+    expect(find.text(NoPlace.denied.message(const EnglishAppTexts())), findsOneWidget);
   });
 
   for (final brightness in Brightness.values) {

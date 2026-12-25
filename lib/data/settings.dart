@@ -3,6 +3,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../texts/texts.dart';
 import 'preferences.dart';
 
 /// What the user chose for this device.
@@ -10,10 +11,12 @@ class Settings extends ChangeNotifier {
   Settings(this._preferences);
 
   static const _themeKey = 'theme';
+  static const _languageKey = 'language';
   static const _placeKey = 'place';
   static const _photoKey = 'photo';
 
-  /// Where the map of the form starts if the phone was never found: Kuala Lumpur.
+  /// Where the map of the form starts if the phone was never found and the server is for no area:
+  /// Kuala Lumpur.
   static const startPlace = LatLng(3.139, 101.6869);
 
   final SharedPreferences _preferences;
@@ -24,6 +27,19 @@ class Settings extends ChangeNotifier {
 
   set themeMode(ThemeMode mode) {
     _preferences.setString(_themeKey, mode.name);
+    notifyListeners();
+  }
+
+  /// The language that the user chose, or null for that of the phone.
+  Locale? get language {
+    final code = _preferences.text(_languageKey);
+    return AppTexts.locales.where((locale) => locale.languageCode == code).firstOrNull;
+  }
+
+  set language(Locale? language) {
+    language == null
+        ? _preferences.remove(_languageKey)
+        : _preferences.setString(_languageKey, language.languageCode);
     notifyListeners();
   }
 

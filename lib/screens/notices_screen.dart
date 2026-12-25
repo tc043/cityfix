@@ -3,13 +3,14 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../data/notices.dart';
+import '../texts/texts.dart';
 import '../widgets/messages.dart';
 import '../widgets/problem.dart';
 import '../widgets/refresh_button.dart';
 import '../widgets/status_mark.dart';
 import 'report_screen.dart';
 
-/// What happened to the user's reports.
+/// What happened to what the user wrote.
 class NoticesScreen extends StatefulWidget {
   const NoticesScreen({super.key});
 
@@ -84,7 +85,7 @@ class _NoticesScreenState extends State<NoticesScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: const Text('Notices'),
+      title: Text(context.texts.notices),
       actions: [RefreshButton(onPressed: _loading ? null : _load)],
     ),
     body: SafeArea(
@@ -134,7 +135,7 @@ class _Top extends StatelessWidget {
         children: [
           if (error case final error?) ProblemLine(error, onRetry: onRetry),
           Text(
-            'Notices come while CityFix is open. It sends nothing to your phone when it is closed.',
+            context.texts.noticesOnlyWhileOpen,
             style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
           ),
           if (isEmpty)
@@ -144,11 +145,7 @@ class _Top extends StatelessWidget {
                 spacing: 16,
                 children: [
                   Icon(Icons.notifications_none, size: 48, color: theme.colorScheme.outline),
-                  const Text(
-                    'Nothing yet. You will see here when one of your reports gets another status '
-                    'or a comment.',
-                    textAlign: TextAlign.center,
-                  ),
+                  Text(context.texts.noNoticesYet, textAlign: TextAlign.center),
                 ],
               ),
             ),
@@ -168,7 +165,7 @@ class _NoticeTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final about = '“${notice.description}”';
+    final about = '“${notice.text}”';
     final status = notice.status;
     return ListTile(
       tileColor: isNew ? colors.secondaryContainer.withValues(alpha: 0.4) : null,
@@ -176,16 +173,28 @@ class _NoticeTile extends StatelessWidget {
           ? CircleAvatar(
               radius: 16,
               backgroundColor: colors.secondaryContainer,
-              child: Icon(Icons.comment, size: 18, color: colors.onSecondaryContainer),
+              child: Icon(
+                switch (notice.kind) {
+                  NoticeKind.comment => Icons.comment,
+                  NoticeKind.reportRemoved || NoticeKind.commentRemoved => Icons.delete,
+                  NoticeKind.status || NoticeKind.other => Icons.notifications,
+                },
+                size: 18,
+                color: colors.onSecondaryContainer,
+              ),
             )
           : StatusMark(status, size: 32),
       title: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            status == null
-                ? '${notice.commentBy ?? 'Somebody'} commented on your report:'
-                : 'Your report is now: ${status.label}',
+            switch (notice.kind) {
+              NoticeKind.status when status != null => context.texts.yourReportIsNow(status),
+              NoticeKind.comment => context.texts.commentedOnYourReport(notice.commentBy),
+              NoticeKind.reportRemoved => context.texts.staffDeletedReport,
+              NoticeKind.commentRemoved => context.texts.staffDeletedComment,
+              NoticeKind.status || NoticeKind.other => context.texts.newsAboutYours,
+            },
             maxLines: 3,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(fontWeight: isNew ? FontWeight.bold : null),
@@ -196,13 +205,21 @@ class _NoticeTile extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: theme.textTheme.bodyMedium?.copyWith(color: colors.onSurfaceVariant),
           ),
+          // All of it: there may be no page where one could read the rest.
+          if (notice.note case final note?)
+            Text(context.texts.staffSay(note), style: theme.textTheme.bodyMedium),
         ],
       ),
-      subtitle: Text([if (isNew) 'New', describeTime(notice.createdAt)].join(' · ')),
-      onTap: () => Navigator.push(
-        context,
-        MaterialPageRoute<void>(builder: (_) => ReportScreen(id: notice.reportId)),
+      subtitle: Text(
+        [
+          if (isNew) context.texts.newNotice,
+          describeTime(context.texts, notice.createdAt),
+        ].join(' · '),
       ),
+      onTap: switch (notice.reportId) {
+        final id? => () => Navigator.push(context, ReportScreen.route(id)),
+        null => null,
+      },
     );
   }
 }

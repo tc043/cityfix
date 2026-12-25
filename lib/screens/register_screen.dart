@@ -4,9 +4,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../data/session.dart';
+import '../texts/texts.dart';
 import '../widgets/forms.dart';
 import '../widgets/password_field.dart';
 import '../widgets/photo_field.dart';
+import 'rules_screen.dart';
 
 /// Makes an account.
 class RegisterScreen extends StatefulWidget {
@@ -54,20 +56,19 @@ class _RegisterScreenState extends State<RegisterScreen> with FormSender {
     } on Exception {
       if (session.client != client) return;
       messenger.showSnackBar(
-        const SnackBar(
-          duration: Duration(seconds: 8),
-          content: Text(
-            'Your account is ready, but your photo could not be stored. You can add it in your '
-            'profile.',
-          ),
+        SnackBar(
+          duration: const Duration(seconds: 8),
+          content: Text(messenger.context.texts.photoNotStored),
         ),
       );
     }
   });
 
+  void _showRules() => Navigator.pushNamed(context, RulesScreen.address);
+
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Register')),
+    appBar: AppBar(title: Text(context.texts.register)),
     body: FormBody(
       form: form,
       children: [
@@ -92,10 +93,10 @@ class _RegisterScreenState extends State<RegisterScreen> with FormSender {
           textInputAction: TextInputAction.next,
           autofillHints: const [AutofillHints.newUsername, AutofillHints.email],
           autovalidateMode: AutovalidateMode.onUserInteractionIfError,
-          validator: (text) => checkEmail(text!) ?? refused('email'),
+          validator: (text) => checkEmail(text!)?.call(context.texts) ?? refused('email'),
           onChanged: (_) => changed('email'),
           onFieldSubmitted: (_) => _passwordNode.requestFocus(),
-          decoration: const InputDecoration(labelText: 'Email', errorMaxLines: 6),
+          decoration: InputDecoration(labelText: context.texts.email, errorMaxLines: 6),
         ),
         NewPasswordFields(
           controller: _password,
@@ -104,8 +105,16 @@ class _RegisterScreenState extends State<RegisterScreen> with FormSender {
           onChanged: (_) => changed('password'),
           onSubmitted: _register,
         ),
+        Wrap(
+          alignment: WrapAlignment.center,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text(context.texts.registeringAccepts),
+            TextButton(onPressed: _showRules, child: Text(context.texts.rules)),
+          ],
+        ),
         if (problem case final problem?) FormProblem(problem),
-        SubmitButton('Register', busy: busy, onPressed: _register),
+        SubmitButton(context.texts.register, busy: busy, onPressed: _register),
       ],
     ),
   );

@@ -5,6 +5,15 @@ import 'dart:math';
 import 'package:http/http.dart' as http;
 
 import 'models.dart';
+import 'texts/english.dart';
+import 'texts/texts.dart';
+
+/// Goes up with a change that an app or a server without it can't live with. Both say theirs with
+/// every request and answer, so that whoever is too old is told, and not that the network is gone.
+const apiVersion = 1;
+
+/// The header with [apiVersion].
+const apiHeader = 'cityfix-api';
 
 /// The server said no. [message] is in words for the user.
 class ApiException implements Exception {
@@ -34,8 +43,20 @@ class OfflineException implements Exception {
   String toString() => "Can't reach CityFix. Please check your connection.";
 }
 
-/// Talks to the CityFix server. Every call ends in time, with the answer, an [ApiException] or
-/// an [OfflineException].
+/// This is a CityFix server, but it says something that this version can't read.
+class MismatchException implements Exception {
+  const MismatchException({required this.appIsOlder, this.cause});
+
+  /// Or the server is.
+  final bool appIsOlder;
+  final Object? cause;
+
+  @override
+  String toString() => appIsOlder ? 'The app is too old' : 'The server is too old';
+}
+
+/// Talks to the CityFix server. Every call ends in time, with the answer, an [ApiException], an
+/// [OfflineException] or a [MismatchException].
 class CityFixClient {
   CityFixClient(
     this.server, {
@@ -53,6 +74,9 @@ class CityFixClient {
 
   /// What says who the user is, or null if nobody is logged in.
   String? token;
+
+  /// The language that the server answers in, such as `ms`. See [Texts.of].
+  String? language;
 
   /// Called when the server does not know [token] any more.
   void Function()? onLoggedOut;
@@ -95,6 +119,16 @@ class CityFixClient {
       _account('PUT', '/api/me/avatar', {'photo': base64Encode(photo)});
   Future<Account> removeAvatar() => _account('DELETE', '/api/me/avatar');
 
+  /// Removes the user, with all that they wrote.
+  Future<void> removeAccount(String password) async {
+    await _send('DELETE', '/api/me', _nothing, body: {'password': password});
+    token = null;
+  }
+
+  /// Whether there still is an account with this ID. Nobody has to be logged in for this.
+  Future<bool> accountExists(String id) =>
+      _send('GET', '/api/accounts/${Uri.encodeComponent(id)}', (json) => json['exists']! as bool);
+
   /// Also logs out every other device of the user.
   Future<void> changePassword({required String current, required String password}) =>
       _send('POST', '/api/me/password', _nothing, body: {'current': current, 'password': password});
@@ -117,17 +151,24 @@ class CityFixClient {
     query: {'status': ?status?.code, 'sort': sort.name, if (mine) 'mine': '1', 'after': ?after},
   );
 
-  /// The reports in a part of the map, at most 1000.
+  /// The reports in a part of the map, at most 1000. Without [status], all but the rejected ones.
   Future<List<ReportPin>> pins({
     required double south,
     required double west,
     required double north,
     required double east,
+    Set<ReportStatus>? status,
   }) => _send(
     'GET',
     '/api/pins',
     (json) => _list(json['pins'], ReportPin.fromJson),
-    query: {'south': '$south', 'west': '$west', 'north': '$north', 'east': '$east'},
+    query: {
+      'south': '$south',
+      'west': '$west',
+      'north': '$north',
+      'east': '$east',
+      'status': ?status?.map((status) => status.code).join(','),
+    },
   );
 
   Future<Report> report(String id) => _send('GET', _reportPath(id), Report.fromJson);
@@ -148,11 +189,17 @@ class CityFixClient {
     },
   );
 
-  Future<void> removeReport(String id) => _send('DELETE', _reportPath(id), _nothing);
+  /// Staff have to say a [reason] if it is not their own. The author is told.
+  Future<void> removeReport(String id, {String? reason}) =>
+      _send('DELETE', _reportPath(id), _nothing, body: {'reason': ?reason});
 
-  /// Only for staff.
-  Future<Report> setStatus(String id, ReportStatus status) =>
-      _send('PUT', '${_reportPath(id)}/status', Report.fromJson, body: {'status': status.code});
+  /// Only for staff. A rejection needs a [note]. The author is told.
+  Future<Report> setStatus(String id, ReportStatus status, {String? note}) => _send(
+    'PUT',
+    '${_reportPath(id)}/status',
+    Report.fromJson,
+    body: {'status': status.code, 'note': ?note},
+  );
 
   Future<Report> vote(String id, {required bool on}) =>
       _send(on ? 'PUT' : 'DELETE', '${_reportPath(id)}/vote', Report.fromJson);
@@ -168,9 +215,64 @@ class CityFixClient {
   Future<Comment> addComment(String reportId, String text) =>
       _send('POST', '${_reportPath(reportId)}/comments', Comment.fromJson, body: {'text': text});
 
-  Future<void> removeComment(int id) => _send('DELETE', '/api/comments/$id', _nothing);
+  /// Staff have to say a [reason] if it is not their own. The author is told.
+  Future<void> removeComment(int id, {String? reason}) =>
+      _send('DELETE', '/api/comments/$id', _nothing, body: {'reason': ?reason});
+
+  // -------------------------------------------------------------- keeping order
+
+  /// Tells the staff about a report, or about a comment on it. Once more replaces the first one.
+  Future<void> flag(String reportId, {int? comment, required FlagReason reason, String? note}) =>
+      _send(
+        'POST',
+        '/api/flags',
+        _nothing,
+        body: {'report': reportId, 'comment': ?comment, 'reason': reason.name, 'note': ?note},
+      );
+
+  /// Only for staff: what people have reported to them, the newest first.
+  Future<Page<Flagged>> flagged({String? after}) => _send(
+    'GET',
+    '/api/flags',
+    (json) => Page(_list(json['flagged'], Flagged.fromJson), json['next'] as String?),
+    query: {'after': ?after},
+  );
+
+  /// Only for staff: there is nothing wrong with this report, or with this comment on it.
+  Future<void> dismissFlags(String reportId, {int? comment}) =>
+      _send('DELETE', '/api/flags', _nothing, body: {'report': reportId, 'comment': ?comment});
+
+  /// The people whose reports and comments the user doesn't want to see.
+  Future<List<Person>> blocked() =>
+      _send('GET', '/api/blocks', (json) => _list(json['people'], Person.fromJson));
+  Future<void> block(String personId) => _send('PUT', _personPath('blocks', personId), _nothing);
+  Future<void> unblock(String personId) =>
+      _send('DELETE', _personPath('blocks', personId), _nothing);
+
+  /// Only for admins.
+  Future<PersonDetails> person(String id) =>
+      _send('GET', _personPath('people', id), PersonDetails.fromJson);
+
+  /// Only for admins: who can't log in, the last one first.
+  Future<List<PersonDetails>> suspended() =>
+      _send('GET', '/api/people', (json) => _list(json['people'], PersonDetails.fromJson));
+
+  /// Only for admins: logs somebody out everywhere, and keeps them out. Their votes go, and with
+  /// [removeAll] also what they wrote.
+  Future<PersonDetails> suspend(String id, {required String reason, bool removeAll = false}) =>
+      _send(
+        'PUT',
+        '${_personPath('people', id)}/suspended',
+        PersonDetails.fromJson,
+        body: {'reason': reason, 'removeAll': removeAll},
+      );
+  Future<PersonDetails> unsuspend(String id) =>
+      _send('DELETE', '${_personPath('people', id)}/suspended', PersonDetails.fromJson);
 
   // -------------------------------------------------------------- the rest
+
+  /// Nobody has to be logged in for this.
+  Future<About> about() => _send('GET', '/api/about', About.fromJson);
 
   /// [days] is how many days the trend goes back, today included.
   Future<Stats> stats({int days = 7}) {
@@ -183,11 +285,16 @@ class CityFixClient {
     );
   }
 
-  /// Newest first, and how many are not read, of all.
-  Future<({List<Notice> notices, int unread})> notices() => _send(
+  /// Newest first, and how many are not read, of all. For staff, also how much people have
+  /// reported to them.
+  Future<({List<Notice> notices, int unread, int flagged})> notices() => _send(
     'GET',
     '/api/notices',
-    (json) => (notices: _list(json['notices'], Notice.fromJson), unread: json['unread']! as int),
+    (json) => (
+      notices: _list(json['notices'], Notice.fromJson),
+      unread: json['unread']! as int,
+      flagged: json['flagged'] as int? ?? 0,
+    ),
   );
 
   /// Marks the notices up to this one as read.
@@ -195,6 +302,7 @@ class CityFixClient {
       _send('POST', '/api/notices/read', _nothing, body: {'upTo': upTo});
 
   String _reportPath(String id) => '/api/reports/${Uri.encodeComponent(id)}';
+  String _personPath(String what, String id) => '/api/$what/${Uri.encodeComponent(id)}';
 
   static void _nothing(Json _) {}
 
@@ -217,6 +325,8 @@ class CityFixClient {
       server.resolveUri(Uri(path: path, queryParameters: query)),
       abortTrigger: tookTooLong.future,
     );
+    request.headers[apiHeader] = '$apiVersion';
+    if (language case final language?) request.headers['accept-language'] = language;
     if (sentToken != null) request.headers['authorization'] = 'Bearer $sentToken';
     if (body != null) {
       request.headers['content-type'] = 'application/json; charset=utf-8';
@@ -232,6 +342,7 @@ class CityFixClient {
       if (error is TimeoutException) tookTooLong.complete();
       throw OfflineException(error);
     }
+    final other = int.tryParse(response.headers[apiHeader] ?? '');
     final ApiException refused;
     try {
       final json = jsonDecode(utf8.decode(response.bodyBytes)) as Json;
@@ -243,7 +354,14 @@ class CityFixClient {
       );
     } on Object catch (error) {
       // This is not how the server answers, so something else did.
-      throw OfflineException(error);
+      if (other == null) throw OfflineException(error);
+      throw MismatchException(appIsOlder: other >= apiVersion, cause: error);
+    }
+    // The first version of the server says this, in English, about a request that came later.
+    if (other == null &&
+        refused.statusCode == 404 &&
+        refused.message == const EnglishTexts().nothingHere) {
+      throw const MismatchException(appIsOlder: false);
     }
     if (refused.isLoggedOut && sentToken != null && sentToken == token) onLoggedOut?.call();
     throw refused;

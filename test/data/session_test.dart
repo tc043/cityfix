@@ -58,7 +58,7 @@ void main() {
       {'token': 'x', 'account': '[]'},
       {'token': 'x', 'account': 'null'},
       {'token': 'x', 'account': '{"id": 1}'},
-      {'token': 'x', 'account': account.replaceFirst('"user"', '"mayor"')},
+      {'token': 'x', 'account': account.replaceFirst('"user"', '5')},
       {'token': 'x', 'account': true},
       {'account': account},
     ]) {
@@ -71,6 +71,36 @@ void main() {
       SharedPreferences.setMockInitialValues({'server': address});
       expect((await open()).server, Session.defaultServer, reason: '$address');
     }
+  });
+
+  test('the server answers everyone in the language of the app', () async {
+    await server.join('Ann');
+    final session = await open()
+      ..language = 'ms';
+    Matcher says(String text) =>
+        throwsA(isA<ApiException>().having((error) => error.message, 'message', text));
+
+    await expectLater(
+      session.login(email: 'ann@example.org', password: 'x'),
+      says('E-mel atau kata laluan salah'),
+    );
+    final answer = Completer<void>();
+    network.before = (_) async {
+      await answer.future;
+      return null;
+    };
+    final entering = login(session, 'Ann');
+    // The user chooses another one while the server takes its time.
+    session.language = 'en';
+    answer.complete();
+    await entering;
+    await expectLater(session.client.rename(''), says('Please enter your name'));
+    session.language = 'ms';
+    await expectLater(session.client.rename(''), says('Sila masukkan nama anda'));
+    await session.logout();
+    await expectLater(session.client.me(), says('Sila log masuk semula'));
+    await session.changeServer(Uri.parse('http://other.test'));
+    expect(session.client.language, 'ms');
   });
 
   test('stays logged in without a network', () async {
@@ -192,6 +222,25 @@ void main() {
     await session.logout();
     expect(session.expired, isFalse);
   });
+
+  test(
+    'forgets that the account was to be deleted once the server shows that it is there',
+    () async {
+      await server.join('Ann');
+      final session = await open();
+      await login(session, 'Ann');
+      server.offline = true;
+      await expectLater(session.removeAccount('password of Ann'), throwsA(isA<OfflineException>()));
+      server.offline = false;
+      await session.refresh();
+      await pumpEventQueue();
+      // Somebody sets the server up again. What waits for it then stays, as for any other user.
+      server.db.execute('DELETE FROM users');
+      await session.refresh();
+      expect(session.expired, isTrue);
+      expect(session.removed, isNull);
+    },
+  );
 
   test('leaves the login of another tab alone', () async {
     await server.join('Ann');

@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 
 import '../data/report_events.dart';
 import '../data/session.dart';
+import '../texts/texts.dart';
 import '../theme.dart';
 import '../widgets/problem.dart';
 import '../widgets/refresh_button.dart';
@@ -112,14 +113,14 @@ class _OverviewTabState extends State<OverviewTab> {
     );
     return [
       _Tiles([
-        (Icons.report, 'Reports', stats.total),
+        (Icons.report, context.texts.reports, stats.total),
         (
           Icons.pending_actions,
-          'Unresolved',
+          context.texts.unresolved,
           byStatus[ReportStatus.pending]! + byStatus[ReportStatus.inProgress]!,
         ),
-        (Icons.fiber_new, 'Reported in the last 24 hours', stats.reportedLastDay),
-        (Icons.task_alt, 'Resolved in the last 24 hours', stats.resolvedLastDay),
+        (Icons.fiber_new, context.texts.reportedLastDay, stats.reportedLastDay),
+        (Icons.task_alt, context.texts.resolvedLastDay, stats.resolvedLastDay),
       ]),
       if (constraints.maxWidth < 840) ...[
         spread,
@@ -147,12 +148,8 @@ class _Nothing extends StatelessWidget {
       spacing: 16,
       children: [
         Icon(Icons.location_city, size: 64, color: Theme.of(context).colorScheme.primary),
-        Text('Nothing is reported yet', style: Theme.of(context).textTheme.titleLarge),
-        const Text(
-          'Have you seen a hole in the road, or a lamp that is broken? '
-          'Be the first to report it, so that it gets fixed.',
-          textAlign: TextAlign.center,
-        ),
+        Text(context.texts.nothingReportedYet, style: Theme.of(context).textTheme.titleLarge),
+        Text(context.texts.beTheFirst, textAlign: TextAlign.center),
       ],
     ),
   );
@@ -209,7 +206,7 @@ class _Tiles extends StatelessWidget {
                 children: [
                   Text(label, style: theme.textTheme.bodyMedium),
                   Text(
-                    NumberFormat.decimalPattern().format(number),
+                    NumberFormat.decimalPattern(context.texts.language).format(number),
                     style: theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w600),
                   ),
                 ],
@@ -237,7 +234,7 @@ class _Spread extends StatelessWidget {
         if (value > 0) (key, value),
     ];
     return _Card(
-      title: 'By status',
+      title: context.texts.byStatus,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 12,
@@ -261,7 +258,9 @@ class _Spread extends StatelessWidget {
               ),
             ),
           ),
-          for (final MapEntry(key: status, value: count) in stats.byStatus.entries)
+          for (final MapEntry(key: status, value: count) in stats.byStatus.entries.where(
+            (entry) => entry.key != ReportStatus.other || entry.value > 0,
+          ))
             MergeSemantics(
               child: Row(
                 spacing: 12,
@@ -273,13 +272,13 @@ class _Spread extends StatelessWidget {
                       alignment: WrapAlignment.spaceBetween,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        Text(status.label),
+                        Text(context.texts.status(status)),
                         Wrap(
                           alignment: WrapAlignment.end,
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
                             Text(
-                              NumberFormat.decimalPattern().format(count),
+                              NumberFormat.decimalPattern(context.texts.language).format(count),
                               style: theme.textTheme.titleMedium,
                             ),
                             SizedBox(
@@ -321,7 +320,7 @@ class _Trend extends StatelessWidget {
   Widget build(BuildContext context) {
     final periods = TrendPeriod.values;
     return _Card(
-      title: 'New reports',
+      title: context.texts.newReports,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 12,
@@ -334,18 +333,21 @@ class _Trend extends StatelessWidget {
                 showSelectedIcon: false,
                 segments: [
                   for (final period in periods)
-                    ButtonSegment(value: period, label: Text(period.label)),
+                    ButtonSegment(value: period, label: Text(period.label(context.texts))),
                 ],
                 selected: {period},
                 onSelectionChanged: (selected) => onPeriod(selected.single),
               ),
             ),
           ),
-          TrendChart(TrendBar.of(period, _last(period)), key: ValueKey((period, days))),
+          TrendChart(
+            TrendBar.of(context.texts, period, _last(period)),
+            key: ValueKey((period, days)),
+          ),
           // As high as the longest of them, so that the page does not jump.
           IndexedStack(
             index: period.index,
-            children: [for (final period in periods) Text(_summary(period))],
+            children: [for (final period in periods) Text(_summary(context.texts, period))],
           ),
         ],
       ),
@@ -354,15 +356,17 @@ class _Trend extends StatelessWidget {
 
   List<DayCount> _last(TrendPeriod period) => days.sublist(max(0, days.length - period.days));
 
-  String _summary(TrendPeriod period) {
+  String _summary(AppTexts texts, TrendPeriod period) {
     final count = _last(period).fold(0, (sum, day) => sum + day.count);
     final average = count / period.days;
-    final perDay = count > 0 && average < 0.05
-        ? 'less than 0.1'
-        : NumberFormat('#,##0.#').format(average);
-    return '${NumberFormat.decimalPattern().format(count)} in ${period.days} days: '
-        '$perDay a day on average.'
-        '${period == TrendPeriod.year ? ' The first and the last month may not be whole.' : ''}';
+    final numbers = texts.reportsInDays(
+      NumberFormat.decimalPattern(texts.language).format(count),
+      period.days,
+      perDay: count > 0 && average < 0.05
+          ? null
+          : NumberFormat('#,##0.#', texts.language).format(average),
+    );
+    return [numbers, if (period == TrendPeriod.year) texts.monthsNotWhole].join(' ');
   }
 }
 

@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:characters/characters.dart';
 
+import 'texts/texts.dart';
+
 /// The longest a text may be, in characters as people count them: an emoji is one. The counter of
 /// a text field in the app counts like this too.
 const maxNameLength = 80;
@@ -9,6 +11,9 @@ const maxEmailLength = 254;
 const maxDescriptionLength = 2000;
 const maxCommentLength = 1000;
 const maxAddressLength = 300;
+
+/// Why staff did something, or why somebody reports a text to them.
+const maxReasonLength = 500;
 
 const minPasswordLength = 8;
 
@@ -28,37 +33,39 @@ final _email = RegExp(
 
 /// Each check gives what is wrong, in words for the user, or null. The app shows it at the
 /// field, and the server checks again.
-String? checkName(String name) => _checkText(name, 'Please enter your name', maxNameLength);
+Words? checkName(String name) => _checkText(name, (t) => t.enterName, maxNameLength);
 
-String? checkEmail(String email) {
+Words? checkEmail(String email) {
   final text = email.trim();
-  if (!_email.hasMatch(text)) return 'Please enter a valid email address';
-  return text.length > maxEmailLength ? 'This email address is too long' : null;
+  // First the length: for 60,000 dots, the expression takes a minute, and the server stands still.
+  if (text.length > maxEmailLength) return (t) => t.emailTooLong;
+  return _email.hasMatch(text) ? null : (t) => t.invalidEmail;
 }
 
-String? checkPassword(String password) {
-  if (password.length < minPasswordLength) {
-    return 'The password needs at least $minPasswordLength characters';
-  }
-  return utf8.encode(password).length > maxPasswordBytes ? 'This password is too long' : null;
+Words? checkPassword(String password) {
+  if (password.length < minPasswordLength) return (t) => t.passwordTooShort(minPasswordLength);
+  return utf8.encode(password).length > maxPasswordBytes ? (t) => t.passwordTooLong : null;
 }
 
-String? checkDescription(String text) =>
-    _checkText(text, 'Please describe the problem', maxDescriptionLength);
+Words? checkDescription(String text) =>
+    _checkText(text, (t) => t.describeProblem, maxDescriptionLength);
 
-String? checkComment(String text) => _checkText(text, 'Please write something', maxCommentLength);
+Words? checkComment(String text) => _checkText(text, (t) => t.writeSomething, maxCommentLength);
 
-String? checkPlace(double latitude, double longitude) =>
-    latitude.abs() <= 90 && longitude.abs() <= 180 ? null : 'This place is not on the map';
+Words? checkReason(String text) => _checkText(text, (t) => t.sayWhy, maxReasonLength);
 
-/// Anything but spaces, control characters and characters that show nothing.
-final _something = RegExp(r'[^\s\p{Cc}\p{Cf}]', unicode: true);
+Words? checkPlace(double latitude, double longitude) =>
+    latitude.abs() <= 90 && longitude.abs() <= 180 ? null : (t) => t.placeNotOnMap;
 
-String? _checkText(String text, String ifEmpty, int max) {
+/// Anything but spaces, control characters and characters that show nothing. The last one is the
+/// empty one of the Braille signs.
+final _something = RegExp(r'[^\s\p{Cc}\p{Cf}\p{DI}\u2800]', unicode: true);
+
+Words? _checkText(String text, Words ifEmpty, int max) {
   final trimmed = text.trim();
   if (!trimmed.contains(_something)) return ifEmpty;
   // One character can be made of any number of parts, but no emoji needs more than 16.
   return trimmed.length > max * 16 || trimmed.characters.length > max
-      ? 'Please use at most $max characters'
+      ? (t) => t.tooLong(max)
       : null;
 }

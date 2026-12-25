@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/pager.dart';
+import '../texts/texts.dart';
 import 'messages.dart';
 import 'problem.dart';
 
@@ -30,10 +31,10 @@ class PagerEnd extends StatelessWidget {
         padding: const EdgeInsets.all(16),
         child: Column(
           children: [
-            Text(describeError(error), textAlign: TextAlign.center),
+            Text(describeError(context.texts, error), textAlign: TextAlign.center),
             TextButton(
               onPressed: () => pager.loadMore(again: true),
-              child: const Text('Try again'),
+              child: Text(context.texts.tryAgain),
             ),
           ],
         ),

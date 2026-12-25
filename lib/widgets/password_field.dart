@@ -1,12 +1,14 @@
 import 'package:cityfix_shared/cityfix_shared.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../texts/texts.dart';
+
 /// A password that can be shown.
 class PasswordField extends StatefulWidget {
   const PasswordField({
     super.key,
     required this.controller,
-    this.label = 'Password',
+    this.label,
     this.isNew = false,
     required this.validator,
     this.onChanged,
@@ -16,7 +18,9 @@ class PasswordField extends StatefulWidget {
   });
 
   final TextEditingController controller;
-  final String label;
+
+  /// In place of [AppTexts.password].
+  final String? label;
 
   /// Whether the user makes it up now. The phone can then propose one.
   final bool isNew;
@@ -55,10 +59,10 @@ class _PasswordFieldState extends State<PasswordField> {
       widget.onSubmitted?.call();
     },
     decoration: InputDecoration(
-      labelText: widget.label,
+      labelText: widget.label ?? context.texts.password,
       errorMaxLines: 6,
       suffixIcon: IconButton(
-        tooltip: _hidden ? 'Show the password' : 'Hide the password',
+        tooltip: _hidden ? context.texts.showPassword : context.texts.hidePassword,
         icon: Icon(_hidden ? Icons.visibility : Icons.visibility_off),
         onPressed: () => setState(() => _hidden = !_hidden),
       ),
@@ -71,7 +75,7 @@ class NewPasswordFields extends StatefulWidget {
   const NewPasswordFields({
     super.key,
     required this.controller,
-    this.label = 'Password',
+    this.label,
     this.focusNode,
     required this.refused,
     required this.onChanged,
@@ -79,7 +83,9 @@ class NewPasswordFields extends StatefulWidget {
   });
 
   final TextEditingController controller;
-  final String label;
+
+  /// In place of [AppTexts.password].
+  final String? label;
   final FocusNode? focusNode;
 
   /// Gives what the server said about the password.
@@ -110,17 +116,16 @@ class _NewPasswordFieldsState extends State<NewPasswordFields> {
         controller: widget.controller,
         label: widget.label,
         isNew: true,
-        validator: (text) => checkPassword(text!) ?? widget.refused(),
+        validator: (text) => checkPassword(text!)?.call(context.texts) ?? widget.refused(),
         onChanged: widget.onChanged,
         focusNode: widget.focusNode,
         next: _againNode,
       ),
       PasswordField(
         controller: _again,
-        label: 'Repeat password',
+        label: context.texts.repeatPassword,
         isNew: true,
-        validator: (text) =>
-            text == widget.controller.text ? null : 'The passwords are not the same',
+        validator: (text) => text == widget.controller.text ? null : context.texts.passwordsDiffer,
         focusNode: _againNode,
         onSubmitted: widget.onSubmitted,
       ),

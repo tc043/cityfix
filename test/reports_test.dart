@@ -59,7 +59,7 @@ void main() {
       expect(find.text('Nothing has been reported yet.'), findsOneWidget);
       await other.reportProblem(longText, address: longText, photo: onePixel);
       final report = await other.reportProblem('Short', photo: onePixel);
-      await other.vote(report.id, on: true);
+      await (await server.join('Cleo')).vote(report.id, on: true);
       await harness.pull();
       await harness.scrollTo(find.textContaining('very deep hole'));
       expect(find.textContaining('very deep hole'), findsWidgets);
@@ -76,7 +76,7 @@ void main() {
     ) async {
       final semantics = tester.ensureSemantics();
       final harness = await Harness.start(tester, name: 'Ann');
-      await addReports(harness.session.client, 1);
+      await addReports(await harness.server.join('Ben'), 1);
       await harness.tap('Reports');
       final card = tester.getSemantics(find.text('Problem 1')).getSemanticsData();
       expect(card.label, startsWith('Pending'));
@@ -158,8 +158,8 @@ void main() {
       final reports = await addReports(ben, 5);
       await staff.setStatus(reports[0].id, ReportStatus.inProgress);
       await staff.setStatus(reports[1].id, ReportStatus.resolved);
-      await staff.setStatus(reports[2].id, ReportStatus.rejected);
-      await ben.vote(reports[3].id, on: true);
+      await staff.setStatus(reports[2].id, ReportStatus.rejected, note: 'No');
+      await staff.vote(reports[3].id, on: true);
       await harness.tap('Reports');
       expect(shown(tester), ['Problem 5', 'Problem 4', 'Problem 2', 'Problem 1']);
       await harness.tap(find.byTooltip('Sort'));
@@ -181,6 +181,8 @@ void main() {
       Future<void> change(String status) async {
         await harness.tap('Change status');
         await harness.tap(find.widgetWithText(MenuItemButton, status));
+        if (status == 'Rejected') await harness.type('Reason', 'Not our road');
+        await harness.tap('Save');
       }
 
       await harness.tap('Reports');
@@ -213,8 +215,9 @@ void main() {
       final harness = await Harness.start(tester, name: 'Ann');
       final ben = await harness.server.join('Ben');
       final reports = await addReports(ben, 2);
-      await ben.vote(reports[1].id, on: true);
-      await (await harness.server.join('Cleo')).vote(reports[0].id, on: true);
+      final cleo = await harness.server.join('Cleo');
+      await cleo.vote(reports[1].id, on: true);
+      await cleo.vote(reports[0].id, on: true);
       await harness.tap('Reports');
       await harness.tap(find.byTooltip('Sort'));
       await harness.tap(find.widgetWithText(CheckedPopupMenuItem<ReportSort>, 'Most votes first'));
@@ -230,13 +233,14 @@ void main() {
       final harness = await Harness.start(tester, name: 'Ann');
       final ben = await harness.server.join('Ben');
       final reports = await addReports(ben, 25);
-      await ben.vote(reports[0].id, on: true);
+      final cleo = await harness.server.join('Cleo');
+      await cleo.vote(reports[0].id, on: true);
       await harness.tap('Reports');
       await harness.tap(find.byTooltip('Sort'));
       await harness.tap(find.widgetWithText(CheckedPopupMenuItem<ReportSort>, 'Most votes first'));
       expect(shown(tester).first, 'Problem 1');
       harness.server.requests.clear();
-      await ben.vote(reports[0].id, on: false);
+      await cleo.vote(reports[0].id, on: false);
       await harness.scrollTo(find.text('Problem 2'));
       await tester.drag(find.byType(ReportList), const Offset(0, -600));
       await harness.settle();
@@ -247,7 +251,7 @@ void main() {
     testWidgets('shows staff the rejected reports of others', (tester) async {
       final harness = await Harness.start(tester, name: 'Mo', role: Role.moderator);
       final reports = await addReports(await harness.server.join('Ben'), 2);
-      await harness.session.client.setStatus(reports[0].id, ReportStatus.rejected);
+      await harness.session.client.setStatus(reports[0].id, ReportStatus.rejected, note: 'No');
       await harness.tap('Reports');
       await harness.tap(find.widgetWithText(ChoiceChip, 'Rejected'));
       expect(shown(tester), ['Problem 1']);
@@ -321,7 +325,7 @@ void main() {
       final mine = await addReports(harness.session.client, 2);
       await (await harness.server.join('Ben')).reportProblem('Not mine');
       final staff = await harness.server.join('Mo', role: Role.moderator);
-      await staff.setStatus(mine[0].id, ReportStatus.rejected);
+      await staff.setStatus(mine[0].id, ReportStatus.rejected, note: 'No');
       await harness.openPage(page);
       expect(find.text('About me'), findsOneWidget);
       expect(shown(tester), ['Problem 2', 'Problem 1']);
@@ -335,6 +339,8 @@ void main() {
       await harness.tap('Problem 1');
       await harness.tap('Change status');
       await harness.tap(find.widgetWithText(MenuItemButton, 'Rejected'));
+      await harness.type('Reason', 'Not our road');
+      await harness.tap('Save');
       await tester.pageBack();
       await harness.settle();
       expect(shown(tester), ['Problem 2', 'Problem 1']);
@@ -524,14 +530,18 @@ void main() {
       expect(find.text('1 vote'), findsOneWidget);
       expect(find.text('Comments (1)'), findsOneWidget);
 
-      // Nor does another status.
+      // Nor does another status, if the page has loaded again meanwhile.
       final status = server.late['/status'] = Completer();
       await harness.tap('Change status');
       await harness.tap(find.widgetWithText(MenuItemButton, 'Resolved'));
-      await harness.tap('1 vote');
+      await tester.tap(find.text('Save'));
+      await tester.pump();
+      await (await server.join('Cleo')).vote(report.id, on: true);
+      harness.read<ReportEvents>().changed();
+      await tester.pump(const Duration(seconds: 1));
       status.complete();
       await harness.settle();
-      expect(find.text('0 votes'), findsOneWidget);
+      expect(find.text('2 votes'), findsOneWidget);
       expect(find.widgetWithText(StatusChip, 'Resolved'), findsOneWidget);
     });
 
@@ -543,16 +553,17 @@ void main() {
       Future<void> setStatus(String status) async {
         await harness.tap('Change status');
         await harness.tap(find.widgetWithText(MenuItemButton, status));
+        await harness.tap('Save');
       }
 
-      // Nor does another status.
-      for (final (path, first, second, status) in [
-        ('/vote', vote, vote, 'Pending'),
-        ('/status', () => setStatus('In progress'), () => setStatus('Resolved'), 'Resolved'),
+      // Neither another vote nor another status.
+      for (final (second, votes, status) in [
+        (vote, '0 votes', 'Pending'),
+        (() => setStatus('Resolved'), '1 vote', 'Resolved'),
       ]) {
         await harness.openPage(ReportScreen(id: report.id));
-        final answer = server.late[path] = Completer();
-        await first();
+        final answer = server.late['/vote'] = Completer();
+        await vote();
         await tester.pageBack();
         await harness.settle();
         server.late.clear();
@@ -560,7 +571,7 @@ void main() {
         await second();
         answer.complete();
         await harness.settle();
-        expect(find.text('0 votes'), findsOneWidget);
+        expect(find.text(votes), findsOneWidget);
         expect(find.widgetWithText(StatusChip, status), findsOneWidget);
         await tester.pageBack();
         await harness.settle();
@@ -588,13 +599,45 @@ void main() {
       expect(shown(tester), ['Problem 1']);
     });
 
+    testWidgets('is not for the own report, whose button says so', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final harness = await Harness.start(tester, name: 'Ann');
+      final [report] = await addReports(harness.session.client, 1);
+      await (await harness.server.join('Ben')).vote(report.id, on: true);
+      await harness.tap('Reports');
+      const why = "You can't vote for your own report";
+      expect(
+        find.semantics.byPredicate((node) => node.tooltip == why).evaluate().single,
+        isSemantics(label: '1', isButton: true, hasToggledState: false, hasTapAction: true),
+      );
+      await harness.tap(find.byTooltip(why));
+      expect(find.widgetWithText(SnackBar, why), findsOneWidget);
+      expect(find.byType(ReportScreen), findsNothing);
+      expect(harness.server.requests['PUT /api/reports/${report.id}/vote'], 1);
+      expect(find.descendant(of: find.byTooltip(why), matching: find.text('1')), findsOneWidget);
+      semantics.dispose();
+    });
+
+    testWidgets('that the server refuses goes back, and says why', (tester) async {
+      final harness = await Harness.start(tester);
+      await addReports(await harness.server.join('Ben'), 1);
+      await harness.server.join('Ann', ago: const Duration(hours: 23));
+      await harness.type('Email', 'ann@example.org');
+      await harness.type('Password', 'password of Ann');
+      await harness.tap(find.widgetWithText(FilledButton, 'Log in'));
+      await harness.tap(find.text('Reports').last);
+      await harness.tap(find.byTooltip('Vote for this'));
+      expect(find.text('You can vote one day after you registered'), findsOneWidget);
+      expect(voteButton('0'), findsOneWidget);
+    });
+
     testWidgets('adds to those of others', (tester) async {
       final harness = await Harness.start(tester, name: 'Ann');
-      final ben = await harness.server.join('Ben');
-      final [report] = await addReports(ben, 1);
+      final [report] = await addReports(await harness.server.join('Ben'), 1);
       await harness.tap('Reports');
-      await ben.vote(report.id, on: true);
-      await (await harness.server.join('Cleo')).vote(report.id, on: true);
+      for (final name in ['Cleo', 'Dan']) {
+        await (await harness.server.join(name)).vote(report.id, on: true);
+      }
       await harness.tap(find.byTooltip('Vote for this'));
       expect(voteButton('3'), findsOneWidget);
     });
@@ -616,7 +659,7 @@ void main() {
       final report = await other.reportProblem(longText, address: longText, photo: onePixel);
       await harness.session.client.setStatus(report.id, ReportStatus.resolved);
       await harness.openPage(ReportScreen(id: report.id, report: report));
-      expect(find.textContaining('Resolved on'), findsOneWidget);
+      expect(find.textContaining('Resolved · '), findsOneWidget);
       server.offline = true;
       await harness.pull();
       expect(find.textContaining('may be out of date'), findsOneWidget);
@@ -629,7 +672,7 @@ void main() {
       final ben = await harness.server.join('Ben');
       final report = await ben.reportProblem(longText, address: 'Jalan Ampang', photo: onePixel);
       await harness.tap('Reports');
-      await ben.vote(report.id, on: true);
+      await (await harness.server.join('Cleo')).vote(report.id, on: true);
       await harness.tap(find.textContaining('very deep hole'));
       expect(find.text(longText.trim()), findsOneWidget);
       expect(find.text('Jalan Ampang'), findsOneWidget);
@@ -726,11 +769,9 @@ void main() {
       for (final status in ['In progress', 'Rejected', 'Pending', 'Resolved']) {
         await harness.tap('Change status');
         await harness.tap(find.widgetWithText(MenuItemButton, status));
+        if (status == 'Rejected') await harness.type('Reason', 'Not our road');
+        await harness.tap('Save');
         expect(find.widgetWithText(StatusChip, status), findsOneWidget);
-        expect(
-          find.textContaining('Resolved on'),
-          status == 'Resolved' ? findsOneWidget : findsNothing,
-        );
       }
       await tester.pageBack();
       await harness.settle();
@@ -738,7 +779,7 @@ void main() {
     });
 
     testWidgets('loses the buttons for staff when the user is none any more', (tester) async {
-      for (final tries in ['Change status', 'Delete comment']) {
+      for (final tries in ['Change status', 'Delete comment of Ben']) {
         final harness = await Harness.start(tester, name: 'Mo', role: Role.moderator);
         final ben = await harness.server.join('Ben');
         final [report] = await addReports(ben, 1);
@@ -748,14 +789,16 @@ void main() {
         if (tries == 'Change status') {
           await harness.tap(tries);
           await harness.tap(find.widgetWithText(MenuItemButton, 'Resolved'));
+          await harness.tap('Save');
         } else {
           await harness.tap(find.byTooltip(tries));
+          await harness.type('Reason', 'Spam');
           await harness.tap('Delete');
         }
         expect(find.textContaining("can't do that"), findsOneWidget);
         expect(find.text('Change status'), findsNothing);
         expect(find.byTooltip('Delete this report'), findsNothing);
-        expect(find.byTooltip('Delete comment'), findsNothing);
+        expect(find.byTooltip('Delete comment of Ben'), findsNothing);
       }
     });
 

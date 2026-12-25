@@ -1,3 +1,5 @@
+import 'package:cityfix_shared/cityfix_shared.dart';
+
 import 'errors.dart';
 
 /// Refuses what is done too often in [time]. All counts start again together, so it keeps no more
@@ -8,7 +10,7 @@ class Limiter {
   final Duration time;
 
   /// What to tell the user.
-  final String message;
+  final Words message;
   final DateTime Function() _now;
   final _counts = <String, int>{};
   late DateTime _start = _now();
@@ -42,11 +44,12 @@ class Limiter {
       wrong = error.statusCode < 500;
       rethrow;
     } finally {
-      if (!wrong) most.keys.forEach(_forget);
+      if (!wrong) most.keys.forEach(forget);
     }
   }
 
-  void _forget(String what) {
+  /// Counts [what] once less.
+  void forget(String what) {
     final count = _counts.remove(what) ?? 0;
     if (count > 1) _counts[what] = count - 1;
   }
