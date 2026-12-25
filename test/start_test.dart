@@ -223,8 +223,8 @@ void main() {
       expect(find.byType(EditProfileScreen), findsOneWidget);
       await back();
       expect(find.text('ann@example.org'), findsOneWidget);
-      expect(find.text('Pothole'), findsOneWidget);
       expect(find.textContaining('log in again'), findsNothing);
+      await harness.scrollTo(find.text('Pothole'));
     });
 
     testWidgets('by the server, no page says so any more after the login', (tester) async {

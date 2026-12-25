@@ -365,8 +365,236 @@ class EnglishAppTexts extends EnglishTexts implements AppTexts {
   // (end)
 
   // What keeps order: staff, flags, blocks and the rules.
+  @override
+  String get more => 'More';
+  @override
+  String get staff => 'Staff';
+  @override
+  String get reportToStaff => 'Report to staff';
+  @override
+  String get whatIsWrong => 'What is wrong with it?';
+  @override
+  String get reason => 'Reason';
+  @override
+  String get note => 'Note';
+  @override
+  String get everyoneReadsReason => 'Everyone who can see the report can read your reason.';
+  @override
+  String get everyoneReadsNote => 'You can add a note for everyone who can see the report.';
+  @override
+  String get authorReadsReason => 'Whoever wrote it will read your reason.';
+  @override
+  String changedBy(String name) => 'by $name';
+  @override
+  String get staffDeletedReport => 'The staff deleted your report:';
+  @override
+  String get staffDeletedComment => 'The staff deleted your comment:';
+  @override
+  String get newsAboutYours => 'There is news about what you wrote:';
+  @override
+  String staffSay(String note) => 'Staff: $note';
+  @override
+  String get reportedToStaff => 'Reported to staff';
+  @override
+  String toLookAt(int count) => count == 0 ? 'Nothing to look at' : '$count to look at';
+  @override
+  String get nothingToLookAt =>
+      'Nothing to look at. When somebody reports a post to the staff, you find it here.';
+  @override
+  String get commentOnReport => 'Comment on this report:';
+  @override
+  String flagReason(FlagReason reason) => switch (reason) {
+    FlagReason.spam => 'It is advertising or spam',
+    FlagReason.offensive => 'It insults or threatens somebody',
+    FlagReason.private => 'It shows something private',
+    FlagReason.wrong => 'It is not true, or in the wrong place',
+    FlagReason.other => 'Something else',
+  };
+  @override
+  String get yourNote => 'Your note';
+  @override
+  String get thanksForFlag => 'Thank you. The staff will look at it.';
+  @override
+  String get block => 'Block';
+  @override
+  String blockSomebody(String name) => 'Block $name';
+  @override
+  String askBlock(String name) => 'Block $name?';
+  @override
+  String get blockingMeans =>
+      'You will no longer see their reports and comments, nor get notices of them. They are not '
+      'told, and still see what you write. You can take this back in your profile.';
+  @override
+  String isBlocked(String name) => '$name is blocked';
+  @override
+  String get blockedPeople => 'Blocked people';
+  @override
+  String get nobodyBlocked =>
+      'You have blocked nobody. You can do that in the menu of a report or a comment.';
+  @override
+  String get unblock => 'Unblock';
+  @override
+  String isUnblocked(String name) => '$name is no longer blocked';
+  @override
+  String get deleteAccount => 'Delete account';
+  @override
+  String get deletesAllYouWrote =>
+      'This deletes your account and all that you wrote: your reports with their photos, votes '
+      'and comments, and what you wrote and voted for elsewhere.';
+  @override
+  String get staffWorkStays => 'What you did as one of the staff stays, without your name.';
+  @override
+  String waitingGoToo(int count) => count == 1
+      ? 'One report that is only on this phone goes too. It will not be sent.'
+      : '$count reports that are only on this phone go too. They will not be sent.';
+  @override
+  String get accountDeleted => 'Your account is deleted, with all that you wrote.';
+  @override
+  String get rules => 'Rules and privacy';
+  @override
+  String get registeringAccepts => 'By registering, you accept the rules.';
+  @override
+  List<({String title, List<String> text})> get rulesText => [
+    (
+      title: 'What belongs here',
+      text: [
+        'CityFix is for what is broken or dirty in public places, such as a hole in the road or a '
+            'full bin.',
+        'Please post no insults, threats, hate, nudity or advertising, nothing that you know is '
+            'untrue, and nothing against the law. Leave out what is private about others: names, '
+            'faces, number plates, phone numbers.',
+      ],
+    ),
+    (
+      title: 'What you can do about bad posts',
+      text: [
+        'When you open a report of somebody else, it has a menu with three dots, and so has each '
+            'comment of others. “$reportToStaff” tells the staff about it. They see the reason and '
+            'your note, but CityFix does not tell them who you are.',
+        'If you block somebody, their reports and comments are gone from your lists and your map, '
+            'and you get no notices of them. They are not told, and still see what you write. Staff '
+            "can't block anybody, and nobody can block staff.",
+      ],
+    ),
+    (
+      title: 'What the staff do',
+      text: [
+        'Whoever runs this server chooses the staff. Next to their names at comments, it says '
+            '“$staff”.',
+        'They can delete what others wrote, but have to give a reason, and the author is told.',
+        "Admins can also suspend people who break these rules. Whoever is suspended can't log in, "
+            'is told the reason when they try, and loses their votes. Admins can also delete all '
+            'that they wrote.',
+      ],
+    ),
+    (
+      title: 'What CityFix keeps about you',
+      text: [
+        'On the server: your name, email address and photo, when you registered and last used '
+            'CityFix, your reports, comments, votes and notices, whom you block, what you report to '
+            'the staff, and the reason if you are suspended. Your password itself is not kept, but '
+            'only what it takes to check it.',
+        'To stop abuse, the server also counts how often one network address registers, votes or '
+            'gets a password wrong. This is only in its memory, and not in a file.',
+        'If you allow it, CityFix uses the location of your device to put the pin of a report '
+            'there, and to start the map there. The server learns the place of the reports that you '
+            'send, and which part of the map you look at.',
+        'Before a photo is sent, CityFix takes out what the camera wrote into it, such as where and '
+            'when it was taken.',
+        'On this device: your login with your name and email address, your settings, and where the '
+            'device was found last. The app for phones and computers also keeps pictures of the map, '
+            'the reports that the list showed last, and those that wait to be sent.',
+      ],
+    ),
+    (
+      title: 'Who sees it',
+      text: [
+        'Anyone can register. Whoever has an account sees your name, your photo, your comments, '
+            'and your reports with their photo, place and time. They see how many votes a report '
+            'has, but not whose.',
+        'A report that was rejected is only shown to the staff and to whoever sent it. Your email '
+            'address is only shown to you and to admins.',
+        'Whoever has the address of a photo can see it without an account, but nobody can guess '
+            'that address.',
+        'Whoever runs this server can see all that is kept on it.',
+      ],
+    ),
+    (
+      title: 'What others learn',
+      text: [
+        'The pictures of the map come from OpenStreetMap. It learns your network address and which '
+            'part of the map you look at.',
+        'On a phone, a service of the phone finds the address of a place, often one of Google or '
+            'Apple. It learns that place.',
+        'In a browser, the font for some letters, such as Chinese ones and emoji, comes from '
+            'Google. It learns your network address.',
+        'CityFix sends nothing to anybody else, and shows no advertising.',
+      ],
+    ),
+    (
+      title: 'How to delete it',
+      text: [
+        'You can delete your own reports and comments on the page of the report.',
+        'To delete your account, log in, choose “$deleteAccount” in your profile, and enter your '
+            "password. It goes at once, with all that you wrote. This can't be undone. Only what you "
+            'did as one of the staff stays, without your name.',
+        "If you can't log in, ask whoever runs this server. Backups that they made before still "
+            'have what you deleted.',
+      ],
+    ),
+  ];
+  @override
+  String get questions => 'Questions';
+  @override
+  String get askTheOperator => 'This is how you reach whoever runs this server:';
+  @override
+  String get askWhoGaveAddress => 'Please ask whoever gave you the address of this server.';
+  @override
+  String get nothingWrong => 'Nothing wrong';
+  @override
+  String get nothingWrongQuestion => 'Is nothing wrong with this?';
+  @override
+  String get nothingWrongText =>
+      'It stays where it is, and what people have reported about it goes from this list.';
+  @override
+  String get aboutPerson => 'About this person';
+  @override
+  String about(String name) => 'About $name';
+  @override
+  String registeredOn(String date) => 'Registered on $date';
+  @override
+  String hasWritten(int reports, int comments) =>
+      '$reports ${reports == 1 ? 'report' : 'reports'}, '
+      '$comments ${comments == 1 ? 'comment' : 'comments'}';
+  @override
+  String get suspend => 'Suspend';
+  @override
+  String suspendQuestion(String name) => 'Suspend $name?';
+  @override
+  String get suspendText =>
+      "They are logged out everywhere and can't log in any more. When they try, they read your "
+      'reason. Their votes go, and what they have reported to the staff.';
+  @override
+  String get alsoDeleteAll => 'Also delete all that they wrote';
+  @override
+  String get letBackIn => 'Let them back in';
+  @override
+  String suspendedBecause(String reason) => 'Suspended: $reason';
+  @override
+  String get suspendedPeople => 'Suspended people';
+  @override
+  String get nobodySuspended => 'Nobody is suspended.';
   // (end)
 
   // Links, the map and versions that do not fit.
+  @override
+  String get copyLink => 'Copy link';
+  @override
+  String get linkCopied => 'Link copied';
+  @override
+  String nothingHereThatIs(Iterable<ReportStatus> statuses) =>
+      'Nothing here is ${statuses.map((one) => status(one).toLowerCase()).join(' or ')}.';
+  @override
+  String get loadNewVersion => 'Load the new version';
   // (end)
 }

@@ -821,9 +821,13 @@ void main() {
             Future<void> look() async {
               expectReadable(tester);
               await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
-              // Where a page scrolls, this complains about what is half out of sight.
+              // Where a page scrolls, this complains about what is half out of sight. So none does here.
               if (size.width == 1280) {
+                tester.view.physicalSize = const Size(1280, 1600);
+                await tester.pump();
                 await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+                tester.view.physicalSize = size;
+                await tester.pump();
               }
             }
 

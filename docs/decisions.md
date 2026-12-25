@@ -237,3 +237,30 @@ The app follows the phone until the user chooses, and is in English on a phone i
 
 It costs: whoever translates has to edit Dart. A browser also loads what Flutter itself says in all of its
 languages, not only in ours: 83 kB, compressed.
+
+## D-24. In browsers, reports and tabs have an address
+
+One can send others the link to a report, `https://SERVER/#/report/ID`, reload the page, and go back with the
+browser. The server never sees what is behind the `#`, so it needs to know nothing about the pages. Flutter's
+own `Navigator` does it, with the addresses in `lib/screens/addresses.dart`.
+
+- **Not a package such as `go_router`:** it makes the pages from the address. Here, pages without an address
+  have to stay as they are too: a form that is not sent, and what is below the login after a session ended.
+- **Not on phones:** there, a link opens the browser. For the app to open it (App Links on Android, Universal
+  Links on iPhones), a website has to name the app. That takes a domain that somebody owns, and there is none.
+
+It costs: a link needs a server that also hands out the app for browsers. Flutter keeps all pages in one entry
+of the browser's history, so after Back there is usually no Forward.
+
+## D-25. The rules and the privacy text are in the app
+
+They are among the other texts, in each language, and the same for every server. Only the contact comes from
+the server. So they are there without a network and before the login, and belong to what this version of the
+app does: whoever changes what is kept, or who sees it, changes the text in the same commit. Each sentence is
+short and says only what the code does.
+
+- **Not a text from the server:** each one would have to write it, in both languages, and nobody would notice
+  when it is no longer true.
+
+It costs: a city can't add rules of its own without building the app itself. A new text only reaches people
+with a new version of the app. It is not legal advice, and whoever runs a server is responsible for it.

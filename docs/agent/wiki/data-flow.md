@@ -46,6 +46,8 @@ status: draft
   removes it on the server too.
 - A report waits for the user who wrote it and the server it was meant for. While somebody else is logged in,
   nobody sees or sends it.
+- When the user deletes the account, what waits goes too, or whoever registers with that email later would send
+  it. When the user is suspended, it stays on the phone, and is sent once they can log in again.
 - If the server refuses a new report, the form says why, and nothing is kept. If it refuses one that waited,
   the report stays on the phone with the reason, until the user removes it.
 - The app opens with the account that [`Session`](../../../lib/data/session.dart) keeps, and shows the first
@@ -56,7 +58,8 @@ status: draft
 
 ## Back to the phone
 
-- A list asks for page after page, and `next` says where the last one ended. The map asks for what is in view.
+- A list asks for page after page, and `next` says where the last one ended. The map asks for the chosen
+  statuses in view.
 - When somebody else gives the report a new status, comments on it or removes it, the server writes a notice for
   its author in the same step. [`Notices`](../../../lib/data/notices.dart) asks for them every minute while the
   app is open. With news, or when the network is back, it tells `ReportEvents`, and the lists load again.

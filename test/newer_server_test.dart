@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:cityfix/screens/notices_screen.dart';
 import 'package:cityfix/widgets/status_chip.dart';
 import 'package:cityfix/widgets/status_mark.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -7,9 +8,11 @@ import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 
 import 'support/harness.dart';
+import 'support/reports.dart';
 import 'support/rows.dart';
 
-/// A server that says "assigned" for a status, which this version does not know.
+/// A server that says "assigned" for a status and "merged" for a notice, which this version does not
+/// know.
 class _NewerServer extends TestServer {
   late final http.Client _client = _NewerClient(super.httpClient);
 
@@ -24,8 +27,19 @@ class _NewerClient extends http.BaseClient {
 
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    // Whoever asks for those in progress does not get the assigned ones.
+    if (request.url.queryParameters case {'status': final String asked}) {
+      final others = asked.split(',').where((status) => status != 'in_progress').join(',');
+      final url = request.url.replace(
+        queryParameters: {...request.url.queryParameters, 'status': others},
+      );
+      request = http.Request(request.method, url)..headers.addAll(request.headers);
+    }
     final answer = await http.Response.fromStream(await _inner.send(request));
-    final body = utf8.decode(answer.bodyBytes).replaceAll('"in_progress"', '"assigned"');
+    final body = utf8
+        .decode(answer.bodyBytes)
+        .replaceAll('"in_progress"', '"assigned"')
+        .replaceAll('"reportRemoved"', '"merged"');
     return http.StreamedResponse(Stream.value(utf8.encode(body)), answer.statusCode);
   }
 }
@@ -63,11 +77,14 @@ void main() {
     });
     isFine();
 
-    // It is on the map, and the legend says what the sign means.
+    // It is on the map once nothing is left out, and the legend says what the sign means.
     await tester.tap(find.byIcon(Icons.map));
     await app.settle();
     await tester.pump(const Duration(milliseconds: 400));
     await app.settle();
+    expect(find.bySemanticsLabel('Report, Pending'), findsOneWidget);
+    expect(find.text('Other'), findsNothing);
+    await app.tap('Resolved');
     expect(find.bySemanticsLabel('Report, Other'), findsNWidgets(2));
     expect(find.text('Other'), findsOneWidget);
     isFine();
@@ -86,8 +103,20 @@ void main() {
     expect(find.widgetWithText(MenuItemButton, 'Other'), findsNothing);
     isFine();
     await app.tap(find.widgetWithText(MenuItemButton, 'Resolved'));
+    await app.tap('Save');
     expect(find.widgetWithText(StatusChip, 'Resolved'), findsOneWidget);
     expect((await app.session.client.report(id)).status, ReportStatus.resolved);
+  });
+
+  testWidgets('a notice that this version does not know shows what it says', (tester) async {
+    final app = await Harness.start(tester, name: 'Ann', server: _NewerServer());
+    final report = await app.session.client.reportProblem('Hole');
+    final staff = await app.server.join('Mo', role: Role.moderator);
+    await staff.removeReport(report.id, reason: 'See the other one');
+    await app.openPage(const NoticesScreen());
+    expect(find.text('There is news about what you wrote:'), findsOneWidget);
+    expect(find.text('“Hole”'), findsOneWidget);
+    expect(find.text('Staff: See the other one'), findsOneWidget);
   });
 
   testWidgets('it is not there if no report has it', (tester) async {

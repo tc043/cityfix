@@ -123,6 +123,15 @@ class Session extends Notifier {
     return _save();
   }
 
+  /// Deletes the account with all that the user wrote, and logs out. If the server says no or can't be
+  /// reached, this throws, and the user stays logged in.
+  Future<void> removeAccount(String password) async {
+    final client = this.client;
+    await client.removeAccount(password);
+    // Meanwhile, somebody else may have logged in.
+    if (identical(client, this.client)) await logout();
+  }
+
   /// Asks the server for the account, in case it changed there.
   Future<void> refresh() async {
     final before = _account;

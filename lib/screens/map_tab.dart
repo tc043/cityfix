@@ -22,7 +22,7 @@ import 'report_screen.dart';
 
 typedef _Area = ({double south, double west, double north, double east});
 
-/// Every report on a map.
+/// The reports on a map, at first those that are still open.
 class MapTab extends StatefulWidget {
   const MapTab({super.key});
 
@@ -33,8 +33,12 @@ class MapTab extends StatefulWidget {
 class _MapTabState extends State<MapTab> {
   static const _maxZoom = 18;
   static const _pinSize = 48.0;
+  static const _padding = EdgeInsets.all(12);
 
-  /// Malaysia, where the map starts if the phone was never found.
+  /// The statuses to choose from. Rejected reports are not on the map.
+  static const _statuses = {ReportStatus.pending, ReportStatus.inProgress, ReportStatus.resolved};
+
+  /// Malaysia, where the map starts if the phone was never found and the server is for no area.
   static final _country = LatLngBounds(const LatLng(0.8, 99.6), const LatLng(7.4, 119.3));
 
   /// The server gives no more than this.
@@ -50,6 +54,8 @@ class _MapTabState extends State<MapTab> {
   final _map = MapController();
   Timer? _wait;
 
+  /// The statuses that the user doesn't want to see.
+  final _hidden = {ReportStatus.resolved};
   List<ReportPin>? _pins;
   List<PinGroup> _groups = const [];
   int? _groupedAt;
@@ -85,7 +91,36 @@ class _MapTabState extends State<MapTab> {
     if (!mounted) return;
     // If the phone knows its place at once, this asks only for the pins there.
     _loadSoon();
+    if (context.read<Settings>().lastPlace == null) _showArea();
     _locate(asked: false);
+  }
+
+  /// Goes to the area that the server is for, if it has one.
+  Future<void> _showArea() async {
+    final Area? area;
+    try {
+      area = (await context.read<Session>().client.about()).area;
+    } on Exception {
+      // Nobody asked.
+      return;
+    }
+    if (area == null || !mounted || _touched || _me != null) return;
+    final Area(:south, :west, :north, :east) = area;
+    _map.fitCamera(
+      CameraFit.coordinates(
+        // It may lie across the date line.
+        coordinates: [LatLng(south, west), LatLng(north, west <= east ? east : east + 360)],
+        padding: _padding,
+      ),
+    );
+  }
+
+  void _show(ReportStatus status, {required bool on}) {
+    setState(() {
+      on ? _hidden.remove(status) : _hidden.add(status);
+      _group();
+    });
+    _load();
   }
 
   void _moved(MapEvent event) {
@@ -139,6 +174,8 @@ class _MapTabState extends State<MapTab> {
         west: area.west,
         north: area.north,
         east: area.east,
+        // With all of them on, also one that this version does not know.
+        status: _hidden.isEmpty ? null : _statuses.difference(_hidden),
       );
       if (!mounted || asked != _asked) return;
       setState(() {
@@ -161,7 +198,9 @@ class _MapTabState extends State<MapTab> {
   void _group() {
     final zoom = _map.camera.zoom.floor();
     _groupedAt = zoom;
-    _groups = groupPins(_pins ?? const [], zoom: zoom, size: _pinSize);
+    // Until the server has answered, there may be some that the user has just turned off.
+    final pins = [...?_pins?.where((pin) => !_hidden.contains(pin.status))];
+    _groups = groupPins(pins, zoom: zoom, size: _pinSize);
   }
 
   Future<void> _locate({required bool asked}) async {
@@ -210,12 +249,7 @@ class _MapTabState extends State<MapTab> {
     }
     final report = await showPinCard(context, group.pins);
     if (report == null || !mounted) return;
-    await Navigator.push(
-      context,
-      MaterialPageRoute<void>(
-        builder: (_) => ReportScreen(id: report.id, report: report),
-      ),
-    );
+    await Navigator.push(context, ReportScreen.route(report.id, report: report));
   }
 
   @override
@@ -236,7 +270,7 @@ class _MapTabState extends State<MapTab> {
                       initialCenter: lastPlace ?? _country.center,
                       initialZoom: lastPlace == null ? 5 : 14,
                       initialCameraFit: lastPlace == null
-                          ? CameraFit.bounds(bounds: _country, padding: const EdgeInsets.all(12))
+                          ? CameraFit.bounds(bounds: _country, padding: _padding)
                           : null,
                       minZoom: 3,
                       maxZoom: _maxZoom.toDouble(),
@@ -304,7 +338,11 @@ class _MapTabState extends State<MapTab> {
               ],
             ),
           ),
-          _Legend(hasOther: _pins?.any((pin) => pin.status == ReportStatus.other) ?? false),
+          _Filters(
+            shown: _statuses.difference(_hidden),
+            hasOther: _pins?.any((pin) => pin.status == ReportStatus.other) ?? false,
+            onChanged: _show,
+          ),
         ],
       ),
     );
@@ -314,7 +352,13 @@ class _MapTabState extends State<MapTab> {
   Widget? _news() {
     if (_error case final error?) return ProblemLine(error, onRetry: _loading ? null : _load);
     final count = _pins?.length;
-    if (count == 0 && !_loading) return _Note(context.texts.nothingReportedHere);
+    if (count == 0 && !_loading) {
+      return _Note(
+        _hidden.isEmpty
+            ? context.texts.nothingReportedHere
+            : context.texts.nothingHereThatIs(_statuses.difference(_hidden)),
+      );
+    }
     if (count == _maxPins) return _Note(context.texts.onlyNewestOnMap(_maxPins));
     return null;
   }
@@ -433,35 +477,45 @@ class _Note extends StatelessWidget {
   );
 }
 
-/// What the signs mean. Rejected reports are not on the map.
-class _Legend extends StatelessWidget {
-  const _Legend({required this.hasOther});
+/// Which reports are on the map, and what the signs there mean.
+class _Filters extends StatelessWidget {
+  const _Filters({required this.shown, required this.hasOther, required this.onChanged});
+
+  final Set<ReportStatus> shown;
 
   /// Whether there is a pin with a status that this version does not know.
   final bool hasOther;
+  final void Function(ReportStatus status, {required bool on}) onChanged;
 
   @override
-  Widget build(BuildContext context) {
-    final style = Theme.of(context).textTheme.bodySmall;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      child: Wrap(
-        alignment: WrapAlignment.center,
-        spacing: 16,
-        runSpacing: 4,
-        children: [
-          for (final status in ReportStatus.values)
-            if (status != ReportStatus.rejected && (status != ReportStatus.other || hasOther))
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                spacing: 6,
-                children: [
-                  StatusMark(status, size: 18),
-                  Text(context.texts.status(status), style: style),
-                ],
-              ),
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 8),
+    child: Wrap(
+      alignment: WrapAlignment.center,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 8,
+      runSpacing: 4,
+      children: [
+        for (final status in _MapTabState._statuses)
+          if (shown.contains(status) case final isOn)
+            FilterChip(
+              avatar: Opacity(opacity: isOn ? 1 : 0.4, child: StatusMark(status)),
+              // So that all fit next to each other on a small phone.
+              labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+              label: Text(context.texts.status(status)),
+              // It would cover the sign.
+              showCheckmark: false,
+              selected: isOn,
+              onSelected: (on) {
+                // One stays on, or there would be nothing to see.
+                if (on || shown.length > 1) onChanged(status, on: on);
+              },
+            ),
+        if (hasOther) ...[
+          const StatusMark(ReportStatus.other),
+          Text(context.texts.status(ReportStatus.other)),
         ],
-      ),
-    );
-  }
+      ],
+    ),
+  );
 }

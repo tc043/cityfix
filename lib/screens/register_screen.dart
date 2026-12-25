@@ -8,6 +8,7 @@ import '../texts/texts.dart';
 import '../widgets/forms.dart';
 import '../widgets/password_field.dart';
 import '../widgets/photo_field.dart';
+import 'rules_screen.dart';
 
 /// Makes an account.
 class RegisterScreen extends StatefulWidget {
@@ -63,6 +64,8 @@ class _RegisterScreenState extends State<RegisterScreen> with FormSender {
     }
   });
 
+  void _showRules() => Navigator.pushNamed(context, RulesScreen.address);
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: Text(context.texts.register)),
@@ -101,6 +104,14 @@ class _RegisterScreenState extends State<RegisterScreen> with FormSender {
           refused: () => refused('password'),
           onChanged: (_) => changed('password'),
           onSubmitted: _register,
+        ),
+        Wrap(
+          alignment: WrapAlignment.center,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text(context.texts.registeringAccepts),
+            TextButton(onPressed: _showRules, child: Text(context.texts.rules)),
+          ],
         ),
         if (problem case final problem?) FormProblem(problem),
         SubmitButton(context.texts.register, busy: busy, onPressed: _register),

@@ -375,8 +375,247 @@ class MalayAppTexts extends MalayTexts implements AppTexts {
   // (end)
 
   // What keeps order: staff, flags, blocks and the rules.
+  @override
+  String get more => 'Lagi';
+  @override
+  String get staff => 'Kakitangan';
+  @override
+  String get reportToStaff => 'Adukan kepada kakitangan';
+  @override
+  String get whatIsWrong => 'Apakah yang tidak kena?';
+  @override
+  String get reason => 'Sebab';
+  @override
+  String get note => 'Catatan';
+  @override
+  String get everyoneReadsReason =>
+      'Semua orang yang dapat melihat laporan ini boleh membaca sebab anda.';
+  @override
+  String get everyoneReadsNote =>
+      'Anda boleh menambah catatan untuk semua orang yang dapat melihat laporan ini.';
+  @override
+  String get authorReadsReason => 'Penulisnya akan membaca sebab anda.';
+  @override
+  String changedBy(String name) => 'oleh $name';
+  @override
+  String get staffDeletedReport => 'Kakitangan telah memadam laporan anda:';
+  @override
+  String get staffDeletedComment => 'Kakitangan telah memadam komen anda:';
+  @override
+  String get newsAboutYours => 'Ada perkembangan tentang apa yang anda tulis:';
+  @override
+  String staffSay(String note) => 'Kakitangan: $note';
+  @override
+  String get reportedToStaff => 'Aduan pengguna';
+  @override
+  String toLookAt(int count) => count == 0 ? 'Tiada yang perlu disemak' : '$count perlu disemak';
+  @override
+  String get nothingToLookAt =>
+      'Tiada yang perlu disemak. Apabila seseorang membuat aduan kepada kakitangan, aduan itu '
+      'akan muncul di sini.';
+  @override
+  String get commentOnReport => 'Komen pada laporan ini:';
+  @override
+  String flagReason(FlagReason reason) => switch (reason) {
+    FlagReason.spam => 'Iklan atau spam',
+    FlagReason.offensive => 'Menghina atau mengancam seseorang',
+    FlagReason.private => 'Mendedahkan perkara peribadi',
+    FlagReason.wrong => 'Tidak benar, atau di tempat yang salah',
+    FlagReason.other => 'Sebab lain',
+  };
+  @override
+  String get yourNote => 'Keterangan';
+  @override
+  String get thanksForFlag => 'Terima kasih. Kakitangan akan menyemaknya.';
+  @override
+  String get block => 'Sekat';
+  @override
+  String blockSomebody(String name) => 'Sekat $name';
+  @override
+  String askBlock(String name) => 'Sekat $name?';
+  @override
+  String get blockingMeans =>
+      'Anda tidak akan melihat laporan dan komen orang ini lagi, dan tidak akan menerima makluman '
+      'tentangnya. Orang ini tidak diberitahu, dan masih boleh melihat apa yang anda tulis. Anda '
+      'boleh membatalkan sekatan ini dalam profil anda.';
+  @override
+  String isBlocked(String name) => '$name sudah disekat';
+  @override
+  String get blockedPeople => 'Orang yang disekat';
+  @override
+  String get nobodyBlocked =>
+      'Anda tidak menyekat sesiapa. Anda boleh berbuat demikian dalam menu laporan atau komen.';
+  @override
+  String get unblock => 'Nyahsekat';
+  @override
+  String isUnblocked(String name) => '$name tidak lagi disekat';
+  @override
+  String get deleteAccount => 'Padam akaun';
+  @override
+  String get deletesAllYouWrote =>
+      'Akaun anda akan dipadam bersama semua yang anda tulis: laporan anda dengan foto, undian '
+      'dan komennya, serta komen dan undian anda pada laporan lain.';
+  @override
+  String get staffWorkStays =>
+      'Apa yang anda lakukan sebagai kakitangan akan kekal, tanpa nama anda.';
+  @override
+  String waitingGoToo(int count) =>
+      '$count laporan yang hanya ada dalam telefon ini juga akan dipadam. Laporan itu tidak akan '
+      'dihantar.';
+  @override
+  String get accountDeleted => 'Akaun anda sudah dipadam, bersama semua yang anda tulis.';
+  @override
+  String get rules => 'Peraturan dan privasi';
+  @override
+  String get registeringAccepts => 'Dengan mendaftar, anda menerima peraturan CityFix.';
+  @override
+  List<({String title, List<String> text})> get rulesText => [
+    (
+      title: 'Apa yang sesuai di sini',
+      text: [
+        'CityFix adalah untuk perkara yang rosak atau kotor di tempat awam, seperti lubang di '
+            'jalan atau tong sampah yang penuh.',
+        'Jangan hantar penghinaan, ancaman, kebencian, kelucahan, iklan, perkara yang anda tahu '
+            'tidak benar atau perkara yang melanggar undang-undang. Jangan dedahkan perkara '
+            'peribadi orang lain: nama, wajah, nombor plat dan nombor telefon.',
+      ],
+    ),
+    (
+      title: 'Jika anda ternampak sesuatu yang tidak patut',
+      text: [
+        'Apabila anda membuka laporan orang lain, laporan itu mempunyai menu dengan tiga titik, '
+            'begitu juga setiap komen orang lain. “$reportToStaff” memberitahu kakitangan '
+            'tentangnya. Mereka melihat sebab dan keterangan anda, tetapi CityFix tidak '
+            'memberitahu mereka siapa anda.',
+        'Jika anda menyekat seseorang, laporan dan komennya hilang daripada senarai dan peta anda, '
+            'dan anda tidak menerima makluman tentangnya. Orang itu tidak diberitahu, dan masih '
+            'boleh melihat apa yang anda tulis. Kakitangan tidak boleh menyekat sesiapa, dan tiada '
+            'sesiapa boleh menyekat kakitangan.',
+      ],
+    ),
+    (
+      title: 'Apa yang dilakukan oleh kakitangan',
+      text: [
+        'Pengendali pelayan ini memilih kakitangan. Di sebelah nama mereka pada komen, tertulis '
+            '“$staff”.',
+        'Mereka boleh memadam apa yang ditulis oleh orang lain, tetapi mesti memberikan sebab, dan '
+            'penulisnya diberitahu.',
+        'Pentadbir juga boleh menggantung orang yang melanggar peraturan ini. Orang yang digantung '
+            'tidak boleh log masuk, diberitahu sebabnya apabila cuba log masuk, dan kehilangan '
+            'undiannya. Pentadbir juga boleh memadam semua yang ditulis oleh orang itu.',
+      ],
+    ),
+    (
+      title: 'Apa yang disimpan oleh CityFix tentang anda',
+      text: [
+        'Pada pelayan: nama, alamat e-mel dan foto anda, masa anda mendaftar dan kali terakhir '
+            'anda menggunakan CityFix, laporan, komen, undian dan makluman anda, siapa yang anda '
+            'sekat, apa yang anda adukan kepada kakitangan, dan sebabnya jika anda digantung. Kata '
+            'laluan anda sendiri tidak disimpan, hanya apa yang perlu untuk menyemaknya.',
+        'Untuk mencegah penyalahgunaan, pelayan juga mengira berapa kali satu alamat rangkaian '
+            'mendaftar, mengundi atau memberikan kata laluan yang salah. Kiraan ini hanya ada dalam '
+            'memori pelayan, dan bukan dalam fail.',
+        'Jika anda membenarkannya, CityFix menggunakan lokasi peranti anda untuk meletakkan pin '
+            'laporan dan memulakan peta di situ. Pelayan mengetahui tempat laporan yang anda '
+            'hantar, dan bahagian peta yang anda lihat.',
+        'Sebelum foto dihantar, CityFix membuang maklumat yang ditulis oleh kamera di dalamnya, '
+            'seperti tempat dan masa foto itu diambil.',
+        'Pada peranti ini: log masuk anda dengan nama dan alamat e-mel anda, tetapan anda, dan '
+            'lokasi terakhir peranti ini. Aplikasi untuk telefon dan komputer juga menyimpan gambar '
+            'peta, laporan terakhir yang ditunjukkan dalam senarai, dan laporan yang menunggu untuk '
+            'dihantar.',
+      ],
+    ),
+    (
+      title: 'Siapa yang boleh melihatnya',
+      text: [
+        'Sesiapa sahaja boleh mendaftar. Orang yang mempunyai akaun boleh melihat nama, foto dan '
+            'komen anda, serta laporan anda dengan foto, tempat dan masanya. Mereka boleh melihat '
+            'jumlah undian sesuatu laporan, tetapi bukan siapa yang mengundi.',
+        'Laporan yang ditolak hanya ditunjukkan kepada kakitangan dan orang yang menghantarnya. '
+            'Alamat e-mel anda hanya ditunjukkan kepada anda dan pentadbir.',
+        'Sesiapa yang mempunyai alamat sesuatu foto boleh melihatnya tanpa akaun, tetapi tiada '
+            'sesiapa boleh meneka alamat itu.',
+        'Pengendali pelayan ini boleh melihat semua yang disimpan di dalamnya.',
+      ],
+    ),
+    (
+      title: 'Apa yang diketahui oleh pihak lain',
+      text: [
+        'Gambar peta datang daripada OpenStreetMap. OpenStreetMap mengetahui alamat rangkaian anda '
+            'dan bahagian peta yang anda lihat.',
+        'Pada telefon, perkhidmatan telefon itu mencari alamat sesuatu tempat, selalunya '
+            'perkhidmatan Google atau Apple. Perkhidmatan itu mengetahui tempat tersebut.',
+        'Dalam pelayar web, fon untuk sesetengah huruf, seperti huruf Cina dan emoji, datang '
+            'daripada Google. Google mengetahui alamat rangkaian anda.',
+        'CityFix tidak menghantar apa-apa kepada pihak lain, dan tidak menunjukkan iklan.',
+      ],
+    ),
+    (
+      title: 'Cara memadamnya',
+      text: [
+        'Anda boleh memadam laporan dan komen anda sendiri pada halaman laporan itu.',
+        'Untuk memadam akaun anda, log masuk, pilih “$deleteAccount” dalam profil anda, dan '
+            'masukkan kata laluan anda. Akaun itu dipadam serta-merta bersama semua yang anda '
+            'tulis. Tindakan ini tidak boleh dibuat asal. Hanya apa yang anda lakukan sebagai '
+            'kakitangan akan kekal, tanpa nama anda.',
+        'Jika anda tidak dapat log masuk, sila tanya pengendali pelayan ini. Sandaran yang dibuat '
+            'sebelum itu masih mempunyai apa yang anda padam.',
+      ],
+    ),
+  ];
+  @override
+  String get questions => 'Pertanyaan';
+  @override
+  String get askTheOperator => 'Begini cara menghubungi pengendali pelayan ini:';
+  @override
+  String get askWhoGaveAddress =>
+      'Sila tanya orang yang memberikan alamat pelayan ini kepada anda.';
+  @override
+  String get nothingWrong => 'Tiada masalah';
+  @override
+  String get nothingWrongQuestion => 'Tiada masalah dengan ini?';
+  @override
+  String get nothingWrongText =>
+      'Ini akan dikekalkan, dan aduan tentangnya akan dibuang daripada senarai ini.';
+  @override
+  String get aboutPerson => 'Tentang orang ini';
+  @override
+  String about(String name) => 'Tentang $name';
+  @override
+  String registeredOn(String date) => 'Mendaftar pada $date';
+  @override
+  String hasWritten(int reports, int comments) => '$reports laporan, $comments komen';
+  @override
+  String get suspend => 'Gantung';
+  @override
+  String suspendQuestion(String name) => 'Gantung $name?';
+  @override
+  String get suspendText =>
+      'Orang ini akan dilog keluar daripada semua peranti dan tidak boleh log masuk lagi. '
+      'Apabila mencuba, orang ini akan membaca sebab anda. Undian dan aduannya kepada '
+      'kakitangan akan dibuang.';
+  @override
+  String get alsoDeleteAll => 'Padam juga semua yang ditulis oleh orang ini';
+  @override
+  String get letBackIn => 'Benarkan masuk semula';
+  @override
+  String suspendedBecause(String reason) => 'Digantung: $reason';
+  @override
+  String get suspendedPeople => 'Orang digantung';
+  @override
+  String get nobodySuspended => 'Tiada sesiapa yang digantung.';
   // (end)
 
   // Links, the map and versions that do not fit.
+  @override
+  String get copyLink => 'Salin pautan';
+  @override
+  String get linkCopied => 'Pautan sudah disalin';
+  @override
+  String nothingHereThatIs(Iterable<ReportStatus> statuses) =>
+      'Tiada laporan di sini dengan status ${statuses.map((one) => '“${status(one)}”').join(' atau ')}.';
+  @override
+  String get loadNewVersion => 'Muatkan versi baharu';
   // (end)
 }

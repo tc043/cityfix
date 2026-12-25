@@ -173,7 +173,7 @@ void main() {
     await app.tap(tab('Profile'));
     await app.session.client.reportProblem('From another phone');
     await app.tap(button);
-    expect(find.text('From another phone'), findsOneWidget);
+    await app.scrollTo(find.text('From another phone'));
     await app.tap('Notices');
     await ben.addComment(report.id, 'It is worse now');
     await app.tap(button);
@@ -247,6 +247,7 @@ void main() {
     requests.clear();
     await app.tap('Change status');
     await app.tap(find.widgetWithText(MenuItemButton, 'Resolved'));
+    await app.tap('Save');
     expect(requests.keys.skip(1), unorderedEquals(['GET /api/stats', 'GET /api/pins']));
     await tester.pageBack();
     await app.settle();

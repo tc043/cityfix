@@ -32,11 +32,14 @@ It makes the file if there is none. Below, `cityfix_server` is this program.
 | `--data FILE`, before the command, or `CITYFIX_DATA` | The SQLite file. `cityfix.db` in this folder by default |
 | `serve --port 8080`, or `PORT` | The port |
 | `serve --host 127.0.0.1` | Answers only this computer. All networks by default |
-| `serve --web FOLDER` | Also hands out the app for browsers: `build/web`, once it is [built](../README.md#try-it) |
+| `serve --web FOLDER` | Also hands out the app for browsers: `build/web`, once it is [built](../README.md#try-it). Without it, the link to a report leads nowhere |
 | `serve --backups FOLDER` | Makes a backup in this folder each day. [See below](#look-after-it) |
 | `serve --behind-proxy` | Believes the proxy in front who asks. See below |
-| `serve --area 2.9,101.5,3.3,101.9`, or `CITYFIX_AREA` | Takes only reports in this area: its south, west, north and east side in degrees. The whole world by default |
+| `serve --area 2.9,101.5,3.3,101.9`, or `CITYFIX_AREA` | Takes only reports in this area: its south, west, north and east side in degrees. The map starts there. The whole world by default |
 | `serve --contact help@example.org`, or `CITYFIX_CONTACT` | How people reach you, in your words. Everyone can read it, and whoever is suspended is told |
+
+The app shows the same rules and privacy text for every server, with your contact below it. That text is not
+legal advice: you are responsible for the rules of your server, and for what the law wants you to say there.
 
 The file has the emails and the password hashes of all users, so the server makes it, and each backup, so
 that only its own user can read them. On Windows, the folder has to keep others out. Anyone can register,
@@ -82,6 +85,7 @@ docker compose up -d                                                    # the fi
 docker compose exec cityfix cityfix_server role ann@example.org admin    # once Ann has registered in the app
 ```
 
+- `CITYFIX_AREA` and `CITYFIX_CONTACT` from the table above belong into `.env` too.
 - With `DOMAIN=localhost`, you can try it on your own computer. The browser warns, since nobody but Caddy has signed
   the certificate.
 - `docker compose exec cityfix cityfix_server` is `cityfix_server --data FILE` for everything in
