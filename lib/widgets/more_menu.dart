@@ -25,7 +25,7 @@ class MoreMenu extends StatelessWidget {
     final author = comment?.author ?? report.author;
     final isStaff = context.select((Session session) => session.account?.role.isStaff ?? false);
     return PopupMenuButton<VoidCallback>(
-      tooltip: context.texts.more,
+      tooltip: comment == null ? context.texts.more : context.texts.moreAboutComment(author.name),
       onSelected: (action) => action(),
       itemBuilder: (_) => [
         PopupMenuItem(

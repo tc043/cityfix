@@ -148,6 +148,12 @@ class _FlaggedCard extends StatelessWidget {
     final theme = Theme.of(context);
     final gray = TextStyle(color: theme.colorScheme.onSurfaceVariant);
     final author = comment?.author ?? report.author;
+    Text label(String button) => Text(
+      button,
+      semanticsLabel: comment == null
+          ? context.texts.atReport(button, author.name)
+          : context.texts.atComment(button, author.name),
+    );
     return Card(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
@@ -199,18 +205,18 @@ class _FlaggedCard extends StatelessWidget {
             Wrap(
               spacing: 8,
               children: [
-                TextButton(onPressed: onDismiss, child: Text(context.texts.nothingWrong)),
+                TextButton(onPressed: onDismiss, child: label(context.texts.nothingWrong)),
                 TextButton(
                   onPressed: () => Navigator.push(
                     context,
                     ReportScreen.route(report.id, report: report, atComments: comment != null),
                   ),
-                  child: Text(context.texts.openReport),
+                  child: label(context.texts.openReport),
                 ),
                 TextButton(
                   onPressed: onDelete,
                   style: TextButton.styleFrom(foregroundColor: theme.colorScheme.error),
-                  child: Text(context.texts.delete),
+                  child: label(context.texts.delete),
                 ),
               ],
             ),

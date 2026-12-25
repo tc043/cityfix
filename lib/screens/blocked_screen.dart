@@ -101,7 +101,10 @@ class _BlockedScreenState extends State<BlockedScreen> {
     title: Text(person.name, maxLines: 3, overflow: TextOverflow.ellipsis),
     trailing: TextButton(
       onPressed: _leaving.contains(person.id) ? null : () => _unblock(person),
-      child: Text(context.texts.unblock),
+      child: Text(
+        context.texts.unblock,
+        semanticsLabel: context.texts.unblockSomebody(person.name),
+      ),
     ),
   );
 }

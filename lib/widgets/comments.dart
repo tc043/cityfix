@@ -364,7 +364,7 @@ class _CommentLine extends StatelessWidget {
           ),
           if (mayRemove)
             IconButton(
-              tooltip: context.texts.deleteComment,
+              tooltip: context.texts.deleteComment(comment.author.name),
               onPressed: onRemove,
               icon: const Icon(Icons.delete_outline),
             ),

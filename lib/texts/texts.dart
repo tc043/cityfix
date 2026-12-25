@@ -217,7 +217,7 @@ abstract interface class AppTexts implements Texts {
   String get noComments;
   String get writeComment;
   String get commentBeingSent;
-  String get deleteComment;
+  String deleteComment(String name);
   String get deleteCommentQuestion;
   String get cantBeUndone;
 
@@ -228,8 +228,14 @@ abstract interface class AppTexts implements Texts {
   // (end)
 
   // What keeps order: staff, flags, blocks and the rules.
-  /// The menu of a report or a comment.
+  /// The menu of a report.
   String get more;
+  String moreAboutComment(String name);
+
+  // The same button is at every report or comment in a list. These are for a screen reader, and
+  // start with the [button], which is what somebody says who controls the phone by voice.
+  String atReport(String button, String name);
+  String atComment(String button, String name);
 
   /// Next to the name of somebody who speaks for the city.
   String get staff;
@@ -247,6 +253,7 @@ abstract interface class AppTexts implements Texts {
   String get blockedPeople;
   String get nobodyBlocked;
   String get unblock;
+  String unblockSomebody(String name);
   String isUnblocked(String name);
 
   String get deleteAccount;
