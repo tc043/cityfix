@@ -12,6 +12,7 @@ import '../widgets/forms.dart';
 import '../widgets/password_field.dart';
 import '../widgets/server_line.dart';
 import 'register_screen.dart';
+import 'rules_screen.dart';
 
 /// Logs in, and leads to [RegisterScreen] and to another server.
 class LoginScreen extends StatefulWidget {
@@ -56,6 +57,9 @@ class _LoginScreenState extends State<LoginScreen> with FormSender {
   void _register() =>
       Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const RegisterScreen()));
 
+  void _showRules() =>
+      Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const RulesScreen()));
+
   @override
   Widget build(BuildContext context) => Scaffold(
     body: FormBody(
@@ -90,6 +94,7 @@ class _LoginScreenState extends State<LoginScreen> with FormSender {
           children: [
             TextButton(onPressed: busy ? null : _register, child: Text(context.texts.register)),
             TextButton(onPressed: _forgot, child: Text(context.texts.forgotPassword)),
+            TextButton(onPressed: _showRules, child: Text(context.texts.rules)),
           ],
         ),
         // The app for browsers comes from its server, and a browser lets it talk to no other.

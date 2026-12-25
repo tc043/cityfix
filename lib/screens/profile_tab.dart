@@ -10,8 +10,11 @@ import '../widgets/avatar.dart';
 import '../widgets/messages.dart';
 import '../widgets/refresh_button.dart';
 import '../widgets/report_list.dart';
+import 'blocked_screen.dart';
+import 'delete_account_screen.dart';
 import 'edit_profile_screen.dart';
 import 'notices_screen.dart';
+import 'rules_screen.dart';
 
 /// The account, the settings and the user's own reports.
 class ProfileTab extends StatefulWidget {
@@ -99,10 +102,26 @@ class _Header extends StatelessWidget {
             ),
             const _Appearance(),
             const _Language(),
+            if (!account.role.isStaff)
+              ListTile(
+                leading: const Icon(Icons.block),
+                title: Text(context.texts.blockedPeople),
+                onTap: () => _open(context, const BlockedScreen()),
+              ),
+            ListTile(
+              leading: const Icon(Icons.policy_outlined),
+              title: Text(context.texts.rules),
+              onTap: () => _open(context, const RulesScreen()),
+            ),
             ListTile(
               leading: const Icon(Icons.logout),
               title: Text(context.texts.logOut),
               onTap: () => _logOut(context),
+            ),
+            ListTile(
+              leading: const Icon(Icons.person_remove_outlined),
+              title: Text(context.texts.deleteAccount),
+              onTap: () => _open(context, const DeleteAccountScreen()),
             ),
             const Divider(),
             Padding(

@@ -1,10 +1,13 @@
 import 'dart:io';
 
 import 'package:cityfix/data/settings.dart';
+import 'package:cityfix/screens/blocked_screen.dart';
+import 'package:cityfix/screens/delete_account_screen.dart';
 import 'package:cityfix/screens/edit_profile_screen.dart';
 import 'package:cityfix/screens/notices_screen.dart';
 import 'package:cityfix/screens/report_form_screen.dart';
 import 'package:cityfix/screens/report_screen.dart';
+import 'package:cityfix/screens/rules_screen.dart';
 import 'package:cityfix/widgets/place.dart';
 import 'package:cityfix/widgets/trend_chart.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -194,6 +197,59 @@ void main() {
       await app.type('Kata laluan semasa', 'salah');
       await app.type('Kata laluan baharu', 'pendek');
       await app.tap(find.widgetWithText(FilledButton, 'Tukar kata laluan'));
+      _expectMalay(app);
+    });
+
+    _inMalay('the rules', (app) async {
+      await app.openPage(const RulesScreen());
+      expect(find.text('Apa yang sesuai di sini'), findsOneWidget);
+      _expectMalay(app);
+    });
+
+    _inMalay('what one can do about others', name: 'Siti', (app) async {
+      final eve = await app.server.join('Eve');
+      final report = await eve.reportProblem('Lubang di jalan');
+      final staff = await app.server.join('Farid', role: Role.moderator);
+      await staff.addComment(report.id, 'Terima kasih');
+      await app.openPage(ReportScreen(id: report.id));
+      await app.scrollTo(find.text('Kakitangan'));
+      await app.tap(find.byTooltip('Lagi'));
+      _expectMalay(app);
+      await app.tap('Adukan kepada kakitangan');
+      await app.tap('Sebab lain');
+      await app.tap(find.widgetWithText(FilledButton, 'Hantar'));
+      expect(find.text('Sila nyatakan sebabnya'), findsOneWidget);
+      _expectMalay(app);
+      await app.type('Keterangan', 'Gurauan');
+      await app.tap(find.widgetWithText(FilledButton, 'Hantar'));
+      expect(find.textContaining('Terima kasih. Kakitangan'), findsOneWidget);
+      _expectMalay(app);
+      // That of the report. Staff can't be blocked.
+      await app.tap(find.byTooltip('Lagi').last);
+      await app.tap('Sekat Eve');
+      _expectMalay(app);
+      await app.tap(find.widgetWithText(FilledButton, 'Sekat'));
+      _expectMalay(app);
+      await app.openPage(const BlockedScreen());
+      _expectMalay(app);
+      await app.tap('Nyahsekat');
+      _expectMalay(app);
+    });
+
+    _inMalay('a vote for oneself, and the end of the account', name: 'Siti', (app) async {
+      final report = await app.session.client.reportProblem('Lubang di jalan');
+      await app.openPage(ReportScreen(id: report.id));
+      await app.tap('0 undian');
+      expect(find.byType(SnackBar), findsOneWidget);
+      _expectMalay(app);
+      await app.openPage(const DeleteAccountScreen());
+      await app.tester.pump(const Duration(seconds: 5));
+      await app.settle();
+      await app.tap(find.byType(FilledButton));
+      _expectMalay(app);
+      await app.type('Kata laluan', 'password of Siti');
+      await app.tap(find.byType(FilledButton));
+      expect(find.textContaining('Akaun anda sudah dipadam'), findsOneWidget);
       _expectMalay(app);
     });
   });

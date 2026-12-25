@@ -227,6 +227,50 @@ abstract interface class AppTexts implements Texts {
   // (end)
 
   // What keeps order: staff, flags, blocks and the rules.
+  /// The menu of a report or a comment.
+  String get more;
+
+  /// Next to the name of somebody who speaks for the city.
+  String get staff;
+  String get reportToStaff;
+  String get whatIsWrong;
+  String flagReason(FlagReason reason);
+  String get yourNote;
+  String get thanksForFlag;
+
+  String get block;
+  String blockSomebody(String name);
+  String askBlock(String name);
+  String get blockingMeans;
+  String isBlocked(String name);
+  String get blockedPeople;
+  String get nobodyBlocked;
+  String get unblock;
+  String isUnblocked(String name);
+
+  String get deleteAccount;
+  String get deletesAllYouWrote;
+
+  /// For staff, below [deletesAllYouWrote].
+  String get staffWorkStays;
+
+  /// [count] reports are only on this phone.
+  String waitingGoToo(int count);
+  String get accountDeleted;
+
+  String get rules;
+  String get registeringAccepts;
+
+  /// All of the page but the contact, each part with its title. Every sentence has to be true of the
+  /// code: if you change what CityFix keeps, shows or sends, look here.
+  List<({String title, List<String> text})> get rulesText;
+  String get questions;
+
+  /// Above how to reach whoever runs the server.
+  String get askTheOperator;
+
+  /// The server does not say how to reach whoever runs it.
+  String get askWhoGaveAddress;
   // (end)
 
   // Links, the map and versions that do not fit.

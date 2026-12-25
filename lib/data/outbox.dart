@@ -127,6 +127,16 @@ class Outbox extends Notifier {
     }
   }
 
+  /// Removes all that waits for this owner, whose account is gone. Or it would be sent if somebody
+  /// registers with the same email again.
+  void forget(String owner) {
+    _change(() {
+      for (final report in _store.waiting(owner)) {
+        _store.removeWaiting(report.id);
+      }
+    });
+  }
+
   /// If the same report is on its way already, this waits for that.
   Future<void> _send(CityFixClient client, NewReport report) {
     if (_underWay[report.id] case final sending?) return sending;

@@ -13,6 +13,7 @@ import '../texts/texts.dart';
 import '../widgets/avatar.dart';
 import '../widgets/comments.dart';
 import '../widgets/messages.dart';
+import '../widgets/more_menu.dart';
 import '../widgets/place.dart';
 import '../widgets/problem.dart';
 import '../widgets/refresh_button.dart';
@@ -49,7 +50,7 @@ class _ReportScreenState extends State<ReportScreen> {
   /// Goes up with every question, so that a late answer to an earlier one is known as such.
   int _question = 0;
 
-  /// Whether the status is being changed, or the report deleted.
+  /// Whether the status is being changed, the report deleted or somebody blocked.
   bool _busy = false;
   bool _gone = false;
 
@@ -166,6 +167,24 @@ class _ReportScreenState extends State<ReportScreen> {
     });
   }
 
+  /// Then a report of theirs closes, and any other one loads again without their comments.
+  Future<void> _block(Person person) async {
+    final sure = await confirm(
+      context,
+      title: context.texts.askBlock(person.name),
+      text: context.texts.blockingMeans,
+      action: context.texts.block,
+    );
+    if (!sure || !mounted) return;
+    final done = context.texts.isBlocked(person.name);
+    await _change(() async {
+      await setBlocked(context, person, on: true);
+      if (mounted && person.id == _report?.author.id) return _leave(done);
+      if (mounted) showMessage(context, done);
+      _events.changed();
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final isStaff = context.select((Session session) => session.account?.role.isStaff ?? false);
@@ -181,6 +200,7 @@ class _ReportScreenState extends State<ReportScreen> {
               onPressed: _busy ? null : _delete,
               icon: const Icon(Icons.delete_outline),
             ),
+          if (report != null && !report.mine) MoreMenu(report, onBlock: _busy ? null : _block),
         ],
       ),
       body: report != null
@@ -189,6 +209,7 @@ class _ReportScreenState extends State<ReportScreen> {
               report: report,
               onRefresh: _loadAll,
               startHere: widget.atComments,
+              onBlock: _busy ? null : _block,
               header: _buildDetails(report, isStaff: isStaff),
             )
           : _error != null && !_loading
