@@ -17,6 +17,15 @@ class Refused implements Exception {
   final String? field;
 }
 
+/// Why somebody did something, as they entered it at [field], or null if there is nothing and it is
+/// not [needed].
+String? reasonIn(String? text, {required String field, required bool needed}) {
+  final reason = (text ?? '').trim();
+  if (reason.isEmpty && !needed) return null;
+  if (checkReason(reason) case final problem?) throw Refused.invalid(problem, field: field);
+  return reason;
+}
+
 /// The program can't go on. [message] is for who runs the server.
 class Problem implements Exception {
   const Problem(this.message);

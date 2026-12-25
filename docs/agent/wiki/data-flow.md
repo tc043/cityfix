@@ -57,9 +57,9 @@ status: draft
 ## Back to the phone
 
 - A list asks for page after page, and `next` says where the last one ended. The map asks for what is in view.
-- When somebody else gives the report a new status or comments on it, the server writes a notice for its author
-  in the same step. [`Notices`](../../../lib/data/notices.dart) asks for them every minute while the app is open.
-  With news, or when the network is back, it tells `ReportEvents`, and the lists load again.
+- When somebody else gives the report a new status, comments on it or removes it, the server writes a notice for
+  its author in the same step. [`Notices`](../../../lib/data/notices.dart) asks for them every minute while the
+  app is open. With news, or when the network is back, it tells `ReportEvents`, and the lists load again.
 - After a vote or a new status, the server answers with the report as it is now, and the app counts a new
   comment itself. `ReportEvents` hands that to the lists, so that they need not ask.
 - When the server ends the session, the login opens above the pages

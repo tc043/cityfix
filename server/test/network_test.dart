@@ -115,8 +115,19 @@ void main() {
     });
 
     test('a refusal waits until all is sent, or nobody would see it', () async {
-      for (final (token, length, status) in [('x', 5000000, 401), (ann.token, 9000000, 413)]) {
-        final socket = await Socket.connect('localhost', network.port);
+      final strict = TestServer(oldest: apiVersion);
+      final other = await listen(strict.handler, 'localhost', 0);
+      addTearDown(() async {
+        await other.close(force: true);
+        strict.close();
+      });
+      for (final (port, token, length, status) in [
+        (network.port, 'x', 5000000, 401),
+        (network.port, ann.token, 9000000, 413),
+        // This app says no version, so it is too old for the other server.
+        (other.port, 'x', 5000000, 426),
+      ]) {
+        final socket = await Socket.connect('localhost', port);
         final answer = socket.map(latin1.decode).join();
         socket.write(
           'PUT /api/me/avatar HTTP/1.1\r\nhost: x\r\nconnection: close\r\n'

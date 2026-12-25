@@ -121,6 +121,7 @@ What the pages are made of, in `lib/widgets`:
 | [`server/lib/src/web.dart`](../../../server/lib/src/web.dart) | Hands out the app for browsers, packed |
 | [`server/lib/src/accounts.dart`](../../../server/lib/src/accounts.dart) | The users, their passwords, and who is logged in |
 | [`server/lib/src/reports.dart`](../../../server/lib/src/reports.dart) | Reports, votes, comments, notices and numbers |
+| [`server/lib/src/moderation.dart`](../../../server/lib/src/moderation.dart) | Flags, blocks and suspended people |
 | [`server/lib/src/photos.dart`](../../../server/lib/src/photos.dart) | Checks and keeps photos |
 | [`server/lib/src/database.dart`](../../../server/lib/src/database.dart) | The tables, version by version, and how the file is opened |
 | [`server/lib/src/backups.dart`](../../../server/lib/src/backups.dart) | Copies the database while the server runs, also by itself each day |
@@ -191,6 +192,8 @@ Of the server and of what both use:
 | [`server/test/reports_test.dart`](../../../server/test/reports_test.dart) | Reports, votes, statuses and photos |
 | [`server/test/comments_and_notices_test.dart`](../../../server/test/comments_and_notices_test.dart) | Comments and notices |
 | [`server/test/stats_and_pins_test.dart`](../../../server/test/stats_and_pins_test.dart) | The numbers, and the pins of the map |
+| [`server/test/moderation_test.dart`](../../../server/test/moderation_test.dart) | Flags, blocks and suspending |
+| [`server/test/apps_test.dart`](../../../server/test/apps_test.dart) | Apps of any age and language, what the server says about itself, and its area |
 | [`server/test/limits_test.dart`](../../../server/test/limits_test.dart) | What is too large, too long, wrong or too often |
 | [`server/test/database_test.dart`](../../../server/test/database_test.dart) | The file, its versions, the counts and the indexes |
 | [`server/test/network_test.dart`](../../../server/test/network_test.dart) | The server on a real port, with callers that misbehave |

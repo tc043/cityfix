@@ -36,8 +36,9 @@ number, `apiVersion` in `shared/lib/src/client.dart`, as the header `cityfix-api
 - **Something more** needs no new number: another field, request or kind of notice, or a new status. An app
   shows a status that it does not know as "Other", and so on: `parse` in `shared/lib/src/models.dart`.
 - **Something that an older app can't live with** gets the next number. The server says 426 to an app below
-  `oldestApi` in `server/lib/src/api.dart`. An app that can't read an answer that has the header says which of
-  the two is too old. An app without the header is from before there was one, and counts as 0.
+  `oldestApi` in `server/lib/src/api.dart`, but for `health`: that is not for apps. An app that can't read an
+  answer that has the header says which of the two is too old. An app without the header is from before there
+  was one, and counts as 0. It gets its notices in the way that it knows.
 - The server is updated first, and then the app.
 
 ## How much and how often
@@ -54,15 +55,15 @@ characters that can't be seen.
 | New accounts from one address | 30 in 15 minutes |
 | New accounts from one address, in a day | 100 |
 | Reports, comments, avatars and flags of one user | 200, 500, 50 and 50 in a day |
-| New votes for one report from one address | 5 in a day |
+| New votes for one report from one address | 5 in a day. One that is taken back does not count |
 | Logins, new accounts and changes of a password at the same moment, from one address | 4 |
 | Photos that one user sends at the same moment | 4 of the largest size |
 | Devices on which a user is logged in | 20. One more logs out the one that was not used for longest |
 | Days that a user stays logged in without using the app | 90 |
 
-New accounts, reports, comments, avatars and flags count also when they are refused. All counts of 15 minutes start
-again together, and so do those of a day. So twice as many can come around that moment. They also start again
-with the server.
+New accounts, reports, comments, avatars and flags count also when they are refused, and votes only when they
+are not. All counts of 15 minutes start again together, and so do those of a day. So twice as many can come
+around that moment. They also start again with the server.
 
 ## Accounts
 
@@ -121,7 +122,7 @@ If the server has an area (`serve --area`), a report has to be in it.
 | `PUT` or `DELETE /api/blocks/USER` | Staff can't block, and nobody can block staff |
 | `GET /api/people` | For admins: `people` who are suspended, the last one first |
 | `GET /api/people/USER` | For admins: `account` as they see it themselves, `reports` and `comments` as numbers, and why they are `suspended`, or null |
-| `PUT /api/people/USER/suspended` with `reason`, `removeAll` | For admins: the same person. They are logged out everywhere and can't log in, and are told the reason. Their votes go, and with `removeAll` also what they wrote. Staff can't be suspended |
+| `PUT /api/people/USER/suspended` with `reason`, `removeAll` | For admins: the same person. They are logged out everywhere and can't log in, and are told the reason. Their votes and flags go, and with `removeAll` also their reports and comments. Staff can't be suspended |
 | `DELETE /api/people/USER/suspended` | For admins: they can log in again |
 
 ## Notices
@@ -129,7 +130,8 @@ If the server has an area (`serve --area`), a report has to be in it.
 The author of a report gets one when somebody else changes its status (`kind` is `status`) or comments on it
 (`comment`), or when staff remove it (`reportRemoved`), and the author of a comment when staff remove that
 (`commentRemoved`). `text` is the description of the report, or the comment. `note` is what staff said.
-`reportId` is null if there is nothing to open any more.
+`reportId` is null if there is nothing to open any more. When a report goes, so do the notices about it, but not
+those of comments that were removed from it.
 
 | Request | Answer |
 | --- | --- |
