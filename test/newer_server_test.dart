@@ -72,7 +72,13 @@ class _OlderClient extends http.BaseClient {
       );
     }
     final answer = await _inner.send(request);
-    return http.StreamedResponse(answer.stream, answer.statusCode);
+    if (request.url.path != '/api/notices') {
+      return http.StreamedResponse(answer.stream, answer.statusCode);
+    }
+    // It called the text of a notice something else.
+    final notices = await answer.stream.bytesToString();
+    final asBefore = utf8.encode(notices.replaceAll('"text":', '"description":'));
+    return http.StreamedResponse(Stream.value(asBefore), answer.statusCode);
   }
 }
 
@@ -187,7 +193,10 @@ void main() {
     await app.tap(find.widgetWithText(FilledButton, 'Send'));
     expect(tooOld, findsOneWidget);
     await app.tap('Cancel');
-    for (final page in const [RulesScreen(), BlockedScreen()]) {
+    final own = await app.session.client.reportProblem('Of Ann');
+    final staff = await server.join('Mo', role: Role.moderator);
+    await staff.setStatus(own.id, ReportStatus.inProgress);
+    for (final page in const [RulesScreen(), BlockedScreen(), NoticesScreen()]) {
       await app.openPage(page);
       expect(tooOld, findsOneWidget);
       await tester.pageBack();

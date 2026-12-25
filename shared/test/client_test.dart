@@ -215,7 +215,20 @@ void main() {
           throwsA(isA<MismatchException>().having((e) => e.appIsOlder, 'older', appIsOlder)),
         );
       }
-      await expectLater(client((_) => json({'account': 'all new'})).me(), offline);
+    });
+
+    test('is the first one of the server, which says no number', () async {
+      http.Response old(_) => json({'account': 'all new'});
+      await expectLater(
+        client(old).me(),
+        throwsA(isA<MismatchException>().having((e) => e.appIsOlder, 'older', isFalse)),
+      );
+      // Without a login, it may be any address. The others are a proxy without its server, and what
+      // is no answer to this at all.
+      await expectLater((client(old)..token = null).me(), offline);
+      await expectLater(client((_) => json({'message': 'Bad gateway'}, 502)).me(), offline);
+      await expectLater(client((_) => json(['all new'])).me(), offline);
+      await expectLater(client((_) => http.Response('<html>Welcome</html>', 200)).me(), offline);
     });
 
     test('is one that does not know the request, but not one where a report is gone', () async {

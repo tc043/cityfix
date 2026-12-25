@@ -344,8 +344,9 @@ class CityFixClient {
     }
     final other = int.tryParse(response.headers[apiHeader] ?? '');
     final ApiException refused;
+    Json? json;
     try {
-      final json = jsonDecode(utf8.decode(response.bodyBytes)) as Json;
+      json = jsonDecode(utf8.decode(response.bodyBytes)) as Json;
       if (response.statusCode == 200) return read(json);
       refused = ApiException(
         response.statusCode,
@@ -353,9 +354,13 @@ class CityFixClient {
         field: json['field'] as String?,
       );
     } on Object catch (error) {
+      // The first version of the server says no number. But who is logged in has reached one before, and
+      // the login page of a Wi-Fi is no JSON.
+      final isFirst =
+          sentToken != null && response.statusCode == 200 && (json?.isNotEmpty ?? false);
       // This is not how the server answers, so something else did.
-      if (other == null) throw OfflineException(error);
-      throw MismatchException(appIsOlder: other >= apiVersion, cause: error);
+      if (other == null && !isFirst) throw OfflineException(error);
+      throw MismatchException(appIsOlder: (other ?? 0) >= apiVersion, cause: error);
     }
     // The first version of the server says this, in English, about a request that came later.
     if (other == null &&
