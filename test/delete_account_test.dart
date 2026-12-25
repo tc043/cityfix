@@ -110,6 +110,7 @@ void main() {
       await tester.pump();
       expect(tester.widget<FilledButton>(deleteButton).onPressed, isNull);
       await tester.binding.handlePopRoute();
+      await tester.pump();
       await tester.pump(const Duration(seconds: 1));
       expect(find.byType(DeleteAccountScreen), findsOneWidget);
       answer.complete();

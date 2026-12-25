@@ -85,7 +85,7 @@ void main() {
       await app.type('Your note', ' ');
       await app.tap(button('Send'));
       expect(find.text('Please say why'), findsOneWidget);
-      expect(app.flags, isEmpty);
+      expect(app.server.requests['POST /api/flags'], isNull);
       await app.type('Your note', 'It is a joke');
       expect(find.text('Please say why'), findsNothing);
       await app.tap(button('Send'));
@@ -250,13 +250,13 @@ void main() {
       await (await app.server.join('Ben')).reportProblem('From Ben');
       await app.tap('Reports');
       expect(app.store.seen, hasLength(2));
-      await app.tap('Home');
+      // The list is not open now, so it does not load again by itself.
+      await app.open();
       await app.openPage(ReportScreen(id: report.id));
       await app.block(reportMenu, 'Eve');
       await app.tap(button('Block'));
       app.goOffline();
-      await app.open();
-      await app.tap('Reports');
+      await app.tap(find.text('Reports').last);
       expect(find.text('From Ben'), findsOneWidget);
       expect(find.text('From Eve'), findsNothing);
     });
