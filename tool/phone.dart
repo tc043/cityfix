@@ -239,13 +239,12 @@ Future<void> _takePicture(String name) async {
 /// Runs the test, and does what whoever owns the phone does meanwhile. It ends when the app has
 /// written its last report and Android has closed it.
 Future<void> _runTest({required Future<void> Function() stopServer}) async {
-  final test = await Process.start('flutter', [
-    'run',
-    '-d',
-    _phone!,
-    '--dart-define=SERVER_STOPS=true',
-    'integration_test/app_test.dart',
-  ], workingDirectory: _root, environment: _keys);
+  final test = await Process.start(
+    'flutter',
+    ['run', '-d', _phone!, '--dart-define=SERVER_STOPS=true', 'integration_test/app_test.dart'],
+    workingDirectory: _root,
+    environment: _keys,
+  );
   unawaited(stderr.addStream(test.stderr));
   final closed = Completer<void>();
   final reading = () async {
