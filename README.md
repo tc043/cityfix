@@ -15,7 +15,7 @@ There are also the iPhone, macOS and Windows versions that Flutter makes, but no
 
 | Who | What they can do |
 | --- | --- |
-| **Everyone with an account** | Report a problem with a photo and a place, also without a network: the phone sends it later. See all reports in a list and on a map, sort and filter them, vote and comment. See the numbers and the trend. Read what happened to their own reports. Remove what they wrote |
+| **Everyone with an account** | Report a problem with a photo and a place, also without a network: the phone sends it later. See all reports in a list and on a map, sort and filter them, vote and comment, and send others the link to one. See the numbers and the trend. Read what happened to their own reports. Remove what they wrote |
 | **Moderators and admins** | Also give a report a new status, see the rejected ones, and remove any report or comment |
 
 The app speaks English and Malay, as the phone does or as you choose. For another language,

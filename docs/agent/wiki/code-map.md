@@ -35,7 +35,7 @@ status: draft
 | File | What it is |
 | --- | --- |
 | [`lib/main.dart`](../../../lib/main.dart) | Starts the app. Nothing here waits for the network |
-| [`lib/app.dart`](../../../lib/app.dart) | Hands out what is in `lib/data`, and shows the login or the home page |
+| [`lib/app.dart`](../../../lib/app.dart) | Hands out what is in `lib/data`, and opens the login, the home page, and what the address in a browser says |
 | [`lib/theme.dart`](../../../lib/theme.dart) | The colors, light and dark, also those of the statuses |
 | [`lib/texts/texts.dart`](../../../lib/texts/texts.dart) | All that the app says, and in which language |
 | [`lib/texts/english.dart`](../../../lib/texts/english.dart), [`malay.dart`](../../../lib/texts/malay.dart) | The same in English and in Malay |
@@ -56,19 +56,21 @@ What it knows and does, in `lib/data`:
 | [`lib/data/pager.dart`](../../../lib/data/pager.dart) | A long list that comes page after page |
 | [`lib/data/notices.dart`](../../../lib/data/notices.dart) | Asks every minute what happened to the user's reports |
 | [`lib/data/settings.dart`](../../../lib/data/settings.dart) | What is kept about this device: light or dark, the language, where it was found last, and what the last photo was for |
-| [`lib/data/device.dart`](../../../lib/data/device.dart) | The place, its address and the camera. Tests put another one here |
+| [`lib/data/device.dart`](../../../lib/data/device.dart) | The place, its address, the camera, and how to load a newer version. Tests put another one here |
+| [`lib/data/reload.dart`](../../../lib/data/reload.dart), [`reload_in_browser.dart`](../../../lib/data/reload_in_browser.dart) | Loads the app again. Only browsers can |
 | [`lib/data/photo.dart`](../../../lib/data/photo.dart) | Makes a photo small and upright, and takes out where it was made |
 
 The pages, in `lib/screens`:
 
 | File | What it is |
 | --- | --- |
+| [`lib/screens/addresses.dart`](../../../lib/screens/addresses.dart) | Which page an address leads to, and which ones need no login |
 | [`lib/screens/login_screen.dart`](../../../lib/screens/login_screen.dart) | Logs in, and leads to registering, to another server and to another language |
 | [`lib/screens/register_screen.dart`](../../../lib/screens/register_screen.dart) | Makes an account |
 | [`lib/screens/home_screen.dart`](../../../lib/screens/home_screen.dart) | The four tabs, and the bell with the notices |
 | [`lib/screens/overview_tab.dart`](../../../lib/screens/overview_tab.dart) | The numbers and the trend |
 | [`lib/screens/reports_tab.dart`](../../../lib/screens/reports_tab.dart) | The reports of everyone, to filter and sort |
-| [`lib/screens/map_tab.dart`](../../../lib/screens/map_tab.dart) | Every report on a map |
+| [`lib/screens/map_tab.dart`](../../../lib/screens/map_tab.dart) | The reports on a map, to filter |
 | [`lib/screens/profile_tab.dart`](../../../lib/screens/profile_tab.dart) | The account, the settings and the user's own reports |
 | [`lib/screens/report_screen.dart`](../../../lib/screens/report_screen.dart) | One report with its map, status, votes and comments |
 | [`lib/screens/report_form_screen.dart`](../../../lib/screens/report_form_screen.dart) | Reports a problem |
@@ -101,7 +103,7 @@ What the pages are made of, in `lib/widgets`:
 | [`lib/widgets/password_field.dart`](../../../lib/widgets/password_field.dart) | A password that can be shown, and a new one, typed twice |
 | [`lib/widgets/server_line.dart`](../../../lib/widgets/server_line.dart) | Which server the app talks to, and a way to another one |
 | [`lib/widgets/messages.dart`](../../../lib/widgets/messages.dart) | Short messages, errors in words, and times such as "5 min ago" |
-| [`lib/widgets/problem.dart`](../../../lib/widgets/problem.dart) | What a page shows when it could not load, with a way to try again |
+| [`lib/widgets/problem.dart`](../../../lib/widgets/problem.dart) | What a page shows when it could not load, with a way to try again or to a newer version |
 | [`lib/widgets/refresh_button.dart`](../../../lib/widgets/refresh_button.dart) | Loads a page again, on a wide screen |
 | [`lib/widgets/pager_end.dart`](../../../lib/widgets/pager_end.dart) | The end of a list that loads the next page |
 | [`lib/widgets/content_width.dart`](../../../lib/widgets/content_width.dart) | How wide text and cards may be on a large screen |
@@ -144,11 +146,12 @@ Of the app, against the real server in memory:
 | [`test/start_test.dart`](../../../test/start_test.dart) | Starting, with and without a network, and the end of a session |
 | [`test/account_test.dart`](../../../test/account_test.dart) | Login, registering, the profile, the password and another server |
 | [`test/home_test.dart`](../../../test/home_test.dart) | The tabs, and how often they ask the server |
+| [`test/addresses_test.dart`](../../../test/addresses_test.dart) | The addresses in a browser, for whom they open what, and the link to a report |
 | [`test/overview_test.dart`](../../../test/overview_test.dart) | The numbers and the trend |
 | [`test/reports_test.dart`](../../../test/reports_test.dart) | The lists and one report |
 | [`test/comments_test.dart`](../../../test/comments_test.dart) | Comments |
 | [`test/report_form_test.dart`](../../../test/report_form_test.dart) | The form for a new report, and its place |
-| [`test/map_test.dart`](../../../test/map_test.dart) | The map and its pins |
+| [`test/map_test.dart`](../../../test/map_test.dart) | The map, its pins and its filter, and where it starts |
 | [`test/notices_test.dart`](../../../test/notices_test.dart) | The page with the notices |
 | [`test/messages_test.dart`](../../../test/messages_test.dart) | Messages, times, problems and pictures of people |
 | [`test/newer_server_test.dart`](../../../test/newer_server_test.dart) | A server with a status that the app does not know |
