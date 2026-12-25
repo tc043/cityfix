@@ -212,10 +212,63 @@ void main() {
       ...[program, '--data', data, 'backup', copy],
     ]);
     expect(result.exitCode, 1);
-    expect(result.stderr, startsWith('The database can not do this: '));
+    expect(result.stderr, startsWith('No copy at $copy: '));
     expect(part.existsSync() || File(copy).existsSync(), isFalse);
+    expect(File('${part.path}-journal').existsSync(), isFalse);
     await run(['backup', copy], 0, 'Copied to $copy');
   });
+
+  test('serve makes a backup by itself, and goes on without one', () async {
+    await run(['sample'], 0, contains('Log in'));
+    final backups = Directory('$data.backups')..createSync();
+    final today = '${backups.path}/cityfix-${'${DateTime.now()}'.split(' ').first}.db';
+    final (_, server) = await serve(options: ['--backups', backups.path]);
+    while (!File(today).existsSync()) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+    expect(backups.listSync(), hasLength(1));
+    expect(FileStat.statSync(today).modeString(), 'rw-------');
+    final copy = openDatabase(today);
+    expect(copy.first('SELECT count(*) AS n FROM reports')!['n'], 60);
+    copy.close();
+    await join(server, 'ann');
+
+    final (_, other) = await serve(options: ['--backups', '${folder.path}/no']);
+    while (!'$errors'.contains('hour')) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+    expect('$errors', contains('failed: There is no folder ${folder.path}/no.'));
+    errors.clear();
+    await other.login(email: 'ann@example.org', password: 'password of ann');
+  });
+
+  test(
+    'a server that dies while it makes a backup leaves none, and the next one makes it',
+    () async {
+      // So much that it takes a moment.
+      openDatabase(data)
+        ..execute("INSERT INTO photos VALUES ('large', 'image/jpeg', zeroblob(20000000))")
+        ..close();
+      final backups = Directory('$data.backups')..createSync();
+      final today = '${backups.path}/cityfix-${'${DateTime.now()}'.split(' ').first}.db';
+      final part = File('$today.part');
+      final (process, _) = await serve(options: ['--backups', backups.path]);
+      while (!part.existsSync() || part.lengthSync() == 0) {
+        await Future<void>.delayed(Duration.zero);
+      }
+      process.kill(ProcessSignal.sigkill);
+      await process.exitCode;
+      expect(part.existsSync(), isTrue);
+      expect(File(today).existsSync(), isFalse);
+
+      part.setLastModifiedSync(DateTime.now().subtract(const Duration(hours: 2)));
+      await serve(options: ['--backups', backups.path]);
+      while (!File(today).existsSync()) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      expect(backups.listSync().single.path, today);
+    },
+  );
 
   test('stops when it is told to, once it has answered', () async {
     final (process, server) = await serve();
@@ -297,6 +350,7 @@ void main() {
       ['serve', '--port', 'x'],
       ['serve', '--port', '65536'],
       ['serve', '9090'],
+      ['serve', '--backups', ''],
       ['sample', 'please'],
       ['role', 'ann@example.org', 'king'],
       ['role', 'ann@example.org', 'admin', 'please'],
