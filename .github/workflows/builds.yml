@@ -76,6 +76,9 @@ jobs:
       - *checkout
       - *flutter
       - run: dart tool/check.dart docker
+      - name: What holds the ports 80 and 443
+        if: failure()
+        run: sudo ss --listening --numeric --processes --tcp --udp
 
   phone:
     name: On an Android phone

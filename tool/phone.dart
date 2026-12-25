@@ -27,6 +27,10 @@ final String _sdk =
     (throw 'ANDROID_HOME does not say where the Android SDK is');
 final String _adb = '$_sdk/platform-tools/adb';
 
+/// Where the key is that signs both apps. Or avdmanager makes a second folder for keys between them,
+/// and Android does not let an app with another key take the place of the first.
+final _keys = {'ANDROID_USER_HOME': '${_output.path}/keys'};
+
 /// Which emulator, such as `emulator-5554`.
 String? _phone;
 var _pictures = 0;
@@ -42,7 +46,7 @@ Future<void> main() async {
     await _run(
       'flutter',
       ['build', 'apk', '--target-platform', 'android-x64'],
-      environment: {'CITYFIX_DEBUG_KEY': '1'},
+      environment: {..._keys, 'CITYFIX_DEBUG_KEY': '1'},
     );
     await _run('dart', ['build', 'cli', '--output', '${_output.path}/server'], folder: 'server');
 
@@ -241,7 +245,7 @@ Future<void> _runTest({required Future<void> Function() stopServer}) async {
     _phone!,
     '--dart-define=SERVER_STOPS=true',
     'integration_test/app_test.dart',
-  ], workingDirectory: _root);
+  ], workingDirectory: _root, environment: _keys);
   unawaited(stderr.addStream(test.stderr));
   final closed = Completer<void>();
   final reading = () async {
