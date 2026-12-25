@@ -49,6 +49,10 @@ void main() {
       await ann.removeAccount('password of Ann');
       expect(hers.where(isThere), isEmpty);
       expect(isThere('Pothole of-bob'), isTrue);
+      // Nor of all that somebody wrote whom an admin has suspended.
+      final ada = await server.join('Ada', role: Role.admin);
+      await ada.suspend((await bob.me()).id, reason: 'So', removeAll: true);
+      expect(isThere('Pothole of-bob'), isFalse);
       server.close();
     });
 

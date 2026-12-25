@@ -176,6 +176,7 @@ class Moderation {
         db.execute('DELETE FROM $table WHERE user_id = ?', [id]);
       }
     });
+    if (removeAll) db.emptyLog();
     return person(user, id);
   }
 

@@ -132,7 +132,11 @@ class _PersonScreenState extends State<PersonScreen> {
               children: [
                 Avatar(account, radius: 48),
                 Text(account.name, style: theme.textTheme.titleLarge, textAlign: TextAlign.center),
-                SelectableText(account.email, textAlign: TextAlign.center),
+                // In browsers, a screen reader finds the text only in the label.
+                Semantics(
+                  label: account.email,
+                  child: SelectableText(account.email, textAlign: TextAlign.center),
+                ),
                 Text(
                   context.texts.registeredOn(fullTime(context.texts, account.createdAt)),
                   textAlign: TextAlign.center,

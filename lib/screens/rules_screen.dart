@@ -91,7 +91,11 @@ class _ContactState extends State<_Contact> {
     (About(:final contact?), _) => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 12,
-      children: [Text(context.texts.askTheOperator), SelectableText(contact)],
+      children: [
+        Text(context.texts.askTheOperator),
+        // In browsers, a screen reader finds the text only in the label.
+        Semantics(label: contact, child: SelectableText(contact)),
+      ],
     ),
     (_?, _) => Text(context.texts.askWhoGaveAddress),
     (null, final error?) => Column(

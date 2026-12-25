@@ -76,6 +76,7 @@ void main() {
       app.goOnline();
       await app.tap('Try again');
       expect(find.text('help@cityfix.example.org'), findsOneWidget);
+      expect(find.bySemanticsLabel('help@cityfix.example.org'), findsOneWidget);
       expect(find.textContaining("Can't reach CityFix"), findsNothing);
     });
 

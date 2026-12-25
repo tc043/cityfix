@@ -607,6 +607,7 @@ void main() {
         await tester.tap(name);
         await app.settle();
         expect(find.text('dan@example.org'), findsOneWidget);
+        expect(find.bySemanticsLabel('dan@example.org'), findsOneWidget);
         expect(find.textContaining('Registered on '), findsOneWidget);
         expect(find.text('1 report, 1 comment'), findsOneWidget);
         await app.back();
