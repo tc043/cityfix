@@ -98,7 +98,7 @@ One address does for both, so the server need not let pages of other sites in (C
 Google.
 
 `--wasm` makes two apps: one in WebAssembly for Chrome and the browsers built like it, and one in JavaScript
-for the others. Measured with this app, the first loads in 15 s instead of 17 at 1.6 Mbit/s, and needs about
+for the others. Measured with this app, the first loads in 16 s instead of 18 at 1.6 Mbit/s, and needs about
 a third less work for each frame of a long list. `browser` in `tool/check.dart` starts both.
 
 It costs: the build takes some seconds more, and there are two apps to try. `flutter run -d chrome` can't talk
