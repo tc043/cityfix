@@ -447,8 +447,16 @@ Future<String> _browser() async {
   const noWasm = '<script>WebAssembly.validate = () => false;</script>';
   final start = File('$_webFolder/index.html').readAsStringSync();
   File('$_webFolder/js.html').writeAsStringSync(start.replaceFirst('<body>', '<body>$noWasm'));
+  // What one sees with a slow network, here in Malay.
+  final noApp = start.replaceFirst('<script src="flutter_bootstrap.js" async></script>', '');
+  File('$_webFolder/slow.html').writeAsStringSync(noApp);
   final server = await _Server.start('browser.db', ['--web', _webFolder]);
   try {
+    final (waiting, colors) = await _open(chrome, server.address.resolve('slow.html'), 'ms');
+    if (!RegExp('<html[^>]* lang="ms"').hasMatch(waiting) || !waiting.contains('id="loading"')) {
+      throw const Failed('It does not say in Malay that it is loading.');
+    }
+    if (colors < 5) throw Failed('It is blank until it is there, with only $colors colors.');
     await _loginPage(chrome, server.address, 'skwasm');
     await _loginPage(chrome, server.address.resolve('js.html'), 'canvaskit');
     return 'its login is there for a screen reader too, without the rest of the internet';
@@ -457,25 +465,31 @@ Future<String> _browser() async {
   }
 }
 
-/// Opens [address] in Chrome, presses nothing, and looks at what is there. [renderer] tells which of
-/// the two apps it has to be: the one in WebAssembly has "skwasm".
-Future<void> _loginPage(String chrome, Uri address, String renderer) async {
+/// Opens [address] in Chrome, presses nothing, and gives what is there then, and how many colors one
+/// sees.
+Future<(String, int)> _open(String chrome, Uri address, String language) async {
   final picture = File('${_work.path}/browser.png');
-  Future<String> open() => _run(chrome, [
+  final page = await _run(chrome, [
     ...['--headless', '--no-sandbox', '--no-first-run', '--window-size=390,844'],
-    ...['--user-data-dir=${_work.path}/chrome', '--enable-logging=stderr', '--accept-lang=en'],
+    ...['--user-data-dir=${_work.path}/chrome', '--enable-logging=stderr'],
     // A graphics card that is only a program, for computers without one.
     ...['--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
     // The app has to do without the rest of the internet.
     ...['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost', '--no-proxy-server'],
     ...['--virtual-time-budget=20000', '--screenshot=${picture.path}', '--dump-dom'],
-    '$address',
+    ...['--accept-lang=$language', '$address'],
   ], limit: const Duration(minutes: 3));
-  var page = await open();
+  return (page, _colorsIn(picture.readAsBytesSync()));
+}
+
+/// Looks at the login of the app at [address]. [renderer] tells which of the two apps it has to be:
+/// the one in WebAssembly has "skwasm".
+Future<void> _loginPage(String chrome, Uri address, String renderer) async {
+  var (page, colors) = await _open(chrome, address, 'en');
   // Chrome's clock runs ahead here, so on a busy computer it is sometimes done just before the
   // first frame is.
   for (var left = 3; page.contains('id="loading"') && left > 0; left--) {
-    page = await open();
+    (page, colors) = await _open(chrome, address, 'en');
   }
   final errors = RegExp(r'"(Uncaught[^\n]*)').allMatches(page).map((found) => found[1]);
   if (errors.isNotEmpty) throw Failed(errors.join('\n'));
@@ -491,7 +505,6 @@ Future<void> _loginPage(String chrome, Uri address, String renderer) async {
   for (final MapEntry(key: what, value: element) in elements.entries) {
     if (!element.hasMatch(page)) throw Failed('A screen reader does not find $what of the login.');
   }
-  final colors = _colorsIn(picture.readAsBytesSync());
   if (colors < 20) throw Failed('The page is blank: it has only $colors colors.');
 }
 

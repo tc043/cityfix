@@ -30,8 +30,9 @@
     }
     #loading h1 { margin: 0; font-size: 2rem; font-weight: 500; color: #006a60; }
     /* Nothing says why it takes long: the network may be slow, or a file missing. */
-    #late { max-width: 20rem; visibility: hidden; animation: late 0s 30s forwards; }
+    #loading .late { max-width: 20rem; visibility: hidden; animation: late 0s 30s forwards; }
     #loading progress { max-width: 100%; }
+    html:lang(en) #loading [lang=ms], html:lang(ms) #loading [lang=en] { display: none; }
     #loading button { font: inherit; }
     @keyframes late { to { visibility: visible; } }
     @media (prefers-color-scheme: dark) {
@@ -40,17 +41,26 @@
       #loading h1 { color: #82d5c8; }
     }
   </style>
+  <script>
+    // The language that the app will choose. Once it is there, it sets this itself.
+    document.documentElement.lang =
+      navigator.languages.find((name) => /^(en|ms)\b/.test(name))?.slice(0, 2) ?? 'en';
+  </script>
 </head>
 <body>
   <!-- What one sees until the app is there. That takes a while the first time. -->
   <div id="loading" role="status">
     <h1>CityFix</h1>
     <noscript>CityFix needs JavaScript.<style>#loading :is(p, progress) { display: none; }</style></noscript>
-    <p>Loading…</p>
-    <progress aria-label="Loading"></progress>
-    <p id="late">
+    <p id="wait"><span lang="en">Loading…</span><span lang="ms">Memuatkan…</span></p>
+    <progress aria-labelledby="wait"></progress>
+    <p class="late" lang="en">
       This is taking long. With a slow network, please wait a little more. If it does not end:
       <button type="button" onclick="location.reload()">Load again</button>
+    </p>
+    <p class="late" lang="ms">
+      Ini mengambil masa yang lama. Jika rangkaian perlahan, sila tunggu sebentar lagi. Jika tidak selesai juga:
+      <button type="button" onclick="location.reload()">Muat semula</button>
     </p>
   </div>
   <script>
