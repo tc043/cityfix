@@ -160,3 +160,12 @@ answers of the API: the pins of a full map are 41 KB instead of 113.
 
 It costs: about 3 MB of memory, and a quarter of a second for the first visitor after a start. Brotli would
 make it a quarter smaller still, but Dart has none.
+
+## D-19. Browsers get the app for screen readers from the start
+
+Flutter draws the app as a picture, and only describes it to a screen reader once somebody has pressed a
+hidden button, "Enable accessibility". Those who need it hardly know that. So `lib/main.dart` switches it on
+in every browser: a page can't ask whether there is a screen reader.
+
+It costs: a third to two thirds more work for each frame of a list of 200 reports. That was still less in
+WebAssembly than without all this in JavaScript. Clicking into a text, `Tab` and `Enter` work as before.
