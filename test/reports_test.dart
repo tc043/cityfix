@@ -779,7 +779,7 @@ void main() {
     });
 
     testWidgets('loses the buttons for staff when the user is none any more', (tester) async {
-      for (final tries in ['Change status', 'Delete comment']) {
+      for (final tries in ['Change status', 'Delete comment of Ben']) {
         final harness = await Harness.start(tester, name: 'Mo', role: Role.moderator);
         final ben = await harness.server.join('Ben');
         final [report] = await addReports(ben, 1);
@@ -798,7 +798,7 @@ void main() {
         expect(find.textContaining("can't do that"), findsOneWidget);
         expect(find.text('Change status'), findsNothing);
         expect(find.byTooltip('Delete this report'), findsNothing);
-        expect(find.byTooltip('Delete comment'), findsNothing);
+        expect(find.byTooltip('Delete comment of Ben'), findsNothing);
       }
     });
 

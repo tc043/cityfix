@@ -284,7 +284,7 @@ void main() {
       await staff.addComment(report.id, 'Terima kasih');
       await app.openPage(ReportScreen(id: report.id));
       await app.scrollTo(find.text('Kakitangan'));
-      await app.tap(find.byTooltip('Lagi'));
+      await app.tap(find.byTooltip('Lagi tentang komen Farid'));
       _expectMalay(app);
       await app.tap('Adukan kandungan ini');
       await app.tap('Sebab lain');
@@ -296,13 +296,14 @@ void main() {
       expect(find.textContaining('Terima kasih. Kakitangan'), findsOneWidget);
       _expectMalay(app);
       // That of the report. Staff can't be blocked.
-      await app.tap(find.byTooltip('Lagi').last);
+      await app.tap(find.byTooltip('Lagi'));
       await app.tap('Sekat Eve');
       _expectMalay(app);
       await app.tap(find.widgetWithText(FilledButton, 'Sekat'));
       _expectMalay(app);
       await app.openPage(const BlockedScreen());
       _expectMalay(app);
+      expect(find.bySemanticsLabel('Nyahsekat Eve'), findsOneWidget);
       await app.tap('Nyahsekat');
       _expectMalay(app);
     });

@@ -178,7 +178,7 @@ void main() {
       },
       'deleting a comment': (app, report) async {
         await app.openPage(ReportScreen(id: report.id));
-        await app.tap(find.byTooltip('Delete comment'));
+        await app.tap(find.byTooltip('Delete comment of Ben'));
       },
       'deleting what was reported to staff': (app, report) async {
         await app.openPage(const FlaggedScreen());
@@ -240,6 +240,10 @@ void main() {
         // Somebody types an address into the browser.
         await tester.binding.handlePushRoute('/map');
         await app.settle();
+        expect(find.text('Leave this page?'), findsOneWidget);
+        await app.tap(find.text('Cancel').last);
+        expect(app.typed, 'Not for here');
+        await app.tap('Cancel');
         expect(find.text('Leave this page?'), findsOneWidget);
         await app.tap(find.text('Cancel').last);
         expect(app.typed, 'Not for here');
@@ -341,7 +345,7 @@ void main() {
       final report = await mine.reportProblem('Hole');
       await mine.addComment(report.id, 'Hello');
       await app.openPage(ReportScreen(id: report.id));
-      for (final button in ['Delete comment', 'Delete this report']) {
+      for (final button in ['Delete comment of Mo', 'Delete this report']) {
         await app.tap(find.byTooltip(button));
         expect(find.descendant(of: _dialog, matching: find.byType(TextField)), findsNothing);
         await app.tap(_doIt);
@@ -385,7 +389,13 @@ void main() {
       expect(find.text('“Rude”'), findsOneWidget);
       expect(find.text('Call now'), findsOneWidget);
       expect(find.text('Comment on this report: “Cheap watches”'), findsOneWidget);
+      for (final button in ['Nothing wrong', 'Open report', 'Delete']) {
+        expect(find.bySemanticsLabel('$button: comment of Dan'), findsOneWidget);
+      }
       await app.scrollTo(app.on('Cheap watches', 'Delete'));
+      for (final button in ['Nothing wrong', 'Open report', 'Delete']) {
+        expect(find.bySemanticsLabel('$button: report of Dan'), findsOneWidget);
+      }
       expect(find.text('It is advertising or spam (1)'), findsOneWidget);
       expect(find.text('Something else (1)'), findsOneWidget);
       expect(find.text('“He is everywhere”'), findsOneWidget);
@@ -457,7 +467,7 @@ void main() {
       await app.tap('Reported to staff');
       await app.tap(app.on('Call now', 'Open report'));
       expect(find.byType(ReportScreen), findsOneWidget);
-      await app.tap(find.byTooltip('Delete comment'));
+      await app.tap(find.byTooltip('Delete comment of Dan'));
       await app.type('Reason', 'Be kind');
       await app.tap(_doIt);
       await app.back();
@@ -772,6 +782,7 @@ void main() {
     await app.choose(ReportStatus.rejected);
     await refuse();
     await app.tap('Cancel');
+    await app.tap('Leave');
     await app.back();
     await app.openPage(const FlaggedScreen());
     await look();

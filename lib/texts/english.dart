@@ -349,7 +349,7 @@ class EnglishAppTexts extends EnglishTexts implements AppTexts {
   String get commentBeingSent =>
       'Your comment is still being sent. If that fails, it will be lost.';
   @override
-  String get deleteComment => 'Delete comment';
+  String deleteComment(String name) => 'Delete comment of $name';
   @override
   String get deleteCommentQuestion => 'Delete this comment?';
   @override
@@ -367,6 +367,12 @@ class EnglishAppTexts extends EnglishTexts implements AppTexts {
   // What keeps order: staff, flags, blocks and the rules.
   @override
   String get more => 'More';
+  @override
+  String moreAboutComment(String name) => 'More about the comment of $name';
+  @override
+  String atReport(String button, String name) => '$button: report of $name';
+  @override
+  String atComment(String button, String name) => '$button: comment of $name';
   @override
   String get staff => 'Staff';
   @override
@@ -433,6 +439,8 @@ class EnglishAppTexts extends EnglishTexts implements AppTexts {
       'You have blocked nobody. You can do that in the menu of a report or a comment.';
   @override
   String get unblock => 'Unblock';
+  @override
+  String unblockSomebody(String name) => 'Unblock $name';
   @override
   String isUnblocked(String name) => '$name is no longer blocked';
   @override

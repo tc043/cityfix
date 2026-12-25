@@ -106,7 +106,7 @@ class _FlagDialogState extends State<_FlagDialog> with FormSender {
       ),
       actions: [
         TextButton(
-          onPressed: busy ? null : () => Navigator.pop(context),
+          onPressed: busy ? null : () => Navigator.maybePop(context),
           child: Text(context.texts.cancel),
         ),
         SubmitButton(context.texts.send, busy: busy, onPressed: _reason == null ? null : _send),

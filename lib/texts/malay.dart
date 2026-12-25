@@ -359,7 +359,7 @@ class MalayAppTexts extends MalayTexts implements AppTexts {
   @override
   String get commentBeingSent => 'Komen anda sedang dihantar. Jika gagal, komen itu akan hilang.';
   @override
-  String get deleteComment => 'Padam komen';
+  String deleteComment(String name) => 'Padam komen $name';
   @override
   String get deleteCommentQuestion => 'Padam komen ini?';
   @override
@@ -377,6 +377,12 @@ class MalayAppTexts extends MalayTexts implements AppTexts {
   // What keeps order: staff, flags, blocks and the rules.
   @override
   String get more => 'Lagi';
+  @override
+  String moreAboutComment(String name) => 'Lagi tentang komen $name';
+  @override
+  String atReport(String button, String name) => '$button: laporan $name';
+  @override
+  String atComment(String button, String name) => '$button: komen $name';
   @override
   String get staff => 'Kakitangan';
   @override
@@ -447,6 +453,8 @@ class MalayAppTexts extends MalayTexts implements AppTexts {
       'Anda tidak menyekat sesiapa. Anda boleh berbuat demikian dalam menu laporan atau komen.';
   @override
   String get unblock => 'Nyahsekat';
+  @override
+  String unblockSomebody(String name) => 'Nyahsekat $name';
   @override
   String isUnblocked(String name) => '$name tidak lagi disekat';
   @override

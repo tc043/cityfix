@@ -17,7 +17,7 @@ import 'support/unsteady_server.dart';
 /// The menu of the comment with this text.
 Finder menuOf(String text) => find.descendant(
   of: find.ancestor(of: find.text(text), matching: find.byType(Row)).first,
-  matching: find.byTooltip('More'),
+  matching: find.byTooltip(RegExp('^More about the comment of ')),
 );
 
 /// The menu of the report whose page is open.
@@ -110,6 +110,11 @@ void main() {
       await app.settle();
       expect(find.text('Leave this page?'), findsOneWidget);
       await app.tap(find.text('Cancel').last);
+      // Nor by the button.
+      await app.tap('Cancel');
+      expect(find.text('Leave this page?'), findsOneWidget);
+      await app.tap(find.text('Cancel').last);
+      expect(find.text('It is a joke'), findsOneWidget);
 
       app.goOnline();
       final answer = server.late['/flag'] = Completer();
@@ -168,7 +173,7 @@ void main() {
       await app.session.client.addComment(report.id, 'Mine');
       await app.openPage(ReportScreen(id: report.id));
       expect(find.text('Mine'), findsOneWidget);
-      expect(find.byTooltip('More'), findsNothing);
+      expect(find.byTooltip(RegExp('^More')), findsNothing);
     });
   });
 
@@ -377,6 +382,7 @@ void main() {
       await app.tap('Profile');
       await app.tap('Blocked people');
       expect(find.text('Eve'), findsOneWidget);
+      expect(find.bySemanticsLabel('Unblock Eve'), findsOneWidget);
       app.goOffline();
       await app.tap('Unblock');
       expect(find.textContaining("Can't reach CityFix"), findsOneWidget);
