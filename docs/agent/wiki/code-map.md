@@ -105,7 +105,7 @@ What the pages are made of, in `lib/widgets`:
 | [`lib/widgets/long_text_field.dart`](../../../lib/widgets/long_text_field.dart) | A text of more than a line, with a count near the end |
 | [`lib/widgets/place.dart`](../../../lib/widgets/place.dart) | How a place is written, its pin, and a small map that opens a large one |
 | [`lib/widgets/place_picker.dart`](../../../lib/widgets/place_picker.dart) | A map to put a pin on |
-| [`lib/widgets/map_tiles.dart`](../../../lib/widgets/map_tiles.dart) | The pictures of the map from OpenStreetMap, and its name |
+| [`lib/widgets/map_tiles.dart`](../../../lib/widgets/map_tiles.dart) | The pictures of the map from OpenStreetMap, its name, and the area that it starts with |
 | [`lib/widgets/pin_groups.dart`](../../../lib/widgets/pin_groups.dart) | Puts pins together that are too close |
 | [`lib/widgets/pin_card.dart`](../../../lib/widgets/pin_card.dart) | The reports at a place on the map, one at a time |
 | [`lib/widgets/status_chip.dart`](../../../lib/widgets/status_chip.dart) | The name of a status in its color |

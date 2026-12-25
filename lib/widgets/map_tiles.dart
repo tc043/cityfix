@@ -1,4 +1,6 @@
+import 'package:cityfix_shared/cityfix_shared.dart';
 import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -50,6 +52,24 @@ class MapCredit extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Shows all of the area that the server is for. Null if it has none, or does not say.
+Future<CameraFit?> fitArea(CityFixClient client) async {
+  final Area? area;
+  try {
+    area = (await client.about()).area;
+  } on Exception {
+    // Nobody asked.
+    return null;
+  }
+  if (area == null) return null;
+  final Area(:south, :west, :north, :east) = area;
+  return CameraFit.coordinates(
+    // It may lie across the date line.
+    coordinates: [LatLng(south, west), LatLng(north, west <= east ? east : east + 360)],
+    padding: const EdgeInsets.all(12),
+  );
 }
 
 /// Lets + and - zoom a map that has the keyboard. The arrow keys move it already.

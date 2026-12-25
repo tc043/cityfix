@@ -23,6 +23,7 @@ import 'package:provider/provider.dart';
 import 'support/harness.dart';
 import 'support/reports.dart';
 import 'support/sizes.dart';
+import 'support/slow_server.dart';
 import 'support/unsteady_server.dart';
 
 /// A phone that takes its time.
@@ -161,6 +162,50 @@ void main() {
       finding.complete();
       await harness.wait();
       expect(harness.center, penang);
+    });
+
+    testWidgets('starts with the area of the server if the phone was never found', (tester) async {
+      const perak = Area(south: 3.6, west: 100.3, north: 5.9, east: 101.8);
+      final server = SlowServer(area: perak);
+      final app = await Harness.start(tester, name: 'Ann', server: server);
+      app.device.place = null;
+      await app.openForm();
+      expect(app.center.latitude, closeTo(4.75, 0.1));
+      expect(app.center.longitude, closeTo(101.05, 0.1));
+      // Nobody put it there.
+      expect(pin, findsNothing);
+      await app.type('What is the problem?', 'Hole');
+      await app.tap('Put the pin in the middle');
+      await app.tap(sendButton);
+      expect(await app.reports, hasLength(1));
+
+      // If it comes late, it pulls the map away neither from the finger nor from the user.
+      server.slow.add('/api/about');
+      await app.tap(find.byType(FloatingActionButton));
+      await tester.drag(map, const Offset(60, 40));
+      await app.wait();
+      final before = app.center;
+      server.waiting.single.complete();
+      await app.wait();
+      expect(app.center, before);
+      await tester.pageBack();
+      await app.settle();
+
+      server.waiting.clear();
+      app.device.place = penang;
+      await app.tap(find.byType(FloatingActionButton));
+      await app.wait();
+      server.waiting.single.complete();
+      await app.wait();
+      expect(app.center, penang);
+      await tester.pageBack();
+      await app.settle();
+
+      // From now on, nobody has to ask.
+      server.requests.clear();
+      await app.tap(find.byType(FloatingActionButton));
+      expect(app.center, penang);
+      expect(server.requests['GET /api/about'], isNull);
     });
 
     for (final reason in NoPlace.values) {

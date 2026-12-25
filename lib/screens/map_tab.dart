@@ -97,22 +97,8 @@ class _MapTabState extends State<MapTab> {
 
   /// Goes to the area that the server is for, if it has one.
   Future<void> _showArea() async {
-    final Area? area;
-    try {
-      area = (await context.read<Session>().client.about()).area;
-    } on Exception {
-      // Nobody asked.
-      return;
-    }
-    if (area == null || !mounted || _touched || _me != null) return;
-    final Area(:south, :west, :north, :east) = area;
-    _map.fitCamera(
-      CameraFit.coordinates(
-        // It may lie across the date line.
-        coordinates: [LatLng(south, west), LatLng(north, west <= east ? east : east + 360)],
-        padding: _padding,
-      ),
-    );
+    final fit = await fitArea(context.read<Session>().client);
+    if (fit != null && mounted && !_touched && _me == null) _map.fitCamera(fit);
   }
 
   void _show(ReportStatus status, {required bool on}) {
