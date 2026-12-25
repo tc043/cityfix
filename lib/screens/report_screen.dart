@@ -172,7 +172,8 @@ class _ReportScreenState extends State<ReportScreen> {
         builder: (context) => AlertDialog(
           scrollable: true,
           title: Text(context.texts.copyLink),
-          content: SelectableText(link),
+          // In browsers, a screen reader finds the text only in the label.
+          content: Semantics(label: link, child: SelectableText(link)),
           actions: [
             TextButton(onPressed: () => Navigator.pop(context), child: Text(context.texts.close)),
           ],

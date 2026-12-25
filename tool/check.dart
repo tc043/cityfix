@@ -37,7 +37,12 @@ const _parts = [
   Part('docs', 'the links and paths in the documents lead somewhere', _docs),
   Part('test-app', 'flutter test', _testApp, cores: 2),
   Part('web', 'the app for browsers builds, and has all it needs with it', _web, cores: 2),
-  Part('browser', 'that app starts in Chrome, from the real server', _browser, after: {'web'}),
+  Part(
+    'browser',
+    'that app starts in Chrome, from the real server, and links work',
+    _browser,
+    after: {'web'},
+  ),
   Part('analyze', 'the analyzer has nothing to say in all three packages', _analyze, cores: 2),
   Part('test-server', 'dart test in server/', _testServer),
   Part('test-shared', 'dart test in shared/', _testShared),
@@ -441,7 +446,8 @@ Future<String> _browser() async {
     if (!page.contains('<flutter-view')) throw Failed('It did not start.\n${_useful(page)}');
     final colors = _colorsIn(picture.readAsBytesSync());
     if (colors < 20) throw Failed('The page is blank: it has only $colors colors.');
-    return 'its first page is there, without the rest of the internet';
+    await _addresses(chrome, server.address);
+    return 'its first page is there, without the rest of the internet, and so is the page of a link';
   } finally {
     await server.stop();
   }
@@ -456,6 +462,123 @@ String? _chrome() {
     for (final folder in folders)
       for (final name in ['google-chrome', 'chromium', 'chromium-browser']) '$folder/$name',
   ].where((path) => File(path).existsSync()).firstOrNull;
+}
+
+/// Opens the link to a report without a login, logs in, loads the page again, and goes back.
+Future<void> _addresses(String chrome, Uri server) async {
+  await _run(_dart, ['tool/try_server.dart', '$server', 'before']);
+  const report = '#/report/report-of-the-check';
+  // Before the click, Flutter tells a screen reader nothing.
+  String at(String address, String words) =>
+      'document.querySelector("flt-semantics-placeholder")?.click(); '
+      '!window.isOld && location.hash == "$address" && document.body.innerHTML.includes("$words")';
+
+  final page = await _Page.open(chrome);
+  try {
+    await page.tell('Page.navigate', {'url': '$server/$report'});
+    await page.until('the login, at the address of the report', at(report, 'Password'));
+    for (final (label, text) in [
+      ('Email', 'ann@example.org'),
+      ('Password', 'only for this check'),
+    ]) {
+      await page.run('document.querySelector(`input[aria-label="$label"]`).focus()');
+      // Flutter gives a field its name once it listens to it.
+      await page.until('the field "$label"', 'document.activeElement.name != ""');
+      await page.tell('Input.insertText', {'text': text});
+    }
+    await page.run(
+      'for (const b of document.querySelectorAll("[role=button]")) '
+      'if (b.textContent == "Log in") b.click()',
+    );
+    await page.until('the report after the login', at(report, 'Pothole'));
+    await page.run('window.isOld = true');
+    await page.tell('Page.reload');
+    await page.until('the report after a reload', at(report, 'Pothole'));
+    await page.run('history.back()');
+    await page.until('Home below the report', at('', 'Report a problem'));
+  } finally {
+    await page.close();
+  }
+}
+
+/// A page in Chrome that does what this program says, with the protocol of Chrome's DevTools.
+class _Page {
+  _Page._(this._process, this._socket) {
+    _socket.listen((message) {
+      final answer = jsonDecode(message as String) as Map<String, Object?>;
+      _waiting.remove(answer['id'])?.complete(answer);
+    });
+  }
+
+  static Future<_Page> open(String chrome) async {
+    final process = await Process.start(chrome, [
+      ...['--headless', '--no-sandbox', '--no-first-run', '--window-size=390,844'],
+      ...['--user-data-dir=${_work.path}/chrome-page', '--accept-lang=en', '--no-proxy-server'],
+      ...['--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+      ...['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1'],
+      ...['--remote-debugging-port=0', 'about:blank'],
+    ]);
+    unawaited(process.stdout.drain<void>());
+    final port = Completer<String>();
+    process.stderr.transform(utf8.decoder).transform(const LineSplitter()).listen((line) {
+      final found = RegExp(r'^DevTools listening on ws://127\.0\.0\.1:(\d+)/').firstMatch(line);
+      if (found != null) port.complete(found[1]);
+    });
+    final http = HttpClient();
+    try {
+      final list = Uri.parse(
+        'http://127.0.0.1:${await port.future.timeout(const Duration(minutes: 1))}/json/list',
+      );
+      final answer = await (await http.getUrl(list)).close();
+      final pages = jsonDecode(await utf8.decodeStream(answer)) as List<Object?>;
+      final page = pages.cast<Map<String, Object?>>().firstWhere((page) => page['type'] == 'page');
+      final address = page['webSocketDebuggerUrl']! as String;
+      final opened = _Page._(process, await WebSocket.connect(address));
+      // Or its window is in the background, and no field gets the focus.
+      await opened.tell('Emulation.setFocusEmulationEnabled', {'enabled': true});
+      return opened;
+    } on Object {
+      process.kill();
+      rethrow;
+    } finally {
+      http.close();
+    }
+  }
+
+  final Process _process;
+  final WebSocket _socket;
+  final _waiting = <int, Completer<Map<String, Object?>>>{};
+  int _last = 0;
+
+  Future<Map<String, Object?>> tell(String method, [Map<String, Object?> how = const {}]) {
+    final answer = _waiting[++_last] = Completer();
+    _socket.add(jsonEncode({'id': _last, 'method': method, 'params': how}));
+    return answer.future.timeout(const Duration(minutes: 1));
+  }
+
+  /// Runs JavaScript. Null too if the page goes away meanwhile.
+  Future<Object?> run(String script) async {
+    final answer = await tell('Runtime.evaluate', {'expression': script, 'returnByValue': true});
+    return switch (answer) {
+      {'result': {'result': {'value': final Object value}}} => value,
+      _ => null,
+    };
+  }
+
+  /// Waits until the JavaScript [isSo] is true.
+  Future<void> until(String what, String isSo) async {
+    for (var left = 300; left > 0; left--) {
+      if (await run(isSo) == true) return;
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    throw Failed('Chrome does not show $what. It is at ${await run('location.href')}.');
+  }
+
+  Future<void> close() async {
+    await _socket.close();
+    _process.kill();
+    await _process.exitCode;
+  }
 }
 
 /// How many colors are in a PNG as Chrome writes it, up to 100.

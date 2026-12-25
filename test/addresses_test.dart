@@ -422,6 +422,7 @@ void main() {
       await app.tap(find.byTooltip('Copy link'));
       expect(find.text('Link copied'), findsNothing);
       expect(find.text('http://cityfix.test/#/report/$id'), findsOneWidget);
+      expect(find.bySemanticsLabel('http://cityfix.test/#/report/$id'), findsOneWidget);
       await app.tap('Close');
       expect(find.text('Broken lamp'), findsOneWidget);
     });
