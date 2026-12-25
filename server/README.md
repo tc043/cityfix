@@ -33,6 +33,7 @@ It makes the file if there is none. Below, `cityfix_server` is this program.
 | `serve --port 8080`, or `PORT` | The port |
 | `serve --host 127.0.0.1` | Answers only this computer. All networks by default |
 | `serve --web FOLDER` | Also hands out the app for browsers: `build/web`, from `flutter build web` |
+| `serve --backups FOLDER` | Makes a backup in this folder each day. [See below](#look-after-it) |
 | `serve --behind-proxy` | Believes the proxy in front who asks. See below |
 
 The file has the emails and the password hashes of all users, so the server makes it, and each backup, so
@@ -53,7 +54,8 @@ cityfix.example.org {
 ```
 
 ```sh
-cityfix_server --data /var/lib/cityfix/cityfix.db serve --host 127.0.0.1 --behind-proxy --web build/web
+cityfix_server --data /var/lib/cityfix/cityfix.db serve --host 127.0.0.1 --behind-proxy \
+  --web build/web --backups /backups
 ```
 
 - With `--behind-proxy`, the limits on passwords count for the address in `X-Forwarded-For`. Without it, all
@@ -109,7 +111,18 @@ cityfix_server --data FILE backup /backups/2026-05-20.db   # not a copy by hand:
   after a quarter of an hour.
 - **`remove`** takes the account with its reports, photos, comments and votes, for good. Older backups still
   have them.
-- **Backup with Docker**: the program writes to `/backups`, which is a volume. This copies what is there:
+- **A backup each day** comes with `serve --backups /backups`: one right after the start if there is none
+  of today, such as `cityfix-2026-05-20.db`, and then one after each midnight. It takes about a minute for
+  each GB, on purpose, so that nobody waits meanwhile. The newest 14 stay, and no other file in the folder
+  is removed, but for what is left of a backup that was stopped (`cityfix-2026-05-20.db.part`), once it is
+  an hour old.
+  - **Put the folder on another disk, or copy it to another computer.** A backup on the same disk is gone
+    with it. There has to be room for 15 times the data.
+  - One that fails, such as with a full disk, is said on stderr and tried again after an hour. The server
+    goes on. So look now and then whether today's is there.
+  - Each server needs a folder of its own.
+- **Backup with Docker**: there is one each day in `/backups`, which is a volume. This makes one more, and copies
+  all of them:
   ```sh
   docker compose exec cityfix cityfix_server backup /backups/2026-05-20.db
   docker compose cp cityfix:/backups .

@@ -122,6 +122,7 @@ What the pages are made of, in `lib/widgets`:
 | [`server/lib/src/reports.dart`](../../../server/lib/src/reports.dart) | Reports, votes, comments, notices and numbers |
 | [`server/lib/src/photos.dart`](../../../server/lib/src/photos.dart) | Checks and keeps photos |
 | [`server/lib/src/database.dart`](../../../server/lib/src/database.dart) | The tables, version by version, and how the file is opened |
+| [`server/lib/src/backups.dart`](../../../server/lib/src/backups.dart) | Copies the database while the server runs, also by itself each day |
 | [`server/lib/src/limiter.dart`](../../../server/lib/src/limiter.dart) | How often something may be tried |
 | [`server/lib/src/errors.dart`](../../../server/lib/src/errors.dart) | What the server refuses, in words for the user |
 | [`server/lib/src/sample.dart`](../../../server/lib/src/sample.dart) | Made-up people and reports, to try CityFix out |
@@ -192,6 +193,7 @@ Of the server and of what both use:
 | [`server/test/limits_test.dart`](../../../server/test/limits_test.dart) | What is too large, too long, wrong or too often |
 | [`server/test/database_test.dart`](../../../server/test/database_test.dart) | The file, its versions, the counts and the indexes |
 | [`server/test/network_test.dart`](../../../server/test/network_test.dart) | The server on a real port, with callers that misbehave |
+| [`server/test/backups_test.dart`](../../../server/test/backups_test.dart) | The backups that the server makes by itself, and which files it removes |
 | [`server/test/command_line_test.dart`](../../../server/test/command_line_test.dart) | The program as people start it |
 | [`server/test/support.dart`](../../../server/test/support.dart) | What these tests use |
 | [`shared/test/client_test.dart`](../../../shared/test/client_test.dart) | What the client asks, and what it makes of the answers |
