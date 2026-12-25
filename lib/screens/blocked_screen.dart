@@ -27,10 +27,24 @@ class _BlockedScreenState extends State<BlockedScreen> {
   /// Those who are being unblocked.
   final _leaving = <String>{};
 
+  late final ReportEvents _events;
+
   @override
   void initState() {
     super.initState();
+    _events = context.read<ReportEvents>()..addListener(_reportChanged);
     _load();
+  }
+
+  @override
+  void dispose() {
+    _events.removeListener(_reportChanged);
+    super.dispose();
+  }
+
+  /// The user has logged in again, or the network is back.
+  void _reportChanged() {
+    if (_error != null) _load();
   }
 
   Future<void> _load() async {
@@ -44,11 +58,10 @@ class _BlockedScreenState extends State<BlockedScreen> {
   }
 
   Future<void> _unblock(Person person) async {
-    final events = context.read<ReportEvents>();
     setState(() => _leaving.add(person.id));
     try {
       await setBlocked(context, person, on: false);
-      events.changed();
+      _events.changed();
       _people!.remove(person);
       if (mounted) showMessage(context, context.texts.isUnblocked(person.name));
     } on Exception catch (error) {

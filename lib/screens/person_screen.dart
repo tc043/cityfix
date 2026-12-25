@@ -28,12 +28,26 @@ class _PersonScreenState extends State<PersonScreen> {
   Object? _error;
   bool _busy = false;
 
+  late final ReportEvents _events;
+
   Session get _session => context.read();
 
   @override
   void initState() {
     super.initState();
+    _events = context.read<ReportEvents>()..addListener(_reportChanged);
     unawaited(_load());
+  }
+
+  @override
+  void dispose() {
+    _events.removeListener(_reportChanged);
+    super.dispose();
+  }
+
+  /// The user has logged in again, or the network is back.
+  void _reportChanged() {
+    if (_error != null) unawaited(_load());
   }
 
   Future<void> _load() async {
