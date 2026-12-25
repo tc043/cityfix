@@ -34,7 +34,9 @@ final _notForPeople = [
   // What the database is asked.
   RegExp(r'^\s*(BEGIN|CREATE|DELETE|INSERT|PRAGMA|SELECT|UPDATE) '),
   // These are for whoever has a mistake in the code or reads the log.
-  RegExp(r'^(Not the address of one|Nothing can wait here|The session could not be kept: ·)$'),
+  RegExp(
+    r'^(Not the address of one|Nothing can wait here|The (session|removal) could not be kept: ·)$',
+  ),
 ];
 
 /// Two words, a word next to something that is put in, one with a capital letter, or a sentence.

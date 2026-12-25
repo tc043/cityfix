@@ -17,7 +17,7 @@ One line for each change to the project that changed the wiki, newest first. Git
 ## 2026-12-25
 
 - Reviews of the server and the app: one long email address stopped the server for a minute, the packed files
-  could fill its memory, and a deleted account could still be read in the file.
+  could fill its memory, and a deleted account could still be read in the file and on the device.
 - Browsers show something at once, load a third, and tell a screen reader what is there
   ([D-18](../../decisions.md#d-18-the-server-packs-the-app-for-browsers),
   [D-19](../../decisions.md#d-19-browsers-get-the-app-for-screen-readers-from-the-start)). Reports have a link.

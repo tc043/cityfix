@@ -19,7 +19,7 @@ These are the results of 2026-12-25, on x86-64 Linux with Flutter 3.50.4:
 
 | Check, and its part of `tool/check.dart` | Result |
 | --- | --- |
-| Tests of the app (`test-app`) | 662 passed |
+| Tests of the app (`test-app`) | 668 passed |
 | Tests of the server (`test-server`) and of what both use (`test-shared`) | 183 and 24 passed |
 | The server as a program: accounts, a report with a photo, a role, a backup and a start from it (`real`) | passed |
 | The app for browsers builds (`web`), as WebAssembly and as JavaScript | passed |
@@ -28,8 +28,8 @@ These are the results of 2026-12-25, on x86-64 Linux with Flutter 3.50.4:
 | No Firebase and no keys (`tree`), links and paths (`docs`) | clean |
 | The app for Android builds, and asks for three permissions (`android`) | passed |
 
-GitHub also does this for each pull request ([`builds.yml`](../../../.github/workflows/builds.yml)), and all of it
-passed:
+GitHub also does this for each pull request ([`builds.yml`](../../../.github/workflows/builds.yml)). All of it passed
+on 2026-12-25, before the last small fixes of that day:
 
 | Where | What |
 | --- | --- |
@@ -54,9 +54,9 @@ passed:
 
 ## Tried by hand
 
-- In Chrome, with the real server: registering, a report with a photo, a status, a vote and comments from staff,
-  the notices about them, a server that goes away and comes back, a session that ends while a report is being
-  written, and two tabs with different users.
+- In Chrome, with the real server, as a new user, a moderator and an admin, in English and Malay: a report with a
+  photo, links, reasons and notices, flags, blocks, suspending, deleting the account, the map and its filter, and a
+  server that goes away and comes back.
 - An 85 MB file of the version before, with data in every table: the server brought it up to date, also after it
   was killed 25 times half way.
 - The app of the version before with this server: all works, but staff can't reject a report or remove one of
@@ -73,6 +73,8 @@ passed:
   ([D-24](../../decisions.md#d-24-in-browsers-reports-and-tabs-have-an-address)).
 - If the network goes just as an account is deleted, and the user then logs out instead of trying again, reports
   that wait to be sent stay on the phone.
+- In a browser, a text field that the app itself has emptied, such as after sending a comment, still has the old
+  text for a screen reader until one is in it again.
 - Before a Flutter that sets `targetSdk` 37, the app has to learn to ask for the local network
   ([D-14](../../decisions.md#d-14-androids-version-follows-flutter-up-to-36)).
 
