@@ -153,6 +153,76 @@ void main() {
       expect(app.count('reports'), 0);
     });
 
+    for (final closed in [false, true]) {
+      final how = closed ? 'when the app is opened again' : 'on the next try';
+      testWidgets('is found out $how if the answer got lost', (tester) async {
+        final server = UnsteadyServer();
+        final app = await Harness.start(tester, name: 'Ann', server: server);
+        await app.letWait('Of Ann');
+        app.goOnline();
+        final owner = app.session.owner!;
+        await app.openPage(const DeleteAccountScreen());
+        await app.type('Password', 'password of Ann');
+        server.lost = 'DELETE';
+        await app.tap(deleteButton);
+        expect(find.textContaining("Can't reach CityFix"), findsOneWidget);
+        expect(app.count('users'), 0);
+        expect(app.store.waiting(owner), hasLength(1));
+
+        // Not even now does the app learn more than that nobody is logged in.
+        server.lost = '/api/accounts';
+        await app.tap(deleteButton);
+        expect(find.textContaining("Can't reach CityFix"), findsOneWidget);
+        expect(app.store.waiting(owner), hasLength(1));
+
+        server.lost = null;
+        closed ? await app.open() : await app.tap(deleteButton);
+        expect(find.byType(LoginScreen), findsOneWidget);
+        expect(find.byType(DeleteAccountScreen, skipOffstage: false), findsNothing);
+        expect(find.textContaining('Your account is deleted'), findsOneWidget);
+        expect(app.store.waiting(owner), isEmpty);
+        await app.open();
+        expect(find.byType(LoginScreen), findsOneWidget);
+
+        // Whoever registers with this email now sends nothing of it.
+        await server.join('Ann');
+        await app.logIn('Ann');
+        expect(find.byType(HomeScreen), findsOneWidget);
+        expect(app.count('reports'), 0);
+      });
+    }
+
+    for (final older in [false, true]) {
+      final which = older ? 'an older server' : 'the server';
+      testWidgets('that never got to $which leaves what waits if the session ends', (tester) async {
+        final server = UnsteadyServer();
+        final app = await Harness.start(tester, name: 'Ann', server: server);
+        await app.letWait('Of Ann');
+        final owner = app.session.owner!;
+        await app.openPage(const DeleteAccountScreen());
+        await app.type('Password', 'password of Ann');
+        await app.tap(deleteButton);
+        expect(find.textContaining("Can't reach CityFix"), findsOneWidget);
+
+        // Ann changes the password on another phone.
+        app.goOnline();
+        final other = server.client();
+        await other.login(email: 'ann@example.org', password: 'password of Ann');
+        await other.changePassword(current: 'password of Ann', password: 'another password');
+        if (older) server.refused = '/api/accounts';
+        await app.tap(deleteButton);
+        expect(find.text('Please log in again'), findsOneWidget);
+        expect(find.textContaining('Your account is deleted'), findsNothing);
+        expect(app.store.waiting(owner), hasLength(1));
+
+        await app.type('Email', 'ann@example.org');
+        await app.type('Password', 'another password');
+        await app.tap(find.widgetWithText(FilledButton, 'Log in'));
+        expect(app.count('reports'), 1);
+        expect(app.store.waiting(owner), isEmpty);
+      });
+    }
+
     testWidgets('tells staff what stays', (tester) async {
       final app = await Harness.start(tester, name: 'Mo', role: Role.moderator);
       await app.openPage(const DeleteAccountScreen());

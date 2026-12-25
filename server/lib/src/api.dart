@@ -103,6 +103,11 @@ class _Api {
         '/api/about',
         (Request _) => _json(About(contact: contact, area: reports.area).toJson()),
       )
+      // An app whose user was just deleted has no token that is valid. Nobody can guess an ID.
+      ..get(
+        '/api/accounts/<id>',
+        (Request request) => _json({'exists': accounts.account(_id(request)) != null}),
+      )
       ..post('/api/register', _register)
       ..post('/api/login', _login)
       ..post(

@@ -356,7 +356,9 @@ void main() {
       await mod.setStatus(ofAnn, ReportStatus.inProgress);
       await mod.setStatus(ofBob, ReportStatus.inProgress, note: 'We are on it');
 
+      expect(await server.client().accountExists(annId), isTrue);
       await ann.removeAccount('password of Ann');
+      expect(await server.client().accountExists(annId), isFalse);
       expect(ann.token, isNull);
       expect(await login('ann@example.org', 'password of Ann'), 403);
       final left = await mod.report(ofBob);

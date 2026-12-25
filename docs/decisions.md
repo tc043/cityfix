@@ -224,6 +224,9 @@ over them in the file, and its log is emptied. What they did as staff stays, wit
 - **Not keeping the reports without a name:** the description, the photo or the place can say who it was, such
   as a hole in front of their own house.
 
+If the answer gets lost, a 401 alone does not tell the app that the account is gone: a new password on another
+device gives one too. So it asks the server, and only a clear answer takes what waits on the phone.
+
 It costs: the city loses reports that it may still need, and the numbers of the past change. Older backups
 still have all of it. Whoever is suspended can't log in, so they have to ask whoever runs the server.
 

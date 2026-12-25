@@ -74,6 +74,7 @@ class _CityFixAppState extends State<CityFixApp> with WidgetsBindingObserver {
     _events = ReportEvents();
     _notices = Notices(session, _events);
     _outbox = Outbox(session, store, _events);
+    _clearRemoved();
   }
 
   @override
@@ -109,6 +110,7 @@ class _CityFixAppState extends State<CityFixApp> with WidgetsBindingObserver {
     if (_owner != null) _wanted = null;
     _owner = store.owner = owner;
     _messenger.currentState?.clearSnackBars();
+    _clearRemoved();
     if (session.expired) {
       if (_messenger.currentState case final messenger?) {
         messenger.showSnackBar(SnackBar(content: Text(messenger.context.texts.logInAgain)));
@@ -132,6 +134,23 @@ class _CityFixAppState extends State<CityFixApp> with WidgetsBindingObserver {
         _home = GlobalKey();
       });
     }
+  }
+
+  /// Clears what the phone keeps for an account that is deleted, and says that it is.
+  void _clearRemoved() {
+    final owner = widget.session.removed;
+    if (owner == null) return;
+    _outbox.forget(owner);
+    // The app may just be opening.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final messenger = _messenger.currentState;
+      messenger?.showSnackBar(
+        SnackBar(
+          duration: const Duration(seconds: 8),
+          content: Text(messenger.context.texts.accountDeleted),
+        ),
+      );
+    });
   }
 
   static const _top = RouteSettings(name: HomeScreen.address);

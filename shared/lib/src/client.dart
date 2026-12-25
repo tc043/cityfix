@@ -125,6 +125,10 @@ class CityFixClient {
     token = null;
   }
 
+  /// Whether there still is an account with this ID. Nobody has to be logged in for this.
+  Future<bool> accountExists(String id) =>
+      _send('GET', '/api/accounts/${Uri.encodeComponent(id)}', (json) => json['exists']! as bool);
+
   /// Also logs out every other device of the user.
   Future<void> changePassword({required String current, required String password}) =>
       _send('POST', '/api/me/password', _nothing, body: {'current': current, 'password': password});
