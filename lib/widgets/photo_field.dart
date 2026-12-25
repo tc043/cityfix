@@ -58,8 +58,10 @@ class _PhotoFieldState extends State<PhotoField> {
 
   /// Android may have closed the app while the user took a photo.
   Future<void> _findLost() async {
-    if (context.read<Settings>().photoFor != _purpose) return;
+    final settings = context.read<Settings>();
+    if (settings.photoFor != _purpose) return;
     final photo = await context.read<Device>().lostPhoto(longestSide: _longestSide);
+    settings.photoFor = null;
     if (mounted && photo != null && widget.photo == null) _change(photo);
   }
 
@@ -74,13 +76,15 @@ class _PhotoFieldState extends State<PhotoField> {
       _picking = true;
       _problem = null;
     });
-    context.read<Settings>().photoFor = _purpose;
+    final settings = context.read<Settings>()..photoFor = _purpose;
     Uint8List? photo;
     try {
       photo = await context.read<Device>().pickPhoto(camera: camera, longestSide: _longestSide);
     } on Exception catch (error) {
       _problem = error;
     }
+    // It has the email of the user in it.
+    settings.photoFor = null;
     if (!mounted) return;
     setState(() => _picking = false);
     if (photo != null) _change(photo);

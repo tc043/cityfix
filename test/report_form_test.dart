@@ -7,6 +7,7 @@ import 'package:cityfix/data/notices.dart';
 import 'package:cityfix/data/outbox.dart';
 import 'package:cityfix/data/photo.dart';
 import 'package:cityfix/data/report_events.dart';
+import 'package:cityfix/data/settings.dart';
 import 'package:cityfix/screens/edit_profile_screen.dart';
 import 'package:cityfix/screens/login_screen.dart';
 import 'package:cityfix/screens/report_form_screen.dart';
@@ -452,8 +453,11 @@ void main() {
       await tester.pump();
       expect(harness.server.requests.keys.where((asked) => asked.startsWith('PUT')), isEmpty);
       expect(find.text('The photo is not ready yet'), findsOneWidget);
+      // For whom it is stays on the phone only as long as it can get lost.
+      expect(harness.read<Settings>().photoFor, contains('ann@example.org'));
       device.picking!.complete();
       await harness.settle();
+      expect(harness.read<Settings>().photoFor, isNull);
       expect(find.text('The photo is not ready yet'), findsNothing);
       await harness.tap(sendButton);
       expect((await harness.reports).single.photo, isNotNull);
@@ -471,6 +475,7 @@ void main() {
       await harness.open();
       await harness.openForm();
       expect(find.bySemanticsLabel('Your photo'), findsOneWidget);
+      expect(harness.read<Settings>().photoFor, isNull);
       await harness.tap('Remove the photo');
       expect(find.text('Take a photo'), findsNothing);
       expect(find.text('Choose a photo'), findsOneWidget);
