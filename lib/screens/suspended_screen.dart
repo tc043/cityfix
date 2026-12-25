@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart' hide Page;
 import 'package:provider/provider.dart';
 
 import '../data/pager.dart';
+import '../data/report_events.dart';
 import '../data/session.dart';
 import '../texts/texts.dart';
 import '../widgets/avatar.dart';
@@ -26,14 +27,23 @@ class _SuspendedScreenState extends State<SuspendedScreen> {
     idOf: (person) => person.account.id,
   );
 
+  late final ReportEvents _events;
+
   @override
   void initState() {
     super.initState();
+    _events = context.read<ReportEvents>()..addListener(_reportChanged);
     unawaited(_pager.load());
+  }
+
+  /// The user has logged in again, or the network is back.
+  void _reportChanged() {
+    if (_pager.error != null) unawaited(_pager.load());
   }
 
   @override
   void dispose() {
+    _events.removeListener(_reportChanged);
     _pager.dispose();
     super.dispose();
   }

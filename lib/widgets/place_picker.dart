@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../data/device.dart';
+import '../data/session.dart';
 import '../data/settings.dart';
 import '../texts/texts.dart';
 import 'map_tiles.dart';
@@ -41,6 +42,17 @@ class _PlacePickerState extends State<PlacePicker> {
   void dispose() {
     _map.dispose();
     super.dispose();
+  }
+
+  void _ready() {
+    if (context.read<Settings>().lastPlace == null) unawaited(_showArea());
+    unawaited(_locate(asked: false));
+  }
+
+  /// The server takes no report from outside of its area, if it has one.
+  Future<void> _showArea() async {
+    final fit = await fitArea(context.read<Session>().client);
+    if (fit != null && mounted && !_isMoved && _place == null) _map.fitCamera(fit);
   }
 
   /// [asked] is whether the user wants it, and not just the page that opens.
@@ -144,7 +156,7 @@ class _PlacePickerState extends State<PlacePicker> {
                       // The description is what the keyboard is for.
                       keyboardOptions: KeyboardOptions(autofocus: false),
                     ),
-                    onMapReady: () => _locate(asked: false),
+                    onMapReady: _ready,
                     onTap: (_, point) => _tapped(point),
                     onPositionChanged: (_, byUser) => _isMoved = _isMoved || byUser,
                   ),

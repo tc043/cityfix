@@ -61,14 +61,15 @@ class _FlaggedScreenState extends State<FlaggedScreen> {
   }
 
   /// Does something after which [flagged] is not in the list any more, unless it gives false.
-  Future<void> _settle(Flagged flagged, Future<bool> Function(CityFixClient client) act) async {
+  Future<void> _settle(Flagged flagged, Future<bool> Function(Session session) act) async {
     final id = _idOf(flagged);
     final session = context.read<Session>();
     setState(() => _busy.add(id));
     var done = false;
     Object? failure;
     try {
-      done = await act(session.client);
+      // Its client is a new one if the user has to log in again while a question is open.
+      done = await act(session);
     } on ApiException catch (error) {
       // Somebody else was faster.
       done = error.statusCode == 404;
@@ -89,18 +90,20 @@ class _FlaggedScreenState extends State<FlaggedScreen> {
     if (done) _events.changed();
   }
 
-  Future<void> _dismiss(Flagged flagged) => _settle(flagged, (client) async {
+  Future<void> _dismiss(Flagged flagged) => _settle(flagged, (session) async {
     final sure = await confirm(
       context,
       title: context.texts.nothingWrongQuestion,
       text: context.texts.nothingWrongText,
       action: context.texts.nothingWrong,
     );
-    if (sure) await client.dismissFlags(flagged.report.id, comment: flagged.comment?.id);
+    if (sure) {
+      await session.client.dismissFlags(flagged.report.id, comment: flagged.comment?.id);
+    }
     return sure;
   });
 
-  Future<void> _delete(Flagged flagged) => _settle(flagged, (client) {
+  Future<void> _delete(Flagged flagged) => _settle(flagged, (session) {
     final Flagged(:report, :comment) = flagged;
     return askToDelete(
       context,
@@ -108,8 +111,8 @@ class _FlaggedScreenState extends State<FlaggedScreen> {
       text: comment == null ? context.texts.deletesCommentsToo : context.texts.cantBeUndone,
       mine: comment?.mine ?? report.mine,
       delete: (reason) => comment == null
-          ? client.removeReport(report.id, reason: reason)
-          : client.removeComment(comment.id, reason: reason),
+          ? session.client.removeReport(report.id, reason: reason)
+          : session.client.removeComment(comment.id, reason: reason),
     );
   });
 

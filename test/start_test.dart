@@ -7,13 +7,17 @@ import 'package:cityfix/data/notices.dart';
 import 'package:cityfix/data/outbox.dart';
 import 'package:cityfix/data/report_events.dart';
 import 'package:cityfix/data/session.dart';
+import 'package:cityfix/screens/blocked_screen.dart';
 import 'package:cityfix/screens/edit_profile_screen.dart';
+import 'package:cityfix/screens/flagged_screen.dart';
 import 'package:cityfix/screens/home_screen.dart';
 import 'package:cityfix/screens/login_screen.dart';
 import 'package:cityfix/screens/notices_screen.dart';
 import 'package:cityfix/screens/password_screen.dart';
+import 'package:cityfix/screens/person_screen.dart';
 import 'package:cityfix/screens/report_form_screen.dart';
 import 'package:cityfix/screens/report_screen.dart';
+import 'package:cityfix/screens/suspended_screen.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -260,6 +264,33 @@ void main() {
       end();
       await harness.tap(find.bySemanticsLabel('Report, Pending'));
       await comeBack();
+    });
+
+    for (final (what, page) in [
+      ('who is blocked', const BlockedScreen()),
+      ('who is suspended', const SuspendedScreen()),
+      ('what was reported to staff', const FlaggedScreen()),
+      ('a person', null),
+    ]) {
+      testWidgets('by the server, $what is loaded after the login', (tester) async {
+        final harness = await Harness.start(tester, name: 'Ann', role: Role.admin);
+        final ben = await (await harness.server.join('Ben')).me();
+        harness.server.db.execute('DELETE FROM sessions');
+        await harness.openPage(page ?? PersonScreen(ben.id));
+        await harness.login('Ann');
+        expect(find.textContaining('log in again'), findsNothing);
+      });
+    }
+
+    testWidgets('by the server, a report can be deleted after the login', (tester) async {
+      final harness = await Harness.start(tester, name: 'Ann');
+      final report = await harness.session.client.reportProblem('Pothole');
+      await harness.openPage(ReportScreen(id: report.id));
+      await harness.tap(find.byTooltip('Delete this report'));
+      await harness.endSession();
+      await harness.login('Ann');
+      await harness.tap('Delete');
+      expect(find.text('Report deleted'), findsOneWidget);
     });
 
     testWidgets('with a change of the server, nothing stays open', (tester) async {

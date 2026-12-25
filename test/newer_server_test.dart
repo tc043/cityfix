@@ -1,6 +1,10 @@
 import 'dart:convert';
 
+import 'package:cityfix/screens/blocked_screen.dart';
+import 'package:cityfix/screens/delete_account_screen.dart';
 import 'package:cityfix/screens/notices_screen.dart';
+import 'package:cityfix/screens/report_screen.dart';
+import 'package:cityfix/screens/rules_screen.dart';
 import 'package:cityfix/widgets/status_chip.dart';
 import 'package:cityfix/widgets/status_mark.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -41,6 +45,34 @@ class _NewerClient extends http.BaseClient {
         .replaceAll('"in_progress"', '"assigned"')
         .replaceAll('"reportRemoved"', '"merged"');
     return http.StreamedResponse(Stream.value(utf8.encode(body)), answer.statusCode);
+  }
+}
+
+/// The first version of the server: it knows no blocks, flags or people, and says no version.
+class _OlderServer extends TestServer {
+  late final http.Client _client = _OlderClient(super.httpClient);
+
+  @override
+  http.Client get httpClient => _client;
+}
+
+class _OlderClient extends http.BaseClient {
+  _OlderClient(this._inner);
+
+  static final _new = RegExp('^/api/(about|blocks|flags|people)');
+  final http.Client _inner;
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    if (_new.hasMatch(request.url.path) ||
+        request.method == 'DELETE' && request.url.path == '/api/me') {
+      return http.StreamedResponse(
+        Stream.value(utf8.encode('{"error": "There is nothing here"}')),
+        404,
+      );
+    }
+    final answer = await _inner.send(request);
+    return http.StreamedResponse(answer.stream, answer.statusCode);
   }
 }
 
@@ -132,5 +164,38 @@ void main() {
     await app.settle();
     expect(find.bySemanticsLabel('Report, Pending'), findsOneWidget);
     expect(find.text('Other'), findsNothing);
+  });
+
+  testWidgets('an older server is said to be too old for what it does not know', (tester) async {
+    final server = _OlderServer();
+    final app = await Harness.start(tester, name: 'Ann', server: server);
+    final report = await (await server.join('Ben')).reportProblem('Hole');
+    final tooOld = find.textContaining('This app is newer than the CityFix server');
+    await app.openPage(ReportScreen(id: report.id));
+    await app.tap(find.byTooltip('More'));
+    await app.tap('Block Ben');
+    await app.tap(find.widgetWithText(FilledButton, 'Block'));
+    expect(find.text('Ben is blocked'), findsNothing);
+    expect(tooOld, findsOneWidget);
+    expect(find.text('Hole'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    await app.settle();
+
+    await app.tap(find.byTooltip('More'));
+    await app.tap('Report to staff');
+    await app.tap('It is advertising or spam');
+    await app.tap(find.widgetWithText(FilledButton, 'Send'));
+    expect(tooOld, findsOneWidget);
+    await app.tap('Cancel');
+    for (final page in const [RulesScreen(), BlockedScreen()]) {
+      await app.openPage(page);
+      expect(tooOld, findsOneWidget);
+      await tester.pageBack();
+      await app.settle();
+    }
+    await app.openPage(const DeleteAccountScreen());
+    await app.type('Password', 'password of Ann');
+    await app.tap(find.byType(FilledButton));
+    expect(tooOld, findsOneWidget);
   });
 }

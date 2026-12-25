@@ -127,6 +127,26 @@ void main() {
       expect(find.byType(AlertDialog), findsNothing);
     });
 
+    testWidgets('can not be left before it is known whether it worked', (tester) async {
+      final server = UnsteadyServer();
+      final app = await Harness.start(tester, name: 'Ann', server: server);
+      final report = await (await server.join('Ben')).reportProblem('Hole');
+      await app.openPage(ReportScreen(id: report.id));
+      await app.tap(reportMenu);
+      await app.tap('Report to staff');
+      await app.tap('It is advertising or spam');
+      server.lost = '/flag';
+      final answer = server.late['/flag'] = Completer();
+      await tester.tap(button('Send'));
+      await tester.pump();
+      await tester.tapAt(const Offset(5, 5));
+      await tester.binding.handlePopRoute();
+      await tester.pump(const Duration(seconds: 1));
+      answer.complete();
+      await app.settle();
+      expect(find.textContaining("Can't reach CityFix"), findsOneWidget);
+    });
+
     testWidgets('of what is gone says so, and the page behind closes', (tester) async {
       final app = await Harness.start(tester, name: 'Ann');
       final ben = await app.server.join('Ben');

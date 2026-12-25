@@ -15,7 +15,8 @@ class Settings extends ChangeNotifier {
   static const _placeKey = 'place';
   static const _photoKey = 'photo';
 
-  /// Where the map of the form starts if the phone was never found: Kuala Lumpur.
+  /// Where the map of the form starts if the phone was never found and the server is for no area:
+  /// Kuala Lumpur.
   static const startPlace = LatLng(3.139, 101.6869);
 
   final SharedPreferences _preferences;

@@ -11,9 +11,12 @@ import 'package:cityfix/screens/report_form_screen.dart';
 import 'package:cityfix/screens/report_screen.dart';
 import 'package:cityfix/screens/rules_screen.dart';
 import 'package:cityfix/screens/suspended_screen.dart';
+import 'package:cityfix/texts/malay.dart';
+import 'package:cityfix/texts/texts.dart';
 import 'package:cityfix/widgets/place.dart';
 import 'package:cityfix/widgets/problem.dart';
 import 'package:cityfix/widgets/trend_chart.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -67,6 +70,60 @@ void main() {
       expect(texts.where(_forPeople.hasMatch), hasLength(7));
     });
   });
+
+  test('in Malay, accounts are suspended and not people: that would be to hang them', () {
+    const texts = MalayAppTexts();
+    final all = [
+      ...[texts.suspend, texts.suspendQuestion('Farid'), texts.suspendedBecause('Iklan')],
+      ...[texts.suspendedPeople, texts.nobodySuspended, texts.cantSuspendStaff],
+      texts.suspended('Iklan', null),
+      for (final (title: _, :text) in texts.rulesText)
+        for (final part in text) ...part.split('. ').where((one) => one.contains('gantung')),
+    ];
+    expect(all, hasLength(9));
+    for (final text in all) {
+      expect(text.toLowerCase(), contains('akaun'));
+    }
+  });
+
+  for (final locale in AppTexts.locales) {
+    testWidgets('the titles are not cut off on a small phone with big letters: $locale', (
+      tester,
+    ) async {
+      tester.platformDispatcher.localesTestValue = [locale];
+      final app = await Harness.start(
+        tester,
+        name: 'Siti',
+        role: Role.admin,
+        size: const Size(360, 640),
+        textScale: 2,
+      );
+      final ben = await (await app.server.join('Ben')).me();
+      for (final page in [
+        const RulesScreen(),
+        const BlockedScreen(),
+        const DeleteAccountScreen(),
+        const FlaggedScreen(),
+        const SuspendedScreen(),
+        PersonScreen(ben.id),
+        const NoticesScreen(),
+        const ReportFormScreen(),
+        const EditProfileScreen(),
+      ]) {
+        await app.openPage(page);
+        final title = find.descendant(
+          of: find.descendant(of: find.byType(AppBar), matching: find.byType(NavigationToolbar)),
+          matching: find.byWidgetPredicate((widget) => widget is Text && widget.data!.length > 1),
+        );
+        final paragraph = tester.renderObject<RenderParagraph>(
+          find.descendant(of: title, matching: find.byType(RichText)),
+        );
+        expect(paragraph.didExceedMaxLines, isFalse, reason: tester.widget<Text>(title).data);
+        Navigator.pop(tester.element(find.byType(AppBar)));
+        await app.settle();
+      }
+    });
+  }
 
   group('in Malay:', () {
     _inMalay('before the login', (app) async {
@@ -314,11 +371,11 @@ void main() {
       _expectMalay(app);
       await app.tap('Farid');
       _expectMalay(app);
-      await app.tap('Gantung');
+      await app.tap('Gantung akaun');
       _expectMalay(app);
       await app.type('Sebab', 'Iklan');
-      await app.tap(find.widgetWithText(FilledButton, 'Gantung').last);
-      expect(find.text('Digantung: Iklan'), findsOneWidget);
+      await app.tap(find.widgetWithText(FilledButton, 'Gantung akaun').last);
+      expect(find.text('Akaun digantung: Iklan'), findsOneWidget);
       _expectMalay(app);
       await app.openPage(PersonScreen((await mei.me()).id));
       _expectMalay(app);

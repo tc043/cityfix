@@ -42,6 +42,16 @@ extension on Harness {
     await settle();
   }
 
+  /// The server ends the session, and the same user is back.
+  Future<void> logInAgain(String name) async {
+    server.db.execute('DELETE FROM sessions');
+    await session.refresh();
+    await settle();
+    expect(find.byType(LoginScreen), findsOneWidget);
+    await session.login(email: '${name.toLowerCase()}@example.org', password: 'password of $name');
+    await settle();
+  }
+
   /// What the user has typed into the dialog.
   String get typed => tester
       .widget<EditableText>(find.descendant(of: _dialog, matching: find.byType(EditableText)))
@@ -216,7 +226,59 @@ void main() {
           ['Not for here'],
         );
       });
+
+      testWidgets('for $what can be given after a new login, and asks before it is lost', (
+        tester,
+      ) async {
+        final app = await Harness.start(tester, name: 'Mo', role: Role.admin);
+        final ben = await app.server.join('Ben');
+        final report = await ben.reportProblem('Hole');
+        await ben.addComment(report.id, 'Hello');
+        await (await app.server.join('Cleo')).flag(report.id, reason: FlagReason.spam);
+        await open(app, report);
+        await app.type('Reason', 'Not for here');
+        // Somebody types an address into the browser.
+        await tester.binding.handlePushRoute('/map');
+        await app.settle();
+        expect(find.text('Leave this page?'), findsOneWidget);
+        await app.tap(find.text('Cancel').last);
+        expect(app.typed, 'Not for here');
+
+        // The app finds out by itself, and not by what the question sends.
+        await app.logInAgain('Mo');
+        expect(app.typed, 'Not for here');
+        await app.tap(_doIt);
+        expect(_dialog, findsNothing);
+        expect(
+          app.server.db.select('''
+            SELECT 1 FROM notices WHERE note IS NOT NULL
+            UNION ALL SELECT 1 FROM users WHERE suspended IS NOT NULL
+          '''),
+          hasLength(1),
+        );
+      });
     }
+
+    testWidgets('leaves nothing open for a report that went while another one was looked at', (
+      tester,
+    ) async {
+      final app = await Harness.start(tester, name: 'Mo', role: Role.moderator);
+      final ben = await app.server.join('Ben');
+      final report = await ben.reportProblem('Hole');
+      final other = await ben.reportProblem('The same hole');
+      await app.openPage(ReportScreen(id: report.id));
+      await app.choose(ReportStatus.rejected);
+      await app.type('Reason', 'Twice');
+      await tester.binding.handlePushRoute('/report/${other.id}');
+      await app.settle();
+      await ben.removeReport(report.id);
+      app.read<ReportEvents>().changed();
+      await app.settle();
+      await app.back();
+      if (_dialog.evaluate().isNotEmpty) await app.tap(_doIt);
+      expect(_dialog, findsNothing);
+      expect(find.text('This report is no longer there'), findsOneWidget);
+    });
 
     testWidgets('is sent once, and the question stays until there is an answer', (tester) async {
       final server = UnsteadyServer();
@@ -416,6 +478,18 @@ void main() {
       expect(_dialog, findsNothing);
       expect(find.byType(Card), findsNothing);
       expect(find.byType(SnackBar), findsNothing);
+    });
+
+    testWidgets('can be settled after a new login', (tester) async {
+      final app = await Harness.start(tester, name: 'Mo', role: Role.moderator);
+      final report = await (await app.server.join('Ben')).reportProblem('Hole');
+      await (await app.server.join('Cleo')).flag(report.id, reason: FlagReason.spam);
+      await app.openPage(const FlaggedScreen());
+      await app.tap('Nothing wrong');
+      await app.logInAgain('Mo');
+      await app.tap(_doIt);
+      expect(find.text('Hole'), findsNothing);
+      expect(app.server.db.select('SELECT id FROM flags'), isEmpty);
     });
 
     testWidgets('that the user wrote needs no reason', (tester) async {

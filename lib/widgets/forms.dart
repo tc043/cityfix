@@ -187,9 +187,18 @@ class SubmitButton extends StatelessWidget {
 
 /// Asks before the user leaves a page with something that would be lost.
 class UnsavedGuard extends StatelessWidget {
-  const UnsavedGuard({super.key, required this.unsaved, this.text, required this.child});
+  const UnsavedGuard({
+    super.key,
+    required this.unsaved,
+    this.busy = false,
+    this.text,
+    required this.child,
+  });
 
   final bool unsaved;
+
+  /// Whether the user has to stay: it may be done already, and nobody would hear if not.
+  final bool busy;
 
   /// In place of [AppTexts.entriesLost].
   final String? text;
@@ -197,9 +206,9 @@ class UnsavedGuard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => PopScope<Object?>(
-    canPop: !unsaved,
+    canPop: !unsaved && !busy,
     onPopInvokedWithResult: (popped, _) async {
-      if (popped) return;
+      if (popped || busy) return;
       final leave = await confirm(
         context,
         title: context.texts.leaveThisPage,
