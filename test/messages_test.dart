@@ -10,6 +10,7 @@ import 'package:cityfix/widgets/problem.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 
 import 'support/harness.dart';
 
@@ -123,6 +124,50 @@ void main() {
       expect(find.byIcon(Icons.system_update_alt), findsNWidgets(2));
       expect(find.byIcon(Icons.cloud_off), findsNothing);
     }
+  });
+
+  testWidgets('in a browser, loading the page again is the update', (tester) async {
+    var loaded = 0, tried = 0;
+    Future<void> show(Object error, {double textScale = 1}) => tester.pumpWidget(
+      Provider<Device>.value(
+        value: FakeDevice()..loadNewVersion = () => loaded++,
+        child: MaterialApp(
+          home: MediaQuery.withClampedTextScaling(
+            minScaleFactor: textScale,
+            child: Scaffold(
+              body: Column(
+                children: [
+                  Expanded(child: Problem(error, onRetry: () => tried++)),
+                  ProblemLine(error, onRetry: () => tried++),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final buttons = find.text('Load the new version');
+    for (final old in [
+      const MismatchException(appIsOlder: true),
+      const ApiException(426, 'Please update'),
+    ]) {
+      await show(old);
+      expect(buttons, findsNWidgets(2));
+      expect(find.text('Try again'), findsNothing);
+    }
+    await tester.tap(buttons.first);
+    await tester.tap(buttons.last);
+    await show(const MismatchException(appIsOlder: true), textScale: 2);
+    await tester.tap(find.byTooltip('Load the new version'));
+    expect((loaded, tried), (3, 0));
+
+    for (final other in [const MismatchException(appIsOlder: false), const OfflineException()]) {
+      await show(other);
+      expect(buttons, findsNothing);
+      expect(find.text('Try again'), findsNWidgets(2));
+    }
+    await tester.tap(find.text('Try again').first);
+    expect((loaded, tried), (3, 1));
   });
 
   for (final mode in Brightness.values) {

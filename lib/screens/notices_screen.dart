@@ -217,10 +217,7 @@ class _NoticeTile extends StatelessWidget {
         ].join(' · '),
       ),
       onTap: switch (notice.reportId) {
-        final id? => () => Navigator.push(
-          context,
-          MaterialPageRoute<void>(builder: (_) => ReportScreen(id: id)),
-        ),
+        final id? => () => Navigator.push(context, ReportScreen.route(id)),
         null => null,
       },
     );

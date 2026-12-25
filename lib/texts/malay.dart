@@ -452,5 +452,14 @@ class MalayAppTexts extends MalayTexts implements AppTexts {
   // (end)
 
   // Links, the map and versions that do not fit.
+  @override
+  String get copyLink => 'Salin pautan';
+  @override
+  String get linkCopied => 'Pautan sudah disalin';
+  @override
+  String nothingHereThatIs(Iterable<ReportStatus> statuses) =>
+      'Tiada laporan di sini dengan status ${statuses.map((one) => '“${status(one)}”').join(' atau ')}.';
+  @override
+  String get loadNewVersion => 'Muatkan versi baharu';
   // (end)
 }

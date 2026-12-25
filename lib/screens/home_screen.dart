@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -12,26 +15,55 @@ import 'reports_tab.dart';
 
 /// The four tabs. One that was open keeps its place.
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key});
+  const HomeScreen({super.key, this.tab = 0});
+
+  /// The one that is open at first.
+  final int tab;
+
+  /// The address of the first tab.
+  static const address = '/';
+
+  /// Which tab an address in the browser leads to, or null.
+  static int? tabAt(String address) {
+    final tab = HomeScreenState._tabs.indexWhere((tab) => tab.address == address);
+    return tab < 0 ? null : tab;
+  }
 
   /// What is older than this loads again when the user comes back to it.
   @visibleForTesting
   static Duration oldAfter = const Duration(minutes: 1);
 
   @override
-  State<HomeScreen> createState() => _HomeScreenState();
+  HomeScreenState createState() => HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
-  static final _tabs = <({String Function(AppTexts) name, IconData icon, Widget page})>[
-    (name: (texts) => texts.home, icon: Icons.home, page: const OverviewTab()),
-    (name: (texts) => texts.reports, icon: Icons.report, page: const ReportsTab()),
-    (name: (texts) => texts.map, icon: Icons.map, page: const MapTab()),
-    (name: (texts) => texts.profile, icon: Icons.person, page: const ProfileTab()),
-  ];
+class HomeScreenState extends State<HomeScreen> {
+  static final _tabs =
+      <({String address, String Function(AppTexts) name, IconData icon, Widget page})>[
+        (
+          address: HomeScreen.address,
+          name: (texts) => texts.home,
+          icon: Icons.home,
+          page: const OverviewTab(),
+        ),
+        (
+          address: '/reports',
+          name: (texts) => texts.reports,
+          icon: Icons.report,
+          page: const ReportsTab(),
+        ),
+        (address: '/map', name: (texts) => texts.map, icon: Icons.map, page: const MapTab()),
+        (
+          address: '/profile',
+          name: (texts) => texts.profile,
+          icon: Icons.person,
+          page: const ProfileTab(),
+        ),
+      ];
 
-  int _tab = 0;
-  final _opened = {0};
+  late int _tab = widget.tab;
+  late final _opened = {_tab};
+  bool _isInFront = false;
   DateTime _loaded = DateTime.now();
   late final AppLifecycleListener _lifecycle;
 
@@ -41,11 +73,23 @@ class _HomeScreenState extends State<HomeScreen> {
     _lifecycle = AppLifecycleListener(onShow: _loadIfOld);
   }
 
+  /// When a page above this one closes, the navigator only knows that this is the first page.
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final wasInFront = _isInFront;
+    _isInFront = ModalRoute.isCurrentOf(context) ?? true;
+    if (_isInFront && !wasInFront) _tellAddress();
+  }
+
   @override
   void dispose() {
     _lifecycle.dispose();
     super.dispose();
   }
+
+  void _tellAddress() =>
+      unawaited(SystemNavigator.routeInformationUpdated(uri: Uri.parse(_tabs[_tab].address)));
 
   /// Others report as well, and a phone may keep the app open for days. The tabs keep their place.
   void _loadIfOld() {
@@ -55,13 +99,14 @@ class _HomeScreenState extends State<HomeScreen> {
     context.read<ReportEvents>().changed();
   }
 
-  void _open(int tab) {
+  void open(int tab) {
     // One that opens for the first time loads by itself.
     if (tab != _tab && _opened.contains(tab)) _loadIfOld();
     setState(() {
       _tab = tab;
       _opened.add(tab);
     });
+    _tellAddress();
   }
 
   void _report() =>
@@ -82,7 +127,7 @@ class _HomeScreenState extends State<HomeScreen> {
       // Back goes to the first tab, and only from there out of the app.
       canPop: _tab == 0,
       onPopInvokedWithResult: (popped, _) {
-        if (!popped) _open(0);
+        if (!popped) open(0);
       },
       child: Scaffold(
         body: Row(
@@ -94,7 +139,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   scrollable: true,
                   labelType: NavigationRailLabelType.all,
                   selectedIndex: _tab,
-                  onDestinationSelected: _open,
+                  onDestinationSelected: open,
                   destinations: [
                     for (final (index, tab) in _tabs.indexed)
                       NavigationRailDestination(
@@ -143,7 +188,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ? null
             : NavigationBar(
                 selectedIndex: _tab,
-                onDestinationSelected: _open,
+                onDestinationSelected: open,
                 destinations: [
                   for (final (index, tab) in _tabs.indexed)
                     NavigationDestination(icon: icon(index), label: tab.name(context.texts)),

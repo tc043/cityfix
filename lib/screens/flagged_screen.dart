@@ -200,10 +200,7 @@ class _FlaggedCard extends StatelessWidget {
                 TextButton(
                   onPressed: () => Navigator.push(
                     context,
-                    MaterialPageRoute<void>(
-                      builder: (_) =>
-                          ReportScreen(id: report.id, report: report, atComments: comment != null),
-                    ),
+                    ReportScreen.route(report.id, report: report, atComments: comment != null),
                   ),
                   child: Text(context.texts.openReport),
                 ),

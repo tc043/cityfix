@@ -27,6 +27,14 @@ class _NewerClient extends http.BaseClient {
 
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    // Whoever asks for those in progress does not get the assigned ones.
+    if (request.url.queryParameters case {'status': final String asked}) {
+      final others = asked.split(',').where((status) => status != 'in_progress').join(',');
+      final url = request.url.replace(
+        queryParameters: {...request.url.queryParameters, 'status': others},
+      );
+      request = http.Request(request.method, url)..headers.addAll(request.headers);
+    }
     final answer = await http.Response.fromStream(await _inner.send(request));
     final body = utf8
         .decode(answer.bodyBytes)
@@ -69,11 +77,14 @@ void main() {
     });
     isFine();
 
-    // It is on the map, and the legend says what the sign means.
+    // It is on the map once nothing is left out, and the legend says what the sign means.
     await tester.tap(find.byIcon(Icons.map));
     await app.settle();
     await tester.pump(const Duration(milliseconds: 400));
     await app.settle();
+    expect(find.bySemanticsLabel('Report, Pending'), findsOneWidget);
+    expect(find.text('Other'), findsNothing);
+    await app.tap('Resolved');
     expect(find.bySemanticsLabel('Report, Other'), findsNWidgets(2));
     expect(find.text('Other'), findsOneWidget);
     isFine();
