@@ -2,9 +2,12 @@ import 'dart:io';
 
 import 'package:cityfix/data/settings.dart';
 import 'package:cityfix/screens/edit_profile_screen.dart';
+import 'package:cityfix/screens/flagged_screen.dart';
 import 'package:cityfix/screens/notices_screen.dart';
+import 'package:cityfix/screens/person_screen.dart';
 import 'package:cityfix/screens/report_form_screen.dart';
 import 'package:cityfix/screens/report_screen.dart';
+import 'package:cityfix/screens/suspended_screen.dart';
 import 'package:cityfix/widgets/place.dart';
 import 'package:cityfix/widgets/trend_chart.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -127,6 +130,8 @@ void main() {
       await app.tap('Tukar status');
       _expectMalay(app);
       await app.tap(find.widgetWithText(MenuItemButton, 'Dalam tindakan'));
+      _expectMalay(app);
+      await app.tap('Simpan');
       expect(find.byTooltip('Kembali'), findsOneWidget);
       await app.tap(find.byTooltip('Padam laporan ini'));
       _expectMalay(app);
@@ -181,9 +186,15 @@ void main() {
       final staff = await app.server.join('Farid', role: Role.moderator);
       await staff.setStatus(report.id, ReportStatus.inProgress);
       await staff.addComment(report.id, 'Terima kasih');
+      final other = await app.session.client.reportProblem('Jam tangan murah');
+      final comment = await app.session.client.addComment(report.id, 'Telefon saya');
+      await staff.removeComment(comment.id, reason: 'Iklan');
+      await staff.removeReport(other.id, reason: 'Iklan');
       await app.pull();
+      expect(find.text('Kakitangan: Iklan'), findsNWidgets(2));
+      _expectMalay(app);
+      await app.scrollTo(find.text('Status laporan anda sekarang: Dalam tindakan'));
       expect(find.text('Farid memberikan komen pada laporan anda:'), findsOneWidget);
-      expect(find.text('Status laporan anda sekarang: Dalam tindakan'), findsOneWidget);
       _expectMalay(app);
     });
 
@@ -194,6 +205,63 @@ void main() {
       await app.type('Kata laluan semasa', 'salah');
       await app.type('Kata laluan baharu', 'pendek');
       await app.tap(find.widgetWithText(FilledButton, 'Tukar kata laluan'));
+      _expectMalay(app);
+    });
+
+    _inMalay('what people report to staff', name: 'Siti', role: Role.moderator, (app) async {
+      await app.openPage(const FlaggedScreen());
+      expect(find.textContaining('Tiada yang perlu disemak'), findsOneWidget);
+      _expectMalay(app);
+      final farid = await app.server.join('Farid');
+      final report = await farid.reportProblem('Jam tangan murah');
+      final comment = await farid.addComment(report.id, 'Telefon saya');
+      final mei = await app.server.join('Mei');
+      await mei.flag(report.id, comment: comment.id, reason: FlagReason.spam);
+      for (final reason in FlagReason.values) {
+        await (await app.server.join('Kamal${reason.index}'))
+            .flag(report.id, reason: reason, note: 'Iklan');
+      }
+      await app.pull();
+      _expectMalay(app);
+      await app.tap(find.text('Tiada masalah').first);
+      _expectMalay(app);
+      await app.tap('Batal');
+      await app.tap(find.text('Padam').first);
+      await app.tap(find.widgetWithText(FilledButton, 'Padam'));
+      expect(find.text('Sila nyatakan sebabnya'), findsOneWidget);
+      _expectMalay(app);
+      await app.type('Sebab', 'Iklan');
+      app.goOffline();
+      await app.tap(find.widgetWithText(FilledButton, 'Padam'));
+      _expectMalay(app);
+      app.goOnline();
+      await app.tap(find.widgetWithText(FilledButton, 'Padam'));
+      expect(find.byType(AlertDialog), findsNothing);
+      await app.tap(find.byTooltip('Kembali'));
+      await app.tap(_tab('Profil'));
+      _expectMalay(app);
+    });
+
+    _inMalay('a person', name: 'Siti', role: Role.admin, (app) async {
+      await app.openPage(const SuspendedScreen());
+      _expectMalay(app);
+      await app.tap(find.byTooltip('Kembali'));
+      final report = await (await app.server.join('Farid')).reportProblem('Jam tangan murah');
+      final mei = await app.server.join('Mei', role: Role.moderator);
+      await mei.setStatus(report.id, ReportStatus.rejected, note: 'Iklan');
+      await app.openPage(ReportScreen(id: report.id));
+      expect(find.textContaining('Ditolak · '), findsOneWidget);
+      expect(find.textContaining('oleh Mei'), findsOneWidget);
+      _expectMalay(app);
+      await app.tap('Farid');
+      _expectMalay(app);
+      await app.tap('Gantung');
+      _expectMalay(app);
+      await app.type('Sebab', 'Iklan');
+      await app.tap(find.widgetWithText(FilledButton, 'Gantung').last);
+      expect(find.text('Digantung: Iklan'), findsOneWidget);
+      _expectMalay(app);
+      await app.openPage(PersonScreen((await mei.me()).id));
       _expectMalay(app);
     });
   });

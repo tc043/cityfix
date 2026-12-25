@@ -72,7 +72,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final Size(:width, :height) = MediaQuery.sizeOf(context);
     final wide = width >= 600;
     final hasRoom = height >= 480 && width > MediaQuery.textScalerOf(context).scale(160);
-    final unread = context.select((Notices notices) => notices.unread);
+    final unread = context.select((Notices notices) => notices.unread + notices.flagged);
     Widget icon(int tab) => Badge.count(
       count: unread,
       isLabelVisible: unread > 0 && _tabs[tab].page is ProfileTab,

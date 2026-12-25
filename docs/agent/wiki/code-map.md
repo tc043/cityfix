@@ -57,7 +57,7 @@ What it knows and does, in `lib/data`:
 | [`lib/data/notifier.dart`](../../../lib/data/notifier.dart) | A `ChangeNotifier` that an answer can reach after the app is closed |
 | [`lib/data/report_events.dart`](../../../lib/data/report_events.dart) | Tells the lists, the map and the numbers that a report changed, and which one |
 | [`lib/data/pager.dart`](../../../lib/data/pager.dart) | A long list that comes page after page |
-| [`lib/data/notices.dart`](../../../lib/data/notices.dart) | Asks every minute what happened to the user's reports |
+| [`lib/data/notices.dart`](../../../lib/data/notices.dart) | Asks every minute what happened to what the user wrote, and for staff how much was reported to them |
 | [`lib/data/settings.dart`](../../../lib/data/settings.dart) | What is kept about this device: light or dark, the language, where it was found last, and what the last photo was for |
 | [`lib/data/device.dart`](../../../lib/data/device.dart) | The place, its address and the camera. Tests put another one here |
 | [`lib/data/photo.dart`](../../../lib/data/photo.dart) | Makes a photo small and upright, and takes out where it was made |
@@ -73,9 +73,12 @@ The pages, in `lib/screens`:
 | [`lib/screens/reports_tab.dart`](../../../lib/screens/reports_tab.dart) | The reports of everyone, to filter and sort |
 | [`lib/screens/map_tab.dart`](../../../lib/screens/map_tab.dart) | Every report on a map |
 | [`lib/screens/profile_tab.dart`](../../../lib/screens/profile_tab.dart) | The account, the settings and the user's own reports |
-| [`lib/screens/report_screen.dart`](../../../lib/screens/report_screen.dart) | One report with its map, status, votes and comments |
+| [`lib/screens/report_screen.dart`](../../../lib/screens/report_screen.dart) | One report with its map, status, what happened to it, votes and comments |
 | [`lib/screens/report_form_screen.dart`](../../../lib/screens/report_form_screen.dart) | Reports a problem |
-| [`lib/screens/notices_screen.dart`](../../../lib/screens/notices_screen.dart) | What happened to the user's reports |
+| [`lib/screens/notices_screen.dart`](../../../lib/screens/notices_screen.dart) | What happened to what the user wrote |
+| [`lib/screens/flagged_screen.dart`](../../../lib/screens/flagged_screen.dart) | For staff: what people have reported to them, to open, delete or leave |
+| [`lib/screens/person_screen.dart`](../../../lib/screens/person_screen.dart) | For admins: who somebody is, and a way to suspend them or let them back in |
+| [`lib/screens/suspended_screen.dart`](../../../lib/screens/suspended_screen.dart) | For admins: everyone who is suspended |
 | [`lib/screens/edit_profile_screen.dart`](../../../lib/screens/edit_profile_screen.dart) | Changes the name and the picture, and leads to the password |
 | [`lib/screens/password_screen.dart`](../../../lib/screens/password_screen.dart) | Changes the password |
 
@@ -89,6 +92,9 @@ What the pages are made of, in `lib/widgets`:
 | [`lib/widgets/report_photo.dart`](../../../lib/widgets/report_photo.dart) | The photo of a report, and all of it on a page of its own |
 | [`lib/widgets/vote_button.dart`](../../../lib/widgets/vote_button.dart) | Votes, or takes the vote back |
 | [`lib/widgets/comments.dart`](../../../lib/widgets/comments.dart) | The comments on a report, and the field for a new one |
+| [`lib/widgets/ask_why.dart`](../../../lib/widgets/ask_why.dart) | Asks staff for a reason or a note, and keeps it until the server has it |
+| [`lib/widgets/person_link.dart`](../../../lib/widgets/person_link.dart) | A name or a picture that leads admins to the page about that person |
+| [`lib/widgets/staff_lines.dart`](../../../lib/widgets/staff_lines.dart) | What only staff find in their profile |
 | [`lib/widgets/long_text_field.dart`](../../../lib/widgets/long_text_field.dart) | A text of more than a line, with a count near the end |
 | [`lib/widgets/place.dart`](../../../lib/widgets/place.dart) | How a place is written, its pin, and a small map that opens a large one |
 | [`lib/widgets/place_picker.dart`](../../../lib/widgets/place_picker.dart) | A map to put a pin on |
@@ -97,6 +103,7 @@ What the pages are made of, in `lib/widgets`:
 | [`lib/widgets/pin_card.dart`](../../../lib/widgets/pin_card.dart) | The reports at a place on the map, one at a time |
 | [`lib/widgets/status_chip.dart`](../../../lib/widgets/status_chip.dart) | The name of a status in its color |
 | [`lib/widgets/status_mark.dart`](../../../lib/widgets/status_mark.dart) | A round sign for a status |
+| [`lib/widgets/status_history.dart`](../../../lib/widgets/status_history.dart) | What happened to the status of a report, and what staff said about it |
 | [`lib/widgets/trend_chart.dart`](../../../lib/widgets/trend_chart.dart) | How many reports there were on each day or in each month |
 | [`lib/widgets/avatar.dart`](../../../lib/widgets/avatar.dart) | The picture of a person, or the first letter |
 | [`lib/widgets/photo_field.dart`](../../../lib/widgets/photo_field.dart) | A photo in a form, to choose, take or remove: of a problem, or of the user |
@@ -107,6 +114,7 @@ What the pages are made of, in `lib/widgets`:
 | [`lib/widgets/problem.dart`](../../../lib/widgets/problem.dart) | What a page shows when it could not load, with a way to try again |
 | [`lib/widgets/refresh_button.dart`](../../../lib/widgets/refresh_button.dart) | Loads a page again, on a wide screen |
 | [`lib/widgets/pager_end.dart`](../../../lib/widgets/pager_end.dart) | The end of a list that loads the next page |
+| [`lib/widgets/pager_page.dart`](../../../lib/widgets/pager_page.dart) | A page with nothing but such a list |
 | [`lib/widgets/content_width.dart`](../../../lib/widgets/content_width.dart) | How wide text and cards may be on a large screen |
 
 ## The server
@@ -154,6 +162,7 @@ Of the app, against the real server in memory:
 | [`test/report_form_test.dart`](../../../test/report_form_test.dart) | The form for a new report, and its place |
 | [`test/map_test.dart`](../../../test/map_test.dart) | The map and its pins |
 | [`test/notices_test.dart`](../../../test/notices_test.dart) | The page with the notices |
+| [`test/staff_test.dart`](../../../test/staff_test.dart) | What only staff can do: notes and reasons, what was reported to them, and people |
 | [`test/messages_test.dart`](../../../test/messages_test.dart) | Messages, times, problems and pictures of people |
 | [`test/newer_server_test.dart`](../../../test/newer_server_test.dart) | A server with a status that the app does not know |
 | [`test/theme_test.dart`](../../../test/theme_test.dart) | Whether the colors can be read and told apart |

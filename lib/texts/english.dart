@@ -365,6 +365,78 @@ class EnglishAppTexts extends EnglishTexts implements AppTexts {
   // (end)
 
   // What keeps order: staff, flags, blocks and the rules.
+  @override
+  String get reason => 'Reason';
+  @override
+  String get note => 'Note';
+  @override
+  String get everyoneReadsReason => 'Everyone who can see the report can read your reason.';
+  @override
+  String get everyoneReadsNote => 'You can add a note for everyone who can see the report.';
+  @override
+  String get authorReadsReason => 'Whoever wrote it will read your reason.';
+  @override
+  String changedBy(String name) => 'by $name';
+  @override
+  String get staffDeletedReport => 'The staff deleted your report:';
+  @override
+  String get staffDeletedComment => 'The staff deleted your comment:';
+  @override
+  String get newsAboutYours => 'There is news about what you wrote:';
+  @override
+  String staffSay(String note) => 'Staff: $note';
+  @override
+  String get reportedToStaff => 'Reported to staff';
+  @override
+  String toLookAt(int count) => count == 0 ? 'Nothing to look at' : '$count to look at';
+  @override
+  String get nothingToLookAt =>
+      'Nothing to look at. When somebody reports a post to the staff, you find it here.';
+  @override
+  String get commentOnReport => 'Comment on this report:';
+  @override
+  String flagReason(FlagReason reason) => switch (reason) {
+    FlagReason.spam => 'It is advertising or spam',
+    FlagReason.offensive => 'It insults or threatens somebody',
+    FlagReason.private => 'It shows something private',
+    FlagReason.wrong => 'It is not true, or in the wrong place',
+    FlagReason.other => 'Something else',
+  };
+  @override
+  String get nothingWrong => 'Nothing wrong';
+  @override
+  String get nothingWrongQuestion => 'Is nothing wrong with this?';
+  @override
+  String get nothingWrongText =>
+      'It stays where it is, and what people have reported about it goes from this list.';
+  @override
+  String get aboutPerson => 'About this person';
+  @override
+  String about(String name) => 'About $name';
+  @override
+  String registeredOn(String date) => 'Registered on $date';
+  @override
+  String hasWritten(int reports, int comments) =>
+      '$reports ${reports == 1 ? 'report' : 'reports'}, '
+      '$comments ${comments == 1 ? 'comment' : 'comments'}';
+  @override
+  String get suspend => 'Suspend';
+  @override
+  String suspendQuestion(String name) => 'Suspend $name?';
+  @override
+  String get suspendText =>
+      "They are logged out everywhere and can't log in any more. When they try, they read your "
+      'reason. Their votes go, and what they have reported to the staff.';
+  @override
+  String get alsoDeleteAll => 'Also delete all that they wrote';
+  @override
+  String get letBackIn => 'Let them back in';
+  @override
+  String suspendedBecause(String reason) => 'Suspended: $reason';
+  @override
+  String get suspendedPeople => 'Suspended people';
+  @override
+  String get nobodySuspended => 'Nobody is suspended.';
   // (end)
 
   // Links, the map and versions that do not fit.

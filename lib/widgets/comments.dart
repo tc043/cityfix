@@ -8,12 +8,14 @@ import '../data/pager.dart';
 import '../data/report_events.dart';
 import '../data/session.dart';
 import '../texts/texts.dart';
+import 'ask_why.dart';
 import 'avatar.dart';
 import 'content_width.dart';
 import 'forms.dart';
 import 'long_text_field.dart';
 import 'messages.dart';
 import 'pager_end.dart';
+import 'person_link.dart';
 import 'problem.dart';
 
 /// The comments on a report, newest first, below its [header]. The field for a new one stays at the
@@ -130,22 +132,23 @@ class _CommentsState extends State<Comments> {
   }
 
   Future<void> _remove(Comment comment) async {
-    final sure = await confirm(
-      context,
-      title: context.texts.deleteCommentQuestion,
-      text: context.texts.cantBeUndone,
-      action: context.texts.delete,
-    );
-    if (!sure || !mounted) return;
     final events = context.read<ReportEvents>();
     final session = context.read<Session>();
     setState(() => _leaving.add(comment.id));
+    var done = false;
     Object? failure;
     try {
-      await session.client.removeComment(comment.id);
+      done = await askToDelete(
+        context,
+        title: context.texts.deleteCommentQuestion,
+        text: context.texts.cantBeUndone,
+        mine: comment.mine,
+        delete: (reason) => session.client.removeComment(comment.id, reason: reason),
+      );
     } on ApiException catch (error) {
       // Somebody else was faster.
-      if (error.statusCode != 404) failure = error;
+      done = error.statusCode == 404;
+      if (!done) failure = error;
       // The user is no longer one of the staff, and has to see that.
       if (error.statusCode == 403) unawaited(session.refresh());
     } on Exception catch (error) {
@@ -153,12 +156,10 @@ class _CommentsState extends State<Comments> {
     }
     _leaving.remove(comment.id);
     // The page may have loaded again meanwhile, without it.
-    if (failure == null && _pager.has(comment)) _changeCount(events, -1);
+    if (done && _pager.has(comment)) _changeCount(events, -1);
     if (!mounted) return;
-    if (failure == null) {
-      _pager.remove(comment);
-    } else {
-      setState(() {});
+    done ? _pager.remove(comment) : setState(() {});
+    if (failure != null) {
       showMessage(context, describeError(context.texts, failure), isError: true);
     }
   }
@@ -308,16 +309,19 @@ class _CommentLine extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: 12,
         children: [
-          Avatar(comment.author),
+          PersonLink(comment.author, isPicture: true, child: Avatar(comment.author)),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  comment.author.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.titleSmall,
+                PersonLink(
+                  comment.author,
+                  child: Text(
+                    comment.author.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleSmall,
+                  ),
                 ),
                 Text(
                   describeTime(context.texts, comment.createdAt),

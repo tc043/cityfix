@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:cityfix/screens/notices_screen.dart';
 import 'package:cityfix/widgets/status_chip.dart';
 import 'package:cityfix/widgets/status_mark.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -7,9 +8,11 @@ import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 
 import 'support/harness.dart';
+import 'support/reports.dart';
 import 'support/rows.dart';
 
-/// A server that says "assigned" for a status, which this version does not know.
+/// A server that says "assigned" for a status and "merged" for a notice, which this version does not
+/// know.
 class _NewerServer extends TestServer {
   late final http.Client _client = _NewerClient(super.httpClient);
 
@@ -25,7 +28,10 @@ class _NewerClient extends http.BaseClient {
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
     final answer = await http.Response.fromStream(await _inner.send(request));
-    final body = utf8.decode(answer.bodyBytes).replaceAll('"in_progress"', '"assigned"');
+    final body = utf8
+        .decode(answer.bodyBytes)
+        .replaceAll('"in_progress"', '"assigned"')
+        .replaceAll('"reportRemoved"', '"merged"');
     return http.StreamedResponse(Stream.value(utf8.encode(body)), answer.statusCode);
   }
 }
@@ -86,8 +92,20 @@ void main() {
     expect(find.widgetWithText(MenuItemButton, 'Other'), findsNothing);
     isFine();
     await app.tap(find.widgetWithText(MenuItemButton, 'Resolved'));
+    await app.tap('Save');
     expect(find.widgetWithText(StatusChip, 'Resolved'), findsOneWidget);
     expect((await app.session.client.report(id)).status, ReportStatus.resolved);
+  });
+
+  testWidgets('a notice that this version does not know shows what it says', (tester) async {
+    final app = await Harness.start(tester, name: 'Ann', server: _NewerServer());
+    final report = await app.session.client.reportProblem('Hole');
+    final staff = await app.server.join('Mo', role: Role.moderator);
+    await staff.removeReport(report.id, reason: 'See the other one');
+    await app.openPage(const NoticesScreen());
+    expect(find.text('There is news about what you wrote:'), findsOneWidget);
+    expect(find.text('“Hole”'), findsOneWidget);
+    expect(find.text('Staff: See the other one'), findsOneWidget);
   });
 
   testWidgets('it is not there if no report has it', (tester) async {

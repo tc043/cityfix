@@ -9,11 +9,15 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/harness.dart';
 import '../support/network.dart';
+import '../support/reports.dart';
+
+Future<String> _reportOf(CityFixClient user) async => (await user.reportProblem('Hole')).id;
 
 void main() {
   late TestServer server;
   late Network network;
   late Session session;
+  late ReportEvents events;
   late Notices notices;
   late CityFixClient bob;
   const id = '0123456789abcdef';
@@ -47,7 +51,7 @@ void main() {
         await bob.addComment(id, 'On our way');
         session = Session(await SharedPreferences.getInstance(), httpClient: network);
         changes = 0;
-        final events = ReportEvents()..addListener(() => changes++);
+        events = ReportEvents()..addListener(() => changes++);
         notices = Notices(session, events);
         await login('Ann');
         await tester.pump();
@@ -155,6 +159,31 @@ void main() {
     expect(changes, 1);
     await tester.pump(Notices.interval);
     expect(changes, 1);
+  });
+
+  noticesTest('knows at once when what was reported to the staff is gone', (tester) async {
+    events.changed();
+    await tester.pump();
+    expect(asked(), 1, reason: 'It is nothing to Ann');
+    final cleo = await server.join('Cleo');
+    await cleo.flag(id, reason: FlagReason.spam);
+    await session.logout();
+    await login('Bob');
+    await tester.pump();
+    expect(notices.flagged, 1);
+    await bob.removeReport(id, reason: 'Spam');
+    events.changed();
+    await tester.pump();
+    expect(notices.flagged, 0);
+    final before = asked();
+    events.changed();
+    await tester.pump();
+    expect(asked(), before, reason: 'There is nothing that could go');
+    await cleo.flag(await _reportOf(bob), reason: FlagReason.spam);
+    await tester.pump(Notices.interval);
+    expect(notices.flagged, 1);
+    await session.logout();
+    expect(notices.flagged, 0);
   });
 
   noticesTest('takes a failure for one user as nothing about the next', (tester) async {

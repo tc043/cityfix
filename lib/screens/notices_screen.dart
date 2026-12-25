@@ -10,7 +10,7 @@ import '../widgets/refresh_button.dart';
 import '../widgets/status_mark.dart';
 import 'report_screen.dart';
 
-/// What happened to the user's reports.
+/// What happened to what the user wrote.
 class NoticesScreen extends StatefulWidget {
   const NoticesScreen({super.key});
 
@@ -173,16 +173,28 @@ class _NoticeTile extends StatelessWidget {
           ? CircleAvatar(
               radius: 16,
               backgroundColor: colors.secondaryContainer,
-              child: Icon(Icons.comment, size: 18, color: colors.onSecondaryContainer),
+              child: Icon(
+                switch (notice.kind) {
+                  NoticeKind.comment => Icons.comment,
+                  NoticeKind.reportRemoved || NoticeKind.commentRemoved => Icons.delete,
+                  NoticeKind.status || NoticeKind.other => Icons.notifications,
+                },
+                size: 18,
+                color: colors.onSecondaryContainer,
+              ),
             )
           : StatusMark(status, size: 32),
       title: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            status == null
-                ? context.texts.commentedOnYourReport(notice.commentBy)
-                : context.texts.yourReportIsNow(status),
+            switch (notice.kind) {
+              NoticeKind.status when status != null => context.texts.yourReportIsNow(status),
+              NoticeKind.comment => context.texts.commentedOnYourReport(notice.commentBy),
+              NoticeKind.reportRemoved => context.texts.staffDeletedReport,
+              NoticeKind.commentRemoved => context.texts.staffDeletedComment,
+              NoticeKind.status || NoticeKind.other => context.texts.newsAboutYours,
+            },
             maxLines: 3,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(fontWeight: isNew ? FontWeight.bold : null),
@@ -193,6 +205,9 @@ class _NoticeTile extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: theme.textTheme.bodyMedium?.copyWith(color: colors.onSurfaceVariant),
           ),
+          // All of it: there may be no page where one could read the rest.
+          if (notice.note case final note?)
+            Text(context.texts.staffSay(note), style: theme.textTheme.bodyMedium),
         ],
       ),
       subtitle: Text(
