@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 import '../data/device.dart';
 import '../data/session.dart';
 import '../data/settings.dart';
+import '../texts/texts.dart';
 import 'avatar.dart';
 import 'messages.dart';
 
@@ -40,7 +41,7 @@ class _PhotoFieldState extends State<PhotoField> {
 
   final _field = GlobalKey<FormFieldState<void>>();
   bool _picking = false;
-  String? _problem;
+  Object? _problem;
 
   // Nobody sees a person larger than the circle below.
   late final _longestSide = widget.person == null ? 1600 : 512;
@@ -78,7 +79,7 @@ class _PhotoFieldState extends State<PhotoField> {
     try {
       photo = await context.read<Device>().pickPhoto(camera: camera, longestSide: _longestSide);
     } on Exception catch (error) {
-      _problem = describeError(error);
+      _problem = error;
     }
     if (!mounted) return;
     setState(() => _picking = false);
@@ -95,12 +96,12 @@ class _PhotoFieldState extends State<PhotoField> {
         height: 200,
         width: double.infinity,
         fit: BoxFit.cover,
-        semanticLabel: 'Your photo',
+        semanticLabel: context.texts.yourPhoto,
       ),
     ),
     (final photo?, _) => Semantics(
       image: true,
-      label: 'Your photo',
+      label: context.texts.yourPhoto,
       child: CircleAvatar(radius: _radius, foregroundImage: MemoryImage(photo)),
     ),
   };
@@ -109,7 +110,7 @@ class _PhotoFieldState extends State<PhotoField> {
   Widget build(BuildContext context) => FormField<void>(
     key: _field,
     autovalidateMode: AutovalidateMode.onUserInteractionIfError,
-    validator: (_) => _picking ? 'The photo is not ready yet' : widget.refused?.call(),
+    validator: (_) => _picking ? context.texts.photoNotReady : widget.refused?.call(),
     builder: (field) => Column(
       spacing: 8,
       children: [
@@ -120,24 +121,25 @@ class _PhotoFieldState extends State<PhotoField> {
             TextButton.icon(
               onPressed: _picking ? null : () => _pick(camera: false),
               icon: const Icon(Icons.photo_library),
-              label: const Text('Choose a photo'),
+              label: Text(context.texts.choosePhoto),
             ),
             if (context.read<Device>().hasCamera)
               TextButton.icon(
                 onPressed: _picking ? null : () => _pick(camera: true),
                 icon: const Icon(Icons.photo_camera),
-                label: const Text('Take a photo'),
+                label: Text(context.texts.takePhoto),
               ),
             if (widget.photo != null || widget.person?.avatar != null)
               TextButton.icon(
                 onPressed: _picking ? null : () => _change(null),
                 icon: const Icon(Icons.delete),
-                label: const Text('Remove the photo'),
+                label: Text(context.texts.removePhoto),
               ),
           ],
         ),
         if (_picking) const LinearProgressIndicator(),
-        if (_problem ?? field.errorText case final problem?)
+        if (_problem == null ? field.errorText : describeError(context.texts, _problem!)
+            case final problem?)
           Text(problem, style: TextStyle(color: Theme.of(context).colorScheme.error)),
       ],
     ),

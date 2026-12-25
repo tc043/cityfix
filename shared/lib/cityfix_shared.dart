@@ -4,3 +4,6 @@ library;
 export 'src/client.dart';
 export 'src/limits.dart';
 export 'src/models.dart';
+export 'src/texts/english.dart';
+export 'src/texts/malay.dart';
+export 'src/texts/texts.dart';

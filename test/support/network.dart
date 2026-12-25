@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:cityfix_shared/cityfix_shared.dart';
 import 'package:http/http.dart' as http;
 
 /// The network between the app and a server, where a request can get stuck or another answer come.
@@ -19,10 +20,17 @@ class Network extends http.BaseClient {
     requests.add('${request.method} ${request.url.path}');
     final answer = await before?.call(request as http.Request);
     if (answer == null) return server.send(request);
-    return http.StreamedResponse(Stream.value(answer.bodyBytes), answer.statusCode);
+    return http.StreamedResponse(
+      Stream.value(answer.bodyBytes),
+      answer.statusCode,
+      headers: answer.headers,
+    );
   }
 }
 
 /// As the server says no.
 http.Response refusal(int statusCode, String message) =>
     http.Response(jsonEncode({'error': message}), statusCode);
+
+/// As a newer server answers, which this app can't read.
+http.Response get unreadable => http.Response('{}', 200, headers: {apiHeader: '${apiVersion + 1}'});

@@ -125,7 +125,7 @@ void main() {
     expect(phone.waiting, isEmpty);
   });
 
-  for (final status in [401, 404, 429, 500, 503]) {
+  for (final status in [401, 404, 426, 429, 500, 503]) {
     outboxTest('keeps a report for later after an answer of $status', (tester, phone) async {
       phone.network.before = (_) async => refusal(status, 'Not now');
       expect(await phone.outbox.send(report('Pothole')), isFalse);
@@ -187,6 +187,23 @@ void main() {
       expect(phone.waiting, isEmpty);
     });
   }
+
+  outboxTest('waits until the app was updated', (tester, phone) async {
+    phone.network.before = (_) async => refusal(426, 'Too old');
+    expect(await phone.outbox.send(report('Pothole')), isFalse);
+    phone.network.before = (_) async => unreadable;
+    expect(await phone.outbox.send(report('Lamp')), isFalse);
+    await tester.pump(Outbox.interval);
+    expect(phone.waiting, ['Pothole', 'Lamp']);
+    expect(phone.outbox.refused, isEmpty);
+
+    phone.close();
+    phone.network.before = null;
+    await phone.open();
+    await tester.pump();
+    expect(phone.arrived, ['Pothole', 'Lamp']);
+    expect(phone.waiting, isEmpty);
+  });
 
   outboxTest('is not held up by one that the server fails with', (tester, phone) async {
     phone.server.offline = true;
@@ -345,34 +362,35 @@ void main() {
     late Completer<void> answer;
     late NewReport pothole;
 
-    /// Whether the server gets it, but nobody hears of that.
-    late bool lost;
+    /// What comes in place of the server's answer, if anything.
+    http.Response Function()? instead;
 
     /// Lets one wait, and then sends it until [answer] is there.
     Future<void> startSending(Phone phone) async {
       answer = Completer();
       pothole = report('Pothole');
-      lost = false;
+      instead = null;
       phone.server.offline = true;
       await phone.outbox.send(pothole);
       phone.server.offline = false;
       phone.network.before = (request) async {
         await answer.future;
-        if (!lost || request.method != 'PUT') return null;
+        if (instead == null || request.method != 'PUT') return null;
         await phone.server.httpClient.send(request);
-        throw http.ClientException('Lost');
+        return instead!();
       };
       unawaited(phone.outbox.sendWaiting());
       expect(phone.outbox.isBeingSent(pothole.id), isTrue);
     }
 
-    for (final seemsLost in [false, true]) {
-      outboxTest('is removed on the server, ${seemsLost ? 'also without' : 'after'} an answer', (
-        tester,
-        phone,
-      ) async {
+    for (final (moment, other) in <(String, http.Response Function()?)>[
+      ('after an answer', null),
+      ('also without an answer', () => throw http.ClientException('Lost')),
+      ('also after an answer that this version can not read', () => unreadable),
+    ]) {
+      outboxTest('is removed on the server, $moment', (tester, phone) async {
         await startSending(phone);
-        lost = seemsLost;
+        instead = other;
         final removed = phone.outbox.remove(pothole.id);
         expect(phone.waiting, isEmpty);
         answer.complete();

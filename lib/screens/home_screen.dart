@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../data/notices.dart';
 import '../data/report_events.dart';
+import '../texts/texts.dart';
 import 'map_tab.dart';
 import 'overview_tab.dart';
 import 'profile_tab.dart';
@@ -22,11 +23,11 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  static const _tabs = <({String name, IconData icon, Widget page})>[
-    (name: 'Home', icon: Icons.home, page: OverviewTab()),
-    (name: 'Reports', icon: Icons.report, page: ReportsTab()),
-    (name: 'Map', icon: Icons.map, page: MapTab()),
-    (name: 'Profile', icon: Icons.person, page: ProfileTab()),
+  static final _tabs = <({String Function(AppTexts) name, IconData icon, Widget page})>[
+    (name: (texts) => texts.home, icon: Icons.home, page: const OverviewTab()),
+    (name: (texts) => texts.reports, icon: Icons.report, page: const ReportsTab()),
+    (name: (texts) => texts.map, icon: Icons.map, page: const MapTab()),
+    (name: (texts) => texts.profile, icon: Icons.person, page: const ProfileTab()),
   ];
 
   int _tab = 0;
@@ -96,7 +97,10 @@ class _HomeScreenState extends State<HomeScreen> {
                   onDestinationSelected: _open,
                   destinations: [
                     for (final (index, tab) in _tabs.indexed)
-                      NavigationRailDestination(icon: icon(index), label: Text(tab.name)),
+                      NavigationRailDestination(
+                        icon: icon(index),
+                        label: Text(tab.name(context.texts)),
+                      ),
                   ],
                 ),
               ),
@@ -129,10 +133,10 @@ class _HomeScreenState extends State<HomeScreen> {
                 heroTag: null,
                 isExtended: hasRoom,
                 // Or a screen reader says the same twice.
-                tooltip: hasRoom ? null : 'Report a problem',
+                tooltip: hasRoom ? null : context.texts.reportProblem,
                 onPressed: _report,
                 icon: const Icon(Icons.add),
-                label: const Text('Report a problem'),
+                label: Text(context.texts.reportProblem),
               )
             : null,
         bottomNavigationBar: wide
@@ -142,7 +146,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 onDestinationSelected: _open,
                 destinations: [
                   for (final (index, tab) in _tabs.indexed)
-                    NavigationDestination(icon: icon(index), label: tab.name),
+                    NavigationDestination(icon: icon(index), label: tab.name(context.texts)),
                 ],
               ),
       ),

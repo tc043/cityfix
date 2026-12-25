@@ -21,14 +21,17 @@ status: draft
 | Path | What it is |
 | --- | --- |
 | [`lib/`](../../../lib/) | The Flutter app |
-| [`server/`](../../../server/) | The server and its command line. [How to run it](../../../server/README.md), also with the `Dockerfile` |
+| [`server/`](../../../server/) | The server and its command line. [How to run it](../../../server/README.md), also with Docker: the `Dockerfile` makes the image, and `compose.yaml` puts HTTPS in front |
 | [`shared/`](../../../shared/) | The data, the limits and the client, for both |
 | [`test/`](../../../test/) | The tests of the app. The others are in `server/test` and `shared/test` |
-| [`tool/`](../../../tool/) | The checks, and what makes the icons |
+| [`integration_test/`](../../../integration_test/) | The whole app on a real device, with a real server |
+| [`tool/`](../../../tool/) | The checks, and what makes the icons and the files to download |
 | [`docs/`](../../../docs/) | [The API](../../api.md), [the decisions](../../decisions.md) and this wiki |
 | [`assets/images/`](../../../assets/images/) | The logo: `logo.png` for the icons, and its middle, `logo.webp`, in the app |
 | `android/`, `ios/`, `macos/`, `web/`, `windows/`, `linux/` | What Flutter makes for each platform, with our names, texts, permissions and icons. The key for Android is in `android/key.properties`, not in git |
 | [`.github/workflows/check.yml`](../../../.github/workflows/check.yml) | Runs the checks on GitHub |
+| [`.github/workflows/builds.yml`](../../../.github/workflows/builds.yml) | Builds the app for every system, and tries it on an Android phone and with Docker |
+| [`.github/workflows/release.yml`](../../../.github/workflows/release.yml) | Makes a release with files to download out of a tag |
 
 ## The app
 
@@ -37,6 +40,8 @@ status: draft
 | [`lib/main.dart`](../../../lib/main.dart) | Starts the app, in browsers for screen readers too. Nothing here waits for the network |
 | [`lib/app.dart`](../../../lib/app.dart) | Hands out what is in `lib/data`, and shows the login or the home page |
 | [`lib/theme.dart`](../../../lib/theme.dart) | The colors, light and dark, also those of the statuses |
+| [`lib/texts/texts.dart`](../../../lib/texts/texts.dart) | All that the app says, and in which language |
+| [`lib/texts/english.dart`](../../../lib/texts/english.dart), [`malay.dart`](../../../lib/texts/malay.dart) | The same in English and in Malay |
 
 What it knows and does, in `lib/data`:
 
@@ -53,7 +58,7 @@ What it knows and does, in `lib/data`:
 | [`lib/data/report_events.dart`](../../../lib/data/report_events.dart) | Tells the lists, the map and the numbers that a report changed, and which one |
 | [`lib/data/pager.dart`](../../../lib/data/pager.dart) | A long list that comes page after page |
 | [`lib/data/notices.dart`](../../../lib/data/notices.dart) | Asks every minute what happened to the user's reports |
-| [`lib/data/settings.dart`](../../../lib/data/settings.dart) | What is kept about this device: light or dark, where it was found last, and what the last photo was for |
+| [`lib/data/settings.dart`](../../../lib/data/settings.dart) | What is kept about this device: light or dark, the language, where it was found last, and what the last photo was for |
 | [`lib/data/device.dart`](../../../lib/data/device.dart) | The place, its address and the camera. Tests put another one here |
 | [`lib/data/photo.dart`](../../../lib/data/photo.dart) | Makes a photo small and upright, and takes out where it was made |
 
@@ -61,7 +66,7 @@ The pages, in `lib/screens`:
 
 | File | What it is |
 | --- | --- |
-| [`lib/screens/login_screen.dart`](../../../lib/screens/login_screen.dart) | Logs in, and leads to registering and to another server |
+| [`lib/screens/login_screen.dart`](../../../lib/screens/login_screen.dart) | Logs in, and leads to registering, to another server and to another language |
 | [`lib/screens/register_screen.dart`](../../../lib/screens/register_screen.dart) | Makes an account |
 | [`lib/screens/home_screen.dart`](../../../lib/screens/home_screen.dart) | The four tabs, and the bell with the notices |
 | [`lib/screens/overview_tab.dart`](../../../lib/screens/overview_tab.dart) | The numbers and the trend |
@@ -127,10 +132,12 @@ What the pages are made of, in `lib/widgets`:
 
 | File | What it is |
 | --- | --- |
-| [`shared/lib/cityfix_shared.dart`](../../../shared/lib/cityfix_shared.dart) | The three together |
+| [`shared/lib/cityfix_shared.dart`](../../../shared/lib/cityfix_shared.dart) | All of them together |
 | [`shared/lib/src/models.dart`](../../../shared/lib/src/models.dart) | The data that goes over the network |
 | [`shared/lib/src/limits.dart`](../../../shared/lib/src/limits.dart) | How long a text and how large a photo may be, and the checks for it |
-| [`shared/lib/src/client.dart`](../../../shared/lib/src/client.dart) | Asks the server, and turns what goes wrong into two kinds of exceptions |
+| [`shared/lib/src/client.dart`](../../../shared/lib/src/client.dart) | Asks the server, and turns what goes wrong into three kinds of exceptions |
+| [`shared/lib/src/texts/texts.dart`](../../../shared/lib/src/texts/texts.dart) | What the server says to people, and in which language |
+| [`shared/lib/src/texts/english.dart`](../../../shared/lib/src/texts/english.dart), [`malay.dart`](../../../shared/lib/src/texts/malay.dart) | The same in English and in Malay |
 
 ## Tests
 
@@ -148,7 +155,9 @@ Of the app, against the real server in memory:
 | [`test/map_test.dart`](../../../test/map_test.dart) | The map and its pins |
 | [`test/notices_test.dart`](../../../test/notices_test.dart) | The page with the notices |
 | [`test/messages_test.dart`](../../../test/messages_test.dart) | Messages, times, problems and pictures of people |
+| [`test/newer_server_test.dart`](../../../test/newer_server_test.dart) | A server with a status that the app does not know |
 | [`test/theme_test.dart`](../../../test/theme_test.dart) | Whether the colors can be read and told apart |
+| [`test/texts_test.dart`](../../../test/texts_test.dart) | No text outside of `lib/texts`, every page in Malay, and the choice of the language |
 | [`test/settings_test.dart`](../../../test/settings_test.dart) | What is kept about this device, also if it is broken |
 | [`test/harness_test.dart`](../../../test/harness_test.dart) | The harness itself |
 | [`test/data/device_test.dart`](../../../test/data/device_test.dart) | The place and its address, with a phone that fails in every way |
@@ -157,6 +166,8 @@ Of the app, against the real server in memory:
 | [`test/data/outbox_test.dart`](../../../test/data/outbox_test.dart) | Reports that wait |
 | [`test/data/photo_test.dart`](../../../test/data/photo_test.dart) | How photos are made smaller |
 | [`test/data/session_test.dart`](../../../test/data/session_test.dart) | Who is logged in, also if answers come late |
+
+On a real device, with a server that runs: [`integration_test/app_test.dart`](../../../integration_test/app_test.dart).
 
 What they use, in `test/support`:
 
@@ -189,6 +200,7 @@ Of the server and of what both use:
 | [`shared/test/client_test.dart`](../../../shared/test/client_test.dart) | What the client asks, and what it makes of the answers |
 | [`shared/test/limits_test.dart`](../../../shared/test/limits_test.dart) | The checks that the app and the server do |
 | [`shared/test/models_test.dart`](../../../shared/test/models_test.dart) | The data, there and back |
+| [`shared/test/texts_test.dart`](../../../shared/test/texts_test.dart) | Which language somebody gets |
 
 ## Tools
 
@@ -196,4 +208,7 @@ Of the server and of what both use:
 | --- | --- |
 | [`tool/check.dart`](../../../tool/check.dart) | Checks everything, also on GitHub |
 | [`tool/try_server.dart`](../../../tool/try_server.dart) | A part of it: uses a running server over the network |
+| [`tool/phone.dart`](../../../tool/phone.dart) | Tries the app on an Android emulator, also when Android closes it before a report was sent |
+| [`tool/package.dart`](../../../tool/package.dart) | Builds the app and the server for a system, and packs them to download |
+| [`tool/get_flutter.sh`](../../../tool/get_flutter.sh) | Gets the Flutter that all of this is built with |
 | [`tool/icons.dart`](../../../tool/icons.dart) | Makes the icons of all platforms from the logo |

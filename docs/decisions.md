@@ -120,6 +120,9 @@ Without `android/key.properties`, a release build stops and says so. `CITYFIX_DE
 debug key, to try it. Flutter's template does that without a word, and then the app can never be updated with
 a real key: people have to remove it first, with all that waits in it.
 
+The release on GitHub does the same: without the key among the secrets of the repository, it has no app for
+Android, and its notes say so.
+
 It costs: one more step before the first release.
 
 ## D-13. The app is not in the phone's backup
@@ -149,7 +152,16 @@ It costs: the reports of the old project are not in the app any more.
 the server and uses it over the network, and opens the app for browsers in Chrome: the old one was a blank
 page, and no test saw it.
 
-It costs: a few minutes. The Android build is left out unless asked for, since it needs the Android SDK.
+It costs: a few minutes. The Android build and Docker are left out unless asked for, since not everyone has the
+Android SDK, or Docker and the ports 80 and 443.
+
+## D-17. The app is `io.github.tc043.cityfix`
+
+To a phone, another ID is another app, so it can't be changed once the app is published. Before that, it was: the
+old one was the domain of somebody else. This one is the address that GitHub gives the owner of this repository.
+
+It costs: whoever built the app with the old ID has two of them now, and logs in again in the new one. Who
+publishes a changed copy needs an ID of their own: `git grep io.github.tc043.cityfix` finds all places.
 
 ## D-18. The server packs the app for browsers
 
@@ -173,3 +185,14 @@ in every browser: a page can't ask whether there is a screen reader.
 
 It costs: a third to two thirds more work for each frame of a list of 200 reports. That was still less in
 WebAssembly than without all this in JavaScript. Clicking into a text, `Tab` and `Enter` work as before.
+
+## D-23. What the app says is in Dart classes, one for each language
+
+Flutter's way is ARB files, from which a tool writes the code. Here a language is a class in `lib/texts` and
+one in `shared/lib/src/texts`. The server uses the same as the app. The analyzer names every text that a
+language lacks, and no code is generated. A text can count in its own way: Malay has no plural forms.
+
+The app follows the phone until the user chooses, and is in English on a phone in any other language.
+
+It costs: whoever translates has to edit Dart. A browser also loads what Flutter itself says in all of its
+languages, not only in ours: 83 kB, compressed.

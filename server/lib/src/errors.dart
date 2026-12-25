@@ -1,21 +1,19 @@
-/// What the user did can't be done. [message] is in words for them.
+import 'package:cityfix_shared/cityfix_shared.dart';
+
+/// What the user did can't be done. [message] is for them, in their language.
 class Refused implements Exception {
   const Refused(this.statusCode, this.message, {this.field});
 
   const Refused.invalid(this.message, {this.field}) : statusCode = 400;
-  const Refused.loggedOut() : statusCode = 401, message = 'Please log in again', field = null;
-  const Refused.notAllowed() : statusCode = 403, message = "You can't do that", field = null;
-  const Refused.missing(String what)
-    : statusCode = 404,
-      message = 'This $what is no longer there',
-      field = null;
-  const Refused.busy()
-    : statusCode = 503,
-      message = 'CityFix is very busy. Please try again in a minute.',
-      field = null;
+
+  /// Something that no app sends. So [what] is for whoever writes one, and not translated.
+  Refused.wrong(String what, {this.field}) : statusCode = 400, message = ((_) => what);
+  Refused.loggedOut() : this(401, (t) => t.logInAgain);
+  Refused.notAllowed() : this(403, (t) => t.notAllowed);
+  Refused.busy() : this(503, (t) => t.busy);
 
   final int statusCode;
-  final String message;
+  final Words message;
   final String? field;
 }
 

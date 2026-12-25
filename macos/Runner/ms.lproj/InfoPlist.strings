@@ -1,0 +1,3 @@
+/* The questions of the system in Malay. The English ones are in Info.plist. */
+NSLocalNetworkUsageDescription = "CityFix hanya memerlukannya jika pelayannya berada dalam rangkaian anda sendiri.";
+NSLocationUsageDescription = "CityFix meletakkan laporan anda pada peta di tempat anda berada, dan menunjukkan apa yang dilaporkan di sekitar anda.";

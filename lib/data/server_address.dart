@@ -3,17 +3,15 @@ import 'dart:convert';
 import 'package:cityfix_shared/cityfix_shared.dart';
 import 'package:http/http.dart' as http;
 
-const _noAddress = 'Please enter an address such as cityfix.example.org';
-const _notSafe =
-    'Passwords could be read on the way to this server. Its address has to start with https.';
+import '../texts/texts.dart';
 
 final _name = RegExp(r'^[a-z0-9_-]+(\.[a-z0-9_-]+)*\.?$');
 
 /// What is wrong with the address of a server that the user typed, or null.
-String? checkServer(String text) {
+String Function(AppTexts)? checkServer(String text) {
   final server = parseServer(text);
-  if (server == null) return _noAddress;
-  return _isSafe(server) ? null : _notSafe;
+  if (server == null) return (texts) => texts.enterAddress;
+  return _isSafe(server) ? null : (texts) => texts.serverNotSafe;
 }
 
 /// The server that the user means, or null if [text] is no address. Without `http://` or
@@ -54,7 +52,7 @@ bool isLocal(String host) {
 /// Makes sure that CityFix answers at an address. What this gives can be another one: many servers
 /// send whoever comes over http on to https. What is wrong comes as if the server had said it
 /// about the field `address`, so that a form shows it there.
-Future<Uri> findServer(Uri server, {http.Client? client}) async {
+Future<Uri> findServer(AppTexts texts, Uri server, {http.Client? client}) async {
   final asked = server.resolve('/api/health');
   final used = client ?? http.Client();
   try {
@@ -67,7 +65,7 @@ Future<Uri> findServer(Uri server, {http.Client? client}) async {
         };
         final found = _root(from, scheme: from.scheme);
         if (_isSafe(found)) return found;
-        throw const ApiException(400, _notSafe, field: 'address');
+        throw ApiException(400, texts.serverNotSafe, field: 'address');
       }
     }
   } on FormatException {
@@ -75,15 +73,11 @@ Future<Uri> findServer(Uri server, {http.Client? client}) async {
   } on ApiException {
     rethrow;
   } on Exception {
-    throw ApiException(
-      404,
-      "Can't reach $server. Is the address right, and is there a network?",
-      field: 'address',
-    );
+    throw ApiException(404, texts.serverNotReached(server), field: 'address');
   } finally {
     if (client == null) used.close();
   }
-  throw ApiException(404, 'What answers at $server is not CityFix.', field: 'address');
+  throw ApiException(404, texts.serverNotCityFix(server), field: 'address');
 }
 
 Future<(http.StreamedResponse, List<int>)> _get(http.Client client, Uri uri) async {

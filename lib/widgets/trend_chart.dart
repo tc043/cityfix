@@ -5,15 +5,22 @@ import 'package:fl_chart/fl_chart.dart';
 import 'package:intl/intl.dart' show DateFormat, NumberFormat;
 import 'package:material_ui/material_ui.dart';
 
+import '../texts/texts.dart';
+
 enum TrendPeriod {
-  week('Week', 7),
-  month('Month', 30),
-  year('Year', 365);
+  week(7),
+  month(30),
+  year(365);
 
-  const TrendPeriod(this.label, this.days);
+  const TrendPeriod(this.days);
 
-  final String label;
   final int days;
+
+  String label(AppTexts texts) => switch (this) {
+    week => texts.week,
+    month => texts.month,
+    year => texts.year,
+  };
 }
 
 /// A bar of the trend: one day, or one month of the year.
@@ -29,10 +36,11 @@ class TrendBar {
 
   /// The bars for the last [days] of a period. The year is summed up by month. It starts and ends
   /// within a month, and the names of these two say so.
-  static List<TrendBar> of(TrendPeriod period, List<DayCount> days) {
+  static List<TrendBar> of(AppTexts texts, TrendPeriod period, List<DayCount> days) {
+    final language = texts.language;
     if (period != TrendPeriod.year) {
-      final short = DateFormat(period == TrendPeriod.week ? 'E d' : 'd MMM');
-      final long = DateFormat('E d MMM y');
+      final short = DateFormat(period == TrendPeriod.week ? 'E d' : 'd MMM', language);
+      final long = DateFormat('E d MMM y', language);
       return [
         for (final DayCount(:day, :count) in days)
           TrendBar(label: short.format(day), name: long.format(day), count: count),
@@ -46,16 +54,17 @@ class TrendBar {
     return [
       for (final month in months)
         TrendBar(
-          label: DateFormat('MMM y').format(month.first.day),
-          name: _nameOf(month.first.day, month.last.day),
+          label: DateFormat('MMM y', language).format(month.first.day),
+          name: _nameOf(month.first.day, month.last.day, language),
           count: month.fold(0, (sum, day) => sum + day.count),
         ),
     ];
   }
 
-  static String _nameOf(DateTime first, DateTime last) {
+  static String _nameOf(DateTime first, DateTime last, String language) {
     final whole = first.day == 1 && last.day == DateTime(last.year, last.month + 1, 0).day;
-    return '${whole ? '' : '${first.day}–${last.day} '}${DateFormat('MMMM y').format(first)}';
+    final month = DateFormat('MMMM y', language).format(first);
+    return whole ? month : '${first.day}–${last.day} $month';
   }
 }
 
@@ -92,7 +101,7 @@ class _TrendChartState extends State<TrendChart> {
     final most = bars.map((bar) => bar.count).reduce(max);
     final step = _stepFor(most);
     final top = max(1, (most / step).ceil()) * step;
-    final numbers = NumberFormat.decimalPattern();
+    final numbers = NumberFormat.decimalPattern(context.texts.language);
 
     final labelSize = _sizeOf(bars.map((bar) => bar.label), style, scaler);
     final sideWidth = _sizeOf([numbers.format(top)], style, scaler).width + 8;
@@ -107,7 +116,7 @@ class _TrendChartState extends State<TrendChart> {
         child: most == 0
             ? Center(
                 child: Text(
-                  'Nobody reported anything in this time.',
+                  context.texts.nothingInThisTime,
                   textAlign: TextAlign.center,
                   style: theme.textTheme.bodyMedium,
                 ),

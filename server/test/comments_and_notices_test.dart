@@ -89,12 +89,12 @@ void main() {
       await mod.setStatus(id, ReportStatus.inProgress);
       await bob.vote(id, on: true);
 
-      final (:notices, :unread) = await ann.notices();
+      final (:notices, :unread, flagged: _) = await ann.notices();
       expect(unread, 2);
       expect(notices, hasLength(2));
       expect((notices[0].status, notices[0].commentBy), (ReportStatus.inProgress, null));
       expect((notices[1].status, notices[1].commentBy), (null, 'Bob'));
-      expect((notices[0].reportId, notices[0].description), (id, 'Pothole 1'));
+      expect((notices[0].reportId, notices[0].text), (id, 'Pothole 1'));
       for (final other in [bob, mod]) {
         expect((await other.notices()).notices, isEmpty);
       }
@@ -114,7 +114,7 @@ void main() {
       await bob.readNotices(seen.first.id);
       expect((await ann.notices()).unread, 3, reason: 'they are not those of Bob');
       await ann.readNotices(seen[1].id);
-      final (:notices, :unread) = await ann.notices();
+      final (:notices, :unread, flagged: _) = await ann.notices();
       expect(unread, 1);
       expect(notices.map((n) => n.read), [false, true, true]);
     });
@@ -123,7 +123,7 @@ void main() {
       for (var i = 0; i < 60; i++) {
         await bob.addComment(id, 'Comment $i');
       }
-      final (:notices, :unread) = await ann.notices();
+      final (:notices, :unread, flagged: _) = await ann.notices();
       expect((notices.length, unread), (50, 60));
       await ann.readNotices(notices.first.id);
       expect((await ann.notices()).unread, 0);

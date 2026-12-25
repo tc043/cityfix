@@ -7,10 +7,15 @@ import 'package:shared_preferences/shared_preferences.dart';
 void main() {
   test('works with settings that are broken', () async {
     for (final broken in <Object>['', 'here', '1', '1,2,3', '91,0', 'NaN,0', 5, true]) {
-      SharedPreferences.setMockInitialValues({'place': broken, 'theme': broken});
+      SharedPreferences.setMockInitialValues({
+        'place': broken,
+        'theme': broken,
+        'language': broken,
+      });
       final settings = Settings(await SharedPreferences.getInstance());
       expect(settings.lastPlace, isNull, reason: '$broken');
       expect(settings.themeMode, ThemeMode.system);
+      expect(settings.language, isNull);
     }
   });
 

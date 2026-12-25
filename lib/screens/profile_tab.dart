@@ -1,4 +1,3 @@
-import 'package:cityfix_shared/cityfix_shared.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -6,6 +5,7 @@ import '../data/notices.dart';
 import '../data/outbox.dart';
 import '../data/session.dart';
 import '../data/settings.dart';
+import '../texts/texts.dart';
 import '../widgets/avatar.dart';
 import '../widgets/messages.dart';
 import '../widgets/refresh_button.dart';
@@ -27,7 +27,7 @@ class _ProfileTabState extends State<ProfileTab> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: const Text('Profile'),
+      title: Text(context.texts.profile),
       actions: [RefreshButton(onPressed: () => _indicator.currentState?.show())],
     ),
     body: ReportList(indicator: _indicator, mine: true, header: const _Header()),
@@ -40,15 +40,12 @@ class _Header extends StatelessWidget {
   Future<void> _logOut(BuildContext context) async {
     final session = context.read<Session>();
     final Outbox(:waiting, :refused) = context.read();
+    final texts = context.texts;
     final text = switch (waiting.length - refused.length) {
-      0 => 'You can log in again at any time.',
-      1 =>
-        'One of your reports is not sent yet. It stays on this phone until you log in here again.',
-      final count =>
-        '$count of your reports are not sent yet. They stay on this phone until you log in here '
-            'again.',
+      0 => texts.canLogInAgain,
+      final count => texts.reportsStayOnPhone(count),
     };
-    if (await confirm(context, title: 'Log out?', text: text, action: 'Log out')) {
+    if (await confirm(context, title: texts.askLogOut, text: text, action: texts.logOut)) {
       await session.logout();
     }
   }
@@ -84,12 +81,11 @@ class _Header extends StatelessWidget {
                     style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
                     textAlign: TextAlign.center,
                   ),
-                  if (account.role.isStaff)
-                    _Role(account.role == Role.admin ? 'Admin' : 'Moderator'),
+                  if (account.role.isStaff) _Role(context.texts.role(account.role)),
                   OutlinedButton.icon(
                     onPressed: () => _open(context, const EditProfileScreen()),
                     icon: const Icon(Icons.edit),
-                    label: const Text('Edit profile'),
+                    label: Text(context.texts.editProfile),
                   ),
                 ],
               ),
@@ -97,20 +93,21 @@ class _Header extends StatelessWidget {
             const Divider(),
             ListTile(
               leading: Badge(isLabelVisible: unread > 0, child: const Icon(Icons.notifications)),
-              title: const Text('Notices'),
-              subtitle: Text(unread == 0 ? 'Nothing new' : '$unread new'),
+              title: Text(context.texts.notices),
+              subtitle: Text(context.texts.newNotices(unread)),
               onTap: () => _open(context, const NoticesScreen()),
             ),
             const _Appearance(),
+            const _Language(),
             ListTile(
               leading: const Icon(Icons.logout),
-              title: const Text('Log out'),
+              title: Text(context.texts.logOut),
               onTap: () => _logOut(context),
             ),
             const Divider(),
             Padding(
               padding: const EdgeInsets.all(16),
-              child: Text('Your reports', style: theme.textTheme.titleMedium),
+              child: Text(context.texts.yourReports, style: theme.textTheme.titleMedium),
             ),
           ],
         ),
@@ -128,19 +125,47 @@ class _Appearance extends StatelessWidget {
     final settings = context.watch<Settings>();
     return ListTile(
       leading: const Icon(Icons.dark_mode),
-      title: const Text('Appearance'),
+      title: Text(context.texts.appearance),
       subtitle: Wrap(
         spacing: 8,
         children: [
-          for (final (mode, name) in const [
-            (ThemeMode.system, 'System'),
-            (ThemeMode.light, 'Light'),
-            (ThemeMode.dark, 'Dark'),
+          for (final (mode, name) in [
+            (ThemeMode.system, context.texts.asThePhone),
+            (ThemeMode.light, context.texts.light),
+            (ThemeMode.dark, context.texts.dark),
           ])
             ChoiceChip(
               label: Text(name),
               selected: settings.themeMode == mode,
               onSelected: (_) => settings.themeMode = mode,
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// One of those that there are, or that of the phone.
+class _Language extends StatelessWidget {
+  const _Language();
+
+  @override
+  Widget build(BuildContext context) {
+    final settings = context.watch<Settings>();
+    return ListTile(
+      leading: const Icon(Icons.language),
+      title: Text(context.texts.appLanguage),
+      subtitle: Wrap(
+        spacing: 8,
+        children: [
+          for (final (language, name) in [
+            (null, context.texts.asThePhone),
+            for (final locale in AppTexts.locales) (locale, AppTexts.of(locale).languageName),
+          ])
+            ChoiceChip(
+              label: Text(name),
+              selected: settings.language == language,
+              onSelected: (_) => settings.language = language,
             ),
         ],
       ),

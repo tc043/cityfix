@@ -319,7 +319,7 @@ void main() {
   });
 
   test('what is refused for one reason does not count for the others', () {
-    final limiter = Limiter(const Duration(minutes: 1), 'Too many', clock.call);
+    final limiter = Limiter(const Duration(minutes: 1), (_) => 'Too many', clock.call);
     limiter.count({'address': 1});
     for (var i = 0; i < 3; i++) {
       expect(() => limiter.count({'account': 1, 'address': 1}), throwsA(isA<Refused>()));

@@ -1,6 +1,7 @@
 import 'package:cityfix_shared/cityfix_shared.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../texts/texts.dart';
 import '../theme.dart';
 
 class StatusChip extends StatelessWidget {
@@ -16,7 +17,7 @@ class StatusChip extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
         child: Text(
-          status.label,
+          context.texts.status(status),
           style: Theme.of(context).textTheme.labelLarge?.copyWith(color: colors.text),
         ),
       ),

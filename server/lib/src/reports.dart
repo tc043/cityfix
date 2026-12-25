@@ -74,7 +74,7 @@ class Reports {
         return [votes, time, id];
       }
     }
-    throw const Refused.invalid('No such page');
+    throw Refused.wrong('No such page');
   }
 
   List<ReportPin> pins(double south, double west, double north, double east) {
@@ -107,7 +107,7 @@ class Reports {
     final report = row == null ? null : _report(row);
     if (report == null ||
         (report.status == ReportStatus.rejected && !report.mine && !user.role.isStaff)) {
-      throw const Refused.missing('report');
+      throw Refused(404, (t) => t.reportGone);
     }
     return report;
   }
@@ -123,7 +123,7 @@ class Reports {
     Duration waited = Duration.zero,
     String? photo,
   }) {
-    if (!_id.hasMatch(id)) throw const Refused.invalid('No such report');
+    if (!_id.hasMatch(id)) throw Refused.wrong('No such report');
     if (checkDescription(description) case final message?) {
       throw Refused.invalid(message, field: 'description');
     }
@@ -138,7 +138,7 @@ class Reports {
       final before = db.first('SELECT user_id FROM reports WHERE id = ?', [id]);
       if (before != null) {
         if (before['user_id'] == user.id) return;
-        throw const Refused(409, 'There is another report with this ID');
+        throw Refused(409, (_) => 'There is another report with this ID');
       }
       db.execute(
         '''
@@ -161,12 +161,12 @@ class Reports {
   }
 
   void remove(Account user, String id) {
-    if (!one(user, id).mine && !user.role.isStaff) throw const Refused.notAllowed();
+    if (!one(user, id).mine && !user.role.isStaff) throw Refused.notAllowed();
     db.execute('DELETE FROM reports WHERE id = ?', [id]);
   }
 
   Report setStatus(Account user, String id, ReportStatus status) {
-    if (!user.role.isStaff) throw const Refused.notAllowed();
+    if (!user.role.isStaff) throw Refused.notAllowed();
     final report = one(user, id);
     if (report.status == status) return report;
     final now = _now().millisecondsSinceEpoch;
@@ -202,7 +202,7 @@ class Reports {
   Page<Comment> comments(Account user, String reportId, {String? after}) {
     one(user, reportId);
     final before = after == null ? null : int.tryParse(after);
-    if (after != null && before == null) throw const Refused.invalid('No such page');
+    if (after != null && before == null) throw Refused.wrong('No such page');
     final rows = db.select(
       '''
       SELECT c.*, u.name, u.avatar FROM comments c JOIN users u ON u.id = c.user_id
@@ -246,8 +246,8 @@ class Reports {
 
   void removeComment(Account user, int id) {
     final row = _commentRow(id);
-    if (row == null) throw const Refused.missing('comment');
-    if (row['user_id'] != user.id && !user.role.isStaff) throw const Refused.notAllowed();
+    if (row == null) throw Refused(404, (t) => t.commentGone);
+    if (row['user_id'] != user.id && !user.role.isStaff) throw Refused.notAllowed();
     db.execute('DELETE FROM comments WHERE id = ?', [id]);
   }
 
@@ -258,7 +258,7 @@ class Reports {
 
   // -------------------------------------------------------------- notices
 
-  ({List<Notice> notices, int unread}) notices(Account user) {
+  ({List<Notice> notices, int unread, int flagged}) notices(Account user) {
     final rows = db.select(
       '''
       SELECT n.*, r.description, u.name AS comment_by FROM notices n
@@ -277,8 +277,9 @@ class Reports {
         for (final row in rows)
           Notice(
             id: row['id'] as int,
+            kind: row['status'] == null ? NoticeKind.comment : NoticeKind.status,
             reportId: row['report_id'] as String,
-            description: row['description'] as String,
+            text: row['description'] as String,
             status: ReportStatus.tryParse(row['status'] as String?),
             commentBy: row['comment_by'] as String?,
             createdAt: _time(row['created_at']),
@@ -286,6 +287,7 @@ class Reports {
           ),
       ],
       unread: unread['n'] as int,
+      flagged: 0,
     );
   }
 
@@ -319,7 +321,7 @@ class Reports {
     int since(String column) =>
         db.first('SELECT count(*) AS n FROM reports WHERE $column > ?', [now - day])!['n'] as int;
     return Stats(
-      byStatus: {for (final status in ReportStatus.values) status: byStatus[status.code] ?? 0},
+      byStatus: {for (final status in ReportStatus.known) status: byStatus[status.code] ?? 0},
       reportedLastDay: since('created_at'),
       resolvedLastDay: since('resolved_at'),
       days: [
