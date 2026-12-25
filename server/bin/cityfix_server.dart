@@ -100,6 +100,10 @@ class _Serve extends _Command {
         defaultsTo: '0.0.0.0',
       )
       ..addOption('web', help: 'The folder with the app for browsers, from "flutter build web".')
+      ..addOption(
+        'backups',
+        help: 'The folder for a backup each day. The newest 14 are kept. Best on another disk.',
+      )
       ..addFlag(
         'behind-proxy',
         negatable: false,
@@ -139,6 +143,10 @@ class _Serve extends _Command {
     if (web != null && !File('$web/index.html').existsSync()) {
       throw Problem('There is no app in $web. "flutter build web" makes it.');
     }
+    final backups = options.option('backups');
+    if (backups != null && backups.trim().isEmpty) {
+      usageException('The folder for the backups is blank.');
+    }
     final area = _area(options.option('area'));
     final contact = options.option('contact')?.trim() ?? '';
     final db = openDatabase(file);
@@ -165,8 +173,10 @@ class _Serve extends _Command {
     final hasAdmin = db.first("SELECT 1 FROM users WHERE role = 'admin'") != null;
     stdout.writeln(
       'CityFix answers at http://localhost:${server.port}'
-      '${hasAdmin ? '' : '\nNobody is an admin yet. Register in the app, then: role EMAIL admin'}',
+      '${hasAdmin ? '' : '\nNobody is an admin yet. Register in the app, then: role EMAIL admin'}'
+      '${backups != null ? '' : '\nNothing makes backups by itself. For one each day: --backups FOLDER'}',
     );
+    if (backups != null) backUpEveryDay(file, backups);
 
     Future<void> stop(ProcessSignal _) async {
       await server.close();
@@ -282,28 +292,8 @@ class _Backup extends _Command {
   @override
   Future<void> run() {
     final target = words(1, 'Where to?').single;
-    if (FileSystemEntity.typeSync(target) != FileSystemEntityType.notFound) {
-      throw Problem('$target is there already.');
-    }
-    if (!File(target).parent.existsSync()) {
-      throw Problem('There is no folder ${File(target).parent.path}.');
-    }
-    // If this is stopped half way, there is nothing that looks like a backup.
-    final part = File('$target.part');
-    if (FileSystemEntity.typeSync(part.path) != FileSystemEntityType.notFound) {
-      throw Problem(
-        '${part.path} is there already. If it is from a backup that was stopped, remove it.',
-      );
-    }
-    return withData(open: openAsItIs, (db) {
-      makePrivateFile(part.path);
-      try {
-        db.execute('VACUUM INTO ?', [part.path]);
-        part.renameSync(target);
-      } on Object {
-        if (part.existsSync()) part.deleteSync();
-        rethrow;
-      }
+    return withData(open: openAsItIs, (db) async {
+      await backUp(db, target);
       stdout.writeln('Copied to $target');
     });
   }

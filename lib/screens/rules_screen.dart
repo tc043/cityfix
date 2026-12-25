@@ -11,6 +11,9 @@ import '../widgets/messages.dart';
 class RulesScreen extends StatelessWidget {
   const RulesScreen({super.key});
 
+  /// Where to find it in a browser.
+  static const address = '/about';
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: Text(context.texts.rules)),

@@ -271,9 +271,59 @@ abstract interface class AppTexts implements Texts {
 
   /// The server does not say how to reach whoever runs it.
   String get askWhoGaveAddress;
+
+  // Asked of staff who change or delete something. A note need not be there, but a reason does.
+  String get reason;
+  String get note;
+  String get everyoneReadsReason;
+  String get everyoneReadsNote;
+  String get authorReadsReason;
+
+  /// Who of the staff changed a status, for the others of them.
+  String changedBy(String name);
+
+  // Notices about what staff did.
+  String get staffDeletedReport;
+  String get staffDeletedComment;
+
+  /// For a notice of a kind that this version does not know.
+  String get newsAboutYours;
+  String staffSay(String note);
+
+  // What people have reported to the staff.
+  String get reportedToStaff;
+  String toLookAt(int count);
+  String get nothingToLookAt;
+  String get commentOnReport;
+  String get nothingWrong;
+  String get nothingWrongQuestion;
+  String get nothingWrongText;
+
+  // Somebody else, as admins see them.
+  String get aboutPerson;
+  String about(String name);
+  String registeredOn(String date);
+  String hasWritten(int reports, int comments);
+  String get suspend;
+  String suspendQuestion(String name);
+  String get suspendText;
+  String get alsoDeleteAll;
+  String get letBackIn;
+  String suspendedBecause(String reason);
+  String get suspendedPeople;
+  String get nobodySuspended;
   // (end)
 
   // Links, the map and versions that do not fit.
+  String get copyLink;
+  String get linkCopied;
+
+  /// There is no report in this part of the map with one of these statuses. The user has turned the
+  /// others off.
+  String nothingHereThatIs(Iterable<ReportStatus> statuses);
+
+  /// Only in a browser, where the app is too old.
+  String get loadNewVersion;
   // (end)
 }
 

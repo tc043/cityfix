@@ -19,12 +19,7 @@ class ReportCard extends StatelessWidget {
   final Report report;
 
   void _open(BuildContext context, {bool atComments = false}) => unawaited(
-    Navigator.push(
-      context,
-      MaterialPageRoute<void>(
-        builder: (_) => ReportScreen(id: report.id, report: report, atComments: atComments),
-      ),
-    ),
+    Navigator.push(context, ReportScreen.route(report.id, report: report, atComments: atComments)),
   );
 
   @override

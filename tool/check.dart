@@ -1,11 +1,12 @@
 // Checks the whole repository: the app, the server, what they share, and the documents.
 //
-//     dart tool/check.dart                  everything but Android, in a few minutes
+//     dart tool/check.dart                  everything but Android and Docker, in a few minutes
 //     dart tool/check.dart --android        that too
 //     dart tool/check.dart analyze docs     only these parts
 //     dart tool/check.dart --list           what the parts are
 //
-// It needs Flutter and git, and nothing from pub.dev for itself. "browser" needs Chrome as well.
+// It needs Flutter and git, and nothing from pub.dev for itself. "browser" needs Chrome as well, and
+// "docker" the ports 80 and 443.
 // A part whose tools are missing is skipped, or fails if it was named. The parts run at the same
 // time as far as the processors allow.
 import 'dart:async';
@@ -37,7 +38,12 @@ const _parts = [
   Part('docs', 'the links and paths in the documents lead somewhere', _docs),
   Part('test-app', 'flutter test', _testApp, cores: 2),
   Part('web', 'the app for browsers builds, and has all it needs with it', _web, cores: 2),
-  Part('browser', 'that app starts in Chrome, from the real server', _browser, after: {'web'}),
+  Part(
+    'browser',
+    'that app starts in Chrome, from the real server, and links work',
+    _browser,
+    after: {'web'},
+  ),
   Part('analyze', 'the analyzer has nothing to say in all three packages', _analyze, cores: 2),
   Part('test-server', 'dart test in server/', _testServer),
   Part('test-shared', 'dart test in shared/', _testShared),
@@ -49,13 +55,23 @@ const _parts = [
     cores: 4,
     after: {'test-app', 'web'},
   ),
+  Part(
+    'docker',
+    'the server with Docker and HTTPS, as server/README.md says: a restart, a backup, and back',
+    _docker,
+    cores: 4,
+    after: {'test-app', 'web'},
+  ),
 ];
 
-/// Only with `--android`, or if it is named.
-const _onlyIfAsked = {'android'};
+/// `--android` adds the first. Otherwise, they only run if they are named.
+const _onlyIfAsked = {'android', 'docker'};
 
 const _packages = ['.', 'server', 'shared'];
-const _code = ['lib', 'server', 'shared', 'test', 'tool'];
+const _code = ['integration_test', 'lib', 'server', 'shared', 'test', 'tool'];
+
+/// Never another one: docs/decisions.md, D-17.
+const _appId = 'io.github.tc043.cityfix';
 
 /// What the app may ask an Android phone for.
 const _permissions = {
@@ -98,7 +114,7 @@ Future<void> main(List<String> arguments) async {
   }
   if (options.contains('--list')) {
     for (final part in _parts) {
-      final note = _onlyIfAsked.contains(part.name) ? '. Only with --android' : '';
+      final note = _onlyIfAsked.contains(part.name) ? '. Only if it is named' : '';
       stdout.writeln('${part.name.padRight(12)}${part.about}$note');
     }
     return;
@@ -192,13 +208,14 @@ Future<String> _run(
   String program,
   List<String> arguments, {
   String folder = '.',
+  Map<String, String> environment = const {},
   Duration limit = const Duration(minutes: 10),
 }) async {
   final process = await Process.start(
     program,
     arguments,
     workingDirectory: '$_root/$folder',
-    environment: const {'CI': 'true'},
+    environment: {'CI': 'true', ...environment},
     runInShell: Platform.isWindows,
   );
   unawaited(process.stdin.close());
@@ -441,7 +458,8 @@ Future<String> _browser() async {
     if (!page.contains('<flutter-view')) throw Failed('It did not start.\n${_useful(page)}');
     final colors = _colorsIn(picture.readAsBytesSync());
     if (colors < 20) throw Failed('The page is blank: it has only $colors colors.');
-    return 'its first page is there, without the rest of the internet';
+    await _addresses(chrome, server.address);
+    return 'its first page is there, without the rest of the internet, and so is the page of a link';
   } finally {
     await server.stop();
   }
@@ -456,6 +474,123 @@ String? _chrome() {
     for (final folder in folders)
       for (final name in ['google-chrome', 'chromium', 'chromium-browser']) '$folder/$name',
   ].where((path) => File(path).existsSync()).firstOrNull;
+}
+
+/// Opens the link to a report without a login, logs in, loads the page again, and goes back.
+Future<void> _addresses(String chrome, Uri server) async {
+  await _run(_dart, ['tool/try_server.dart', '$server', 'before']);
+  const report = '#/report/report-of-the-check';
+  // Before the click, Flutter tells a screen reader nothing.
+  String at(String address, String words) =>
+      'document.querySelector("flt-semantics-placeholder")?.click(); '
+      '!window.isOld && location.hash == "$address" && document.body.innerHTML.includes("$words")';
+
+  final page = await _Page.open(chrome);
+  try {
+    await page.tell('Page.navigate', {'url': '$server/$report'});
+    await page.until('the login, at the address of the report', at(report, 'Password'));
+    for (final (label, text) in [
+      ('Email', 'ann@example.org'),
+      ('Password', 'only for this check'),
+    ]) {
+      await page.run('document.querySelector(`input[aria-label="$label"]`).focus()');
+      // Flutter gives a field its name once it listens to it.
+      await page.until('the field "$label"', 'document.activeElement.name != ""');
+      await page.tell('Input.insertText', {'text': text});
+    }
+    await page.run(
+      'for (const b of document.querySelectorAll("[role=button]")) '
+      'if (b.textContent == "Log in") b.click()',
+    );
+    await page.until('the report after the login', at(report, 'Pothole'));
+    await page.run('window.isOld = true');
+    await page.tell('Page.reload');
+    await page.until('the report after a reload', at(report, 'Pothole'));
+    await page.run('history.back()');
+    await page.until('Home below the report', at('', 'Report a problem'));
+  } finally {
+    await page.close();
+  }
+}
+
+/// A page in Chrome that does what this program says, with the protocol of Chrome's DevTools.
+class _Page {
+  _Page._(this._process, this._socket) {
+    _socket.listen((message) {
+      final answer = jsonDecode(message as String) as Map<String, Object?>;
+      _waiting.remove(answer['id'])?.complete(answer);
+    });
+  }
+
+  static Future<_Page> open(String chrome) async {
+    final process = await Process.start(chrome, [
+      ...['--headless', '--no-sandbox', '--no-first-run', '--window-size=390,844'],
+      ...['--user-data-dir=${_work.path}/chrome-page', '--accept-lang=en', '--no-proxy-server'],
+      ...['--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+      ...['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1'],
+      ...['--remote-debugging-port=0', 'about:blank'],
+    ]);
+    unawaited(process.stdout.drain<void>());
+    final port = Completer<String>();
+    process.stderr.transform(utf8.decoder).transform(const LineSplitter()).listen((line) {
+      final found = RegExp(r'^DevTools listening on ws://127\.0\.0\.1:(\d+)/').firstMatch(line);
+      if (found != null) port.complete(found[1]);
+    });
+    final http = HttpClient();
+    try {
+      final list = Uri.parse(
+        'http://127.0.0.1:${await port.future.timeout(const Duration(minutes: 1))}/json/list',
+      );
+      final answer = await (await http.getUrl(list)).close();
+      final pages = jsonDecode(await utf8.decodeStream(answer)) as List<Object?>;
+      final page = pages.cast<Map<String, Object?>>().firstWhere((page) => page['type'] == 'page');
+      final address = page['webSocketDebuggerUrl']! as String;
+      final opened = _Page._(process, await WebSocket.connect(address));
+      // Or its window is in the background, and no field gets the focus.
+      await opened.tell('Emulation.setFocusEmulationEnabled', {'enabled': true});
+      return opened;
+    } on Object {
+      process.kill();
+      rethrow;
+    } finally {
+      http.close();
+    }
+  }
+
+  final Process _process;
+  final WebSocket _socket;
+  final _waiting = <int, Completer<Map<String, Object?>>>{};
+  int _last = 0;
+
+  Future<Map<String, Object?>> tell(String method, [Map<String, Object?> how = const {}]) {
+    final answer = _waiting[++_last] = Completer();
+    _socket.add(jsonEncode({'id': _last, 'method': method, 'params': how}));
+    return answer.future.timeout(const Duration(minutes: 1));
+  }
+
+  /// Runs JavaScript. Null too if the page goes away meanwhile.
+  Future<Object?> run(String script) async {
+    final answer = await tell('Runtime.evaluate', {'expression': script, 'returnByValue': true});
+    return switch (answer) {
+      {'result': {'result': {'value': final Object value}}} => value,
+      _ => null,
+    };
+  }
+
+  /// Waits until the JavaScript [isSo] is true.
+  Future<void> until(String what, String isSo) async {
+    for (var left = 300; left > 0; left--) {
+      if (await run(isSo) == true) return;
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    throw Failed('Chrome does not show $what. It is at ${await run('location.href')}.');
+  }
+
+  Future<void> close() async {
+    await _socket.close();
+    _process.kill();
+    await _process.exitCode;
+  }
 }
 
 /// How many colors are in a PNG as Chrome writes it, up to 100.
@@ -514,6 +649,7 @@ Future<String> _android() async {
       .whereType<File>()
       .firstWhere((file) => file.path.endsWith('AndroidManifest.xml'))
       .readAsStringSync();
+  if (!manifest.contains('package="$_appId"')) throw const Failed('Its ID is not $_appId.');
   final asks = {
     for (final found in RegExp(
       r'<uses-permission\S*\s[^>]*?android:name="([^"]+)"',
@@ -527,6 +663,85 @@ Future<String> _android() async {
   if (less.isNotEmpty) throw Failed('It does not ask for ${less.join(', ')}');
   final apk = File('$_root/build/app/outputs/flutter-apk/app-debug.apk');
   return '${(apk.lengthSync() / 1e6).toStringAsFixed(0)} MB, and ${asks.length} permissions';
+}
+
+/// Everything has a name of its own here, so that a server that runs on this computer is left alone.
+Future<String> _docker() async {
+  Future<String> compose(List<String> words) => _run(
+    'docker',
+    ['compose', '--project-name', 'cityfix-check', ...words],
+    folder: 'server',
+    environment: const {'DOMAIN': 'localhost', 'CITYFIX_CONTACT': 'whoever runs this check'},
+    limit: const Duration(minutes: 30),
+  );
+  Future<String> server(List<String> words) =>
+      compose(['exec', '-T', 'cityfix', 'cityfix_server', ...words]);
+  // Nobody gives a certificate for localhost, so Caddy signs it itself, with this.
+  final signedBy = '${_work.path}/caddy.crt';
+  Future<String> client(String step) async {
+    await _untilHttps(signedBy);
+    return _run(_dart, [
+      ...['--root-certs-file=$signedBy', 'tool/try_server.dart', 'https://localhost', step],
+    ]);
+  }
+
+  try {
+    await compose(['version']);
+  } on ProcessException {
+    throw const Skipped('there is no Docker');
+  }
+  try {
+    await compose(['up', '--detach', '--build']);
+    const certificate = 'caddy:/data/caddy/pki/authorities/local/root.crt';
+    await _until('Caddy has made a certificate', () async {
+      await compose(['cp', certificate, signedBy]);
+    });
+    await client('before');
+    await compose(['exec', '-T', 'cityfix', 'printenv', 'CITYFIX_CONTACT']);
+    await server(['role', 'mod@example.org', 'moderator']);
+    await server(['backup', '/backups/copy.db']);
+    await compose(['restart']);
+    final found = await client('after');
+    // What "after" did is not in the backup, so it finds everything as it was before.
+    await compose(['stop', 'cityfix']);
+    const back = 'rm /data/cityfix.db* && cp /backups/copy.db /data/cityfix.db';
+    await compose(['run', '--rm', '--entrypoint', 'sh', 'cityfix', '-c', back]);
+    await compose(['start', 'cityfix']);
+    await client('after');
+    await compose(['cp', 'cityfix:/backups', '${_work.path}/backups']);
+    if (!File('${_work.path}/backups/copy.db').existsSync()) throw const Failed('No backup.');
+    return found.trim();
+  } on Failed catch (problem) {
+    final logs = await compose(['logs', '--no-color', '--tail', '30']);
+    throw Failed('$problem\n${_useful(logs)}');
+  } finally {
+    await compose(['down', '--volumes', '--rmi', 'local']);
+  }
+}
+
+/// Waits until the server answers behind Caddy, and has the app for browsers.
+Future<void> _untilHttps(String signedBy) => _until('the server answers with HTTPS', () async {
+  final http = HttpClient(context: SecurityContext()..setTrustedCertificates(signedBy));
+  try {
+    for (final path in ['api/health', 'flutter_bootstrap.js']) {
+      final response = await (await http.getUrl(Uri.parse('https://localhost/$path'))).close();
+      if (response.statusCode != 200) throw Failed('/$path gives ${response.statusCode}');
+    }
+  } finally {
+    http.close(force: true);
+  }
+});
+
+/// Tries [what] once a second, for a minute.
+Future<void> _until(String what, Future<void> Function() isSo) async {
+  for (var left = 60; ; left--) {
+    try {
+      return await isSo();
+    } on Exception catch (error) {
+      if (left == 0) throw Failed('It took too long until $what: $error');
+      await Future<void>.delayed(const Duration(seconds: 1));
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------- the documents

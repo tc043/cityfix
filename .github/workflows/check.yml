@@ -17,11 +17,6 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-env:
-  FLUTTER: 3.50.4
-  # The commit of this version, so that nobody can put something else in its place.
-  FLUTTER_COMMIT: fd84ba6db81a704a5cc59ea539c3ecc244c930b3
-
 jobs:
   check:
     name: App, server and documents
@@ -34,10 +29,8 @@ jobs:
       - &flutter
         name: Get Flutter
         run: |
-          git clone --quiet --depth 1 --branch "$FLUTTER" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
-          test "$(git -C "$RUNNER_TEMP/flutter" rev-parse HEAD)" = "$FLUTTER_COMMIT"
+          tool/get_flutter.sh "$RUNNER_TEMP/flutter"
           echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
-          "$RUNNER_TEMP/flutter/bin/flutter" --version
       - run: dart tool/check.dart
 
   android:

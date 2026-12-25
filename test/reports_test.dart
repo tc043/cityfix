@@ -181,6 +181,8 @@ void main() {
       Future<void> change(String status) async {
         await harness.tap('Change status');
         await harness.tap(find.widgetWithText(MenuItemButton, status));
+        if (status == 'Rejected') await harness.type('Reason', 'Not our road');
+        await harness.tap('Save');
       }
 
       await harness.tap('Reports');
@@ -337,6 +339,8 @@ void main() {
       await harness.tap('Problem 1');
       await harness.tap('Change status');
       await harness.tap(find.widgetWithText(MenuItemButton, 'Rejected'));
+      await harness.type('Reason', 'Not our road');
+      await harness.tap('Save');
       await tester.pageBack();
       await harness.settle();
       expect(shown(tester), ['Problem 2', 'Problem 1']);
@@ -526,14 +530,18 @@ void main() {
       expect(find.text('1 vote'), findsOneWidget);
       expect(find.text('Comments (1)'), findsOneWidget);
 
-      // Nor does another status.
+      // Nor does another status, if the page has loaded again meanwhile.
       final status = server.late['/status'] = Completer();
       await harness.tap('Change status');
       await harness.tap(find.widgetWithText(MenuItemButton, 'Resolved'));
-      await harness.tap('1 vote');
+      await tester.tap(find.text('Save'));
+      await tester.pump();
+      await (await server.join('Cleo')).vote(report.id, on: true);
+      harness.read<ReportEvents>().changed();
+      await tester.pump(const Duration(seconds: 1));
       status.complete();
       await harness.settle();
-      expect(find.text('0 votes'), findsOneWidget);
+      expect(find.text('2 votes'), findsOneWidget);
       expect(find.widgetWithText(StatusChip, 'Resolved'), findsOneWidget);
     });
 
@@ -545,16 +553,17 @@ void main() {
       Future<void> setStatus(String status) async {
         await harness.tap('Change status');
         await harness.tap(find.widgetWithText(MenuItemButton, status));
+        await harness.tap('Save');
       }
 
-      // Nor does another status.
-      for (final (path, first, second, status) in [
-        ('/vote', vote, vote, 'Pending'),
-        ('/status', () => setStatus('In progress'), () => setStatus('Resolved'), 'Resolved'),
+      // Neither another vote nor another status.
+      for (final (second, votes, status) in [
+        (vote, '0 votes', 'Pending'),
+        (() => setStatus('Resolved'), '1 vote', 'Resolved'),
       ]) {
         await harness.openPage(ReportScreen(id: report.id));
-        final answer = server.late[path] = Completer();
-        await first();
+        final answer = server.late['/vote'] = Completer();
+        await vote();
         await tester.pageBack();
         await harness.settle();
         server.late.clear();
@@ -562,7 +571,7 @@ void main() {
         await second();
         answer.complete();
         await harness.settle();
-        expect(find.text('0 votes'), findsOneWidget);
+        expect(find.text(votes), findsOneWidget);
         expect(find.widgetWithText(StatusChip, status), findsOneWidget);
         await tester.pageBack();
         await harness.settle();
@@ -650,7 +659,7 @@ void main() {
       final report = await other.reportProblem(longText, address: longText, photo: onePixel);
       await harness.session.client.setStatus(report.id, ReportStatus.resolved);
       await harness.openPage(ReportScreen(id: report.id, report: report));
-      expect(find.textContaining('Resolved on'), findsOneWidget);
+      expect(find.textContaining('Resolved · '), findsOneWidget);
       server.offline = true;
       await harness.pull();
       expect(find.textContaining('may be out of date'), findsOneWidget);
@@ -760,11 +769,9 @@ void main() {
       for (final status in ['In progress', 'Rejected', 'Pending', 'Resolved']) {
         await harness.tap('Change status');
         await harness.tap(find.widgetWithText(MenuItemButton, status));
+        if (status == 'Rejected') await harness.type('Reason', 'Not our road');
+        await harness.tap('Save');
         expect(find.widgetWithText(StatusChip, status), findsOneWidget);
-        expect(
-          find.textContaining('Resolved on'),
-          status == 'Resolved' ? findsOneWidget : findsNothing,
-        );
       }
       await tester.pageBack();
       await harness.settle();
@@ -782,8 +789,10 @@ void main() {
         if (tries == 'Change status') {
           await harness.tap(tries);
           await harness.tap(find.widgetWithText(MenuItemButton, 'Resolved'));
+          await harness.tap('Save');
         } else {
           await harness.tap(find.byTooltip(tries));
+          await harness.type('Reason', 'Spam');
           await harness.tap('Delete');
         }
         expect(find.textContaining("can't do that"), findsOneWidget);

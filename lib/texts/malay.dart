@@ -384,6 +384,38 @@ class MalayAppTexts extends MalayTexts implements AppTexts {
   @override
   String get whatIsWrong => 'Apakah yang tidak kena?';
   @override
+  String get reason => 'Sebab';
+  @override
+  String get note => 'Catatan';
+  @override
+  String get everyoneReadsReason =>
+      'Semua orang yang dapat melihat laporan ini boleh membaca sebab anda.';
+  @override
+  String get everyoneReadsNote =>
+      'Anda boleh menambah catatan untuk semua orang yang dapat melihat laporan ini.';
+  @override
+  String get authorReadsReason => 'Penulisnya akan membaca sebab anda.';
+  @override
+  String changedBy(String name) => 'oleh $name';
+  @override
+  String get staffDeletedReport => 'Kakitangan telah memadam laporan anda:';
+  @override
+  String get staffDeletedComment => 'Kakitangan telah memadam komen anda:';
+  @override
+  String get newsAboutYours => 'Ada perkembangan tentang apa yang anda tulis:';
+  @override
+  String staffSay(String note) => 'Kakitangan: $note';
+  @override
+  String get reportedToStaff => 'Aduan pengguna';
+  @override
+  String toLookAt(int count) => count == 0 ? 'Tiada yang perlu disemak' : '$count perlu disemak';
+  @override
+  String get nothingToLookAt =>
+      'Tiada yang perlu disemak. Apabila seseorang membuat aduan kepada kakitangan, aduan itu '
+      'akan muncul di sini.';
+  @override
+  String get commentOnReport => 'Komen pada laporan ini:';
+  @override
   String flagReason(FlagReason reason) => switch (reason) {
     FlagReason.spam => 'Iklan atau spam',
     FlagReason.offensive => 'Menghina atau mengancam seseorang',
@@ -539,8 +571,51 @@ class MalayAppTexts extends MalayTexts implements AppTexts {
   @override
   String get askWhoGaveAddress =>
       'Sila tanya orang yang memberikan alamat pelayan ini kepada anda.';
+  @override
+  String get nothingWrong => 'Tiada masalah';
+  @override
+  String get nothingWrongQuestion => 'Tiada masalah dengan ini?';
+  @override
+  String get nothingWrongText =>
+      'Ini akan dikekalkan, dan aduan tentangnya akan dibuang daripada senarai ini.';
+  @override
+  String get aboutPerson => 'Tentang orang ini';
+  @override
+  String about(String name) => 'Tentang $name';
+  @override
+  String registeredOn(String date) => 'Mendaftar pada $date';
+  @override
+  String hasWritten(int reports, int comments) => '$reports laporan, $comments komen';
+  @override
+  String get suspend => 'Gantung';
+  @override
+  String suspendQuestion(String name) => 'Gantung $name?';
+  @override
+  String get suspendText =>
+      'Orang ini akan dilog keluar daripada semua peranti dan tidak boleh log masuk lagi. '
+      'Apabila mencuba, orang ini akan membaca sebab anda. Undian dan aduannya kepada '
+      'kakitangan akan dibuang.';
+  @override
+  String get alsoDeleteAll => 'Padam juga semua yang ditulis oleh orang ini';
+  @override
+  String get letBackIn => 'Benarkan masuk semula';
+  @override
+  String suspendedBecause(String reason) => 'Digantung: $reason';
+  @override
+  String get suspendedPeople => 'Orang digantung';
+  @override
+  String get nobodySuspended => 'Tiada sesiapa yang digantung.';
   // (end)
 
   // Links, the map and versions that do not fit.
+  @override
+  String get copyLink => 'Salin pautan';
+  @override
+  String get linkCopied => 'Pautan sudah disalin';
+  @override
+  String nothingHereThatIs(Iterable<ReportStatus> statuses) =>
+      'Tiada laporan di sini dengan status ${statuses.map((one) => '“${status(one)}”').join(' atau ')}.';
+  @override
+  String get loadNewVersion => 'Muatkan versi baharu';
   // (end)
 }

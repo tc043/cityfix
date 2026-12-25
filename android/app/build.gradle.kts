@@ -14,7 +14,7 @@ val key = Properties().apply { if (keyFile.exists()) keyFile.inputStream().use {
 val debugKey = System.getenv("CITYFIX_DEBUG_KEY") == "1"
 
 android {
-    namespace = "my.edu.tarc.cityfix"
+    namespace = "io.github.tc043.cityfix"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -24,8 +24,8 @@ android {
     }
 
     defaultConfig {
-        // Never change it: to a phone, another ID is another app.
-        applicationId = "my.edu.tarc.cityfix"
+        // Never change it: to a phone, another ID is another app. docs/decisions.md, D-17.
+        applicationId = "io.github.tc043.cityfix"
         minSdk = flutter.minSdkVersion
         // From 37 on, the app has to ask before it reaches a server in the local network.
         // docs/decisions.md, D-14.
@@ -52,8 +52,8 @@ android {
         release {
             signingConfig =
                 when {
-                    keyFile.exists() -> signingConfigs.getByName("release")
                     debugKey -> signingConfigs.getByName("debug")
+                    keyFile.exists() -> signingConfigs.getByName("release")
                     else -> null
                 }
         }

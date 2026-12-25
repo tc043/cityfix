@@ -247,6 +247,7 @@ void main() {
     requests.clear();
     await app.tap('Change status');
     await app.tap(find.widgetWithText(MenuItemButton, 'Resolved'));
+    await app.tap('Save');
     expect(requests.keys.skip(1), unorderedEquals(['GET /api/stats', 'GET /api/pins']));
     await tester.pageBack();
     await app.settle();

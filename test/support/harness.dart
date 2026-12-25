@@ -50,6 +50,9 @@ class FakeDevice implements Device {
   @override
   bool hasSettings = true;
 
+  @override
+  VoidCallback? loadNewVersion;
+
   /// What [locate] waits for, if the phone takes its time.
   Future<void>? finding;
 

@@ -10,6 +10,7 @@ import '../widgets/avatar.dart';
 import '../widgets/messages.dart';
 import '../widgets/refresh_button.dart';
 import '../widgets/report_list.dart';
+import '../widgets/staff_lines.dart';
 import 'blocked_screen.dart';
 import 'delete_account_screen.dart';
 import 'edit_profile_screen.dart';
@@ -100,6 +101,7 @@ class _Header extends StatelessWidget {
               subtitle: Text(context.texts.newNotices(unread)),
               onTap: () => _open(context, const NoticesScreen()),
             ),
+            const StaffLines(),
             const _Appearance(),
             const _Language(),
             if (!account.role.isStaff)
@@ -111,7 +113,7 @@ class _Header extends StatelessWidget {
             ListTile(
               leading: const Icon(Icons.policy_outlined),
               title: Text(context.texts.rules),
-              onTap: () => _open(context, const RulesScreen()),
+              onTap: () => Navigator.pushNamed(context, RulesScreen.address),
             ),
             ListTile(
               leading: const Icon(Icons.logout),

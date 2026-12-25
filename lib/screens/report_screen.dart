@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:cityfix_shared/cityfix_shared.dart';
-import 'package:intl/intl.dart';
+import 'package:flutter/services.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -10,15 +10,19 @@ import '../data/pager.dart';
 import '../data/report_events.dart';
 import '../data/session.dart';
 import '../texts/texts.dart';
+import '../widgets/ask_why.dart';
 import '../widgets/avatar.dart';
 import '../widgets/comments.dart';
+import '../widgets/forms.dart';
 import '../widgets/messages.dart';
 import '../widgets/more_menu.dart';
+import '../widgets/person_link.dart';
 import '../widgets/place.dart';
 import '../widgets/problem.dart';
 import '../widgets/refresh_button.dart';
 import '../widgets/report_photo.dart';
 import '../widgets/status_chip.dart';
+import '../widgets/status_history.dart';
 import '../widgets/vote_button.dart';
 
 /// One report with its map, status, votes and comments.
@@ -32,6 +36,15 @@ class ReportScreen extends StatefulWidget {
 
   /// Whether to scroll to the comments at first.
   final bool atComments;
+
+  static String _addressOf(String id) => '/report/$id';
+
+  /// Leads to the page of a report. Its name is the address that a browser shows.
+  static Route<void> route(String id, {Report? report, bool atComments = false}) =>
+      MaterialPageRoute(
+        settings: RouteSettings(name: _addressOf(id)),
+        builder: (_) => ReportScreen(id: id, report: report, atComments: atComments),
+      );
 
   @override
   State<ReportScreen> createState() => _ReportScreenState();
@@ -103,10 +116,11 @@ class _ReportScreenState extends State<ReportScreen> {
       _error = failure;
     });
     // The lists may still show it as it was.
-    if (report != null && '${report.toJson()}' != '${before?.toJson()}') {
-      _events.changed(report, before);
-    }
+    if (report != null && _inLists(report) != _inLists(before)) _events.changed(report, before);
   }
+
+  /// What the lists show of a report. They never have its [Report.changes].
+  static String _inLists(Report? report) => '${report?.toJson()?..remove('changes')}';
 
   static bool _isGone(Object? error) => error is ApiException && error.statusCode == 404;
 
@@ -116,14 +130,7 @@ class _ReportScreenState extends State<ReportScreen> {
     if (_session.account == null) return;
     _gone = true;
     showMessage(context, message);
-    final route = ModalRoute.of(context)!;
-    // Not if the user has gone back already and the page only slides away. The photo, the map or a
-    // question may be open above it.
-    if (route.isActive) {
-      Navigator.of(context)
-        ..popUntil((above) => above == route)
-        ..pop();
-    }
+    closePage(context);
     _events.changed();
   }
 
@@ -143,29 +150,65 @@ class _ReportScreenState extends State<ReportScreen> {
   }
 
   Future<void> _setStatus(ReportStatus status) => _change(() async {
-    final before = _report;
-    final report = await _client.setStatus(widget.id, status);
-    // If it may have changed meanwhile, the answer can be older than that.
-    _events.changed(mounted && identical(_report, before) ? report : null, before);
+    final isRejected = status == ReportStatus.rejected;
+    await askWhy(
+      context,
+      title: context.texts.changeStatus,
+      about: [
+        StatusChip(status),
+        Text(isRejected ? context.texts.everyoneReadsReason : context.texts.everyoneReadsNote),
+      ],
+      action: context.texts.save,
+      needed: isRejected,
+      send: (note, {required option}) async {
+        final before = _report;
+        final report = await _client.setStatus(widget.id, status, note: note);
+        // If it may have changed meanwhile, the answer can be older than that.
+        _events.changed(mounted && identical(_report, before) ? report : null, before);
+      },
+    );
   });
 
-  Future<void> _delete() async {
-    final sure = await confirm(
+  /// The app for browsers is on the same server.
+  Future<void> _copyLink() async {
+    final link = '${_session.server.resolve('/#${ReportScreen._addressOf(widget.id)}')}';
+    try {
+      await Clipboard.setData(ClipboardData(text: link));
+      if (mounted) showMessage(context, context.texts.linkCopied);
+    } on Exception {
+      // A browser only lets pages do this that came with https.
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+          scrollable: true,
+          title: Text(context.texts.copyLink),
+          // In browsers, a screen reader finds the text only in the label.
+          content: Semantics(label: link, child: SelectableText(link)),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context), child: Text(context.texts.close)),
+          ],
+        ),
+      );
+    }
+  }
+
+  Future<void> _delete(Report report) => _change(() async {
+    final client = _client;
+    final done = await askToDelete(
       context,
       title: context.texts.askDeleteReport,
       text: context.texts.deletesCommentsToo,
-      action: context.texts.delete,
+      mine: report.mine,
+      delete: (reason) => client.removeReport(widget.id, reason: reason),
     );
-    if (!sure || !mounted) return;
-    await _change(() async {
-      await _client.removeReport(widget.id);
-      if (mounted) {
-        _leave(context.texts.reportDeleted);
-      } else {
-        _events.changed();
-      }
-    });
-  }
+    if (!done) return;
+    if (mounted) {
+      _leave(context.texts.reportDeleted);
+    } else {
+      _events.changed();
+    }
+  });
 
   /// Then a report of theirs closes, and any other one loads again without their comments.
   Future<void> _block(Person person) async {
@@ -194,10 +237,16 @@ class _ReportScreenState extends State<ReportScreen> {
         title: Text(context.texts.report),
         actions: [
           RefreshButton(onPressed: _loading ? null : _loadAll),
+          if (report != null)
+            IconButton(
+              tooltip: context.texts.copyLink,
+              onPressed: _copyLink,
+              icon: const Icon(Icons.link),
+            ),
           if (report != null && (report.mine || isStaff))
             IconButton(
               tooltip: context.texts.deleteReport,
-              onPressed: _busy ? null : _delete,
+              onPressed: _busy ? null : () => _delete(report),
               icon: const Icon(Icons.delete_outline),
             ),
           if (report != null && !report.mine) MoreMenu(report, onBlock: _busy ? null : _block),
@@ -221,6 +270,7 @@ class _ReportScreenState extends State<ReportScreen> {
   Widget _buildDetails(Report report, {required bool isStaff}) {
     final theme = Theme.of(context);
     final gray = TextStyle(color: theme.colorScheme.onSurfaceVariant);
+    final changes = report.changes ?? const [];
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
       child: Column(
@@ -235,26 +285,31 @@ class _ReportScreenState extends State<ReportScreen> {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               StatusChip(report.status),
-              if (report.resolvedAt case final time?)
-                Text(context.texts.resolvedOn(_fullTime(time)), style: gray),
+              // A list knows only this, and there was no history in the first version.
+              if (report.resolvedAt case final time? when changes.isEmpty)
+                Text(context.texts.resolvedOn(fullTime(context.texts, time)), style: gray),
               if (isStaff) _StatusMenu(report.status, onChosen: _busy ? null : _setStatus),
             ],
           ),
+          if (changes.isNotEmpty) StatusHistory(changes),
           Text(report.description, style: theme.textTheme.bodyLarge),
-          Row(
-            spacing: 12,
-            children: [
-              Avatar(report.author),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(report.author.name, style: theme.textTheme.titleSmall),
-                    Text(_fullTime(report.createdAt), style: gray),
-                  ],
+          PersonLink(
+            report.author,
+            child: Row(
+              spacing: 12,
+              children: [
+                Avatar(report.author),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(report.author.name, style: theme.textTheme.titleSmall),
+                      Text(fullTime(context.texts, report.createdAt), style: gray),
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
           PlaceLine.of(report),
           SmallMap(LatLng(report.latitude, report.longitude)),
@@ -287,9 +342,6 @@ class _ReportScreenState extends State<ReportScreen> {
       ),
     ],
   );
-
-  String _fullTime(DateTime time) =>
-      DateFormat('d MMM y, HH:mm', context.texts.language).format(time);
 }
 
 /// Lets staff choose another status.

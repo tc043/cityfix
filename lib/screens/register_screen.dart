@@ -64,8 +64,7 @@ class _RegisterScreenState extends State<RegisterScreen> with FormSender {
     }
   });
 
-  void _showRules() =>
-      Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const RulesScreen()));
+  void _showRules() => Navigator.pushNamed(context, RulesScreen.address);
 
   @override
   Widget build(BuildContext context) => Scaffold(

@@ -117,6 +117,9 @@ Without `android/key.properties`, a release build stops and says so. `CITYFIX_DE
 debug key, to try it. Flutter's template does that without a word, and then the app can never be updated with
 a real key: people have to remove it first, with all that waits in it.
 
+The release on GitHub does the same: without the key among the secrets of the repository, it has no app for
+Android, and its notes say so.
+
 It costs: one more step before the first release.
 
 ## D-13. The app is not in the phone's backup
@@ -146,7 +149,16 @@ It costs: the reports of the old project are not in the app any more.
 the server and uses it over the network, and opens the app for browsers in Chrome: the old one was a blank
 page, and no test saw it.
 
-It costs: a few minutes. The Android build is left out unless asked for, since it needs the Android SDK.
+It costs: a few minutes. The Android build and Docker are left out unless asked for, since not everyone has the
+Android SDK, or Docker and the ports 80 and 443.
+
+## D-17. The app is `io.github.tc043.cityfix`
+
+To a phone, another ID is another app, so it can't be changed once the app is published. Before that, it was: the
+old one was the domain of somebody else. This one is the address that GitHub gives the owner of this repository.
+
+It costs: whoever built the app with the old ID has two of them now, and logs in again in the new one. Who
+publishes a changed copy needs an ID of their own: `git grep io.github.tc043.cityfix` finds all places.
 
 ## D-20. Fake votes are made harder, not impossible
 
@@ -198,6 +210,20 @@ The app follows the phone until the user chooses, and is in English on a phone i
 
 It costs: whoever translates has to edit Dart. A browser also loads what Flutter itself says in all of its
 languages, not only in ours: 83 kB, compressed.
+
+## D-24. In browsers, reports and tabs have an address
+
+One can send others the link to a report, `https://SERVER/#/report/ID`, reload the page, and go back with the
+browser. The server never sees what is behind the `#`, so it needs to know nothing about the pages. Flutter's
+own `Navigator` does it, with the addresses in `lib/screens/addresses.dart`.
+
+- **Not a package such as `go_router`:** it makes the pages from the address. Here, pages without an address
+  have to stay as they are too: a form that is not sent, and what is below the login after a session ended.
+- **Not on phones:** there, a link opens the browser. For the app to open it (App Links on Android, Universal
+  Links on iPhones), a website has to name the app. That takes a domain that somebody owns, and there is none.
+
+It costs: a link needs a server that also hands out the app for browsers. Flutter keeps all pages in one entry
+of the browser's history, so after Back there is usually no Forward.
 
 ## D-25. The rules and the privacy text are in the app
 

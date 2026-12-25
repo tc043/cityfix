@@ -50,26 +50,42 @@ mixin FormSender<T extends StatefulWidget> on State<T> {
   bool _check() {
     final wrong = form.currentState!.validateGranularly();
     if (wrong.isEmpty) return true;
-    // On a small screen, it may be far above the button.
-    Scrollable.ensureVisible(
-      wrong.first.context,
-      duration: const Duration(milliseconds: 200),
-      alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart,
-    );
+    // On a small screen, it may be far above the button or, in a dialog, below it.
+    scrollTo(() => wrong.first.mounted ? wrong.first.context : null);
     return false;
   }
 
-  /// Closes this page and any question above it, but not the login that may be there. Does nothing
-  /// if the user has left the page already.
   void close([Object? result]) {
-    if (!mounted) return;
-    final route = ModalRoute.of(context);
-    if (route == null || !route.isActive) return;
-    final navigator = Navigator.of(context)
-      ..popUntil((above) => above == route || above is PageRoute);
-    route.isCurrent ? navigator.pop(result) : navigator.removeRoute(route);
+    if (mounted) closePage(context, result);
   }
 }
+
+/// Closes this page and any question above it, but no other page that may be there, such as the
+/// login. Does nothing if the user has left the page already.
+void closePage(BuildContext context, [Object? result]) {
+  final route = ModalRoute.of(context);
+  if (route == null || !route.isActive) return;
+  final navigator = Navigator.of(context)
+    ..popUntil((above) => above == route || above is PageRoute);
+  route.isCurrent ? navigator.pop(result) : navigator.removeRoute(route);
+}
+
+/// Brings [what] into view if it is not. It may be larger in the next frame, or only be there then.
+void scrollTo(BuildContext? Function() what) => WidgetsBinding.instance.addPostFrameCallback((_) {
+  final place = what();
+  if (place == null) return;
+  // Only one of them does something, unless there is no room for all of it.
+  for (final policy in const [
+    ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+    ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+  ]) {
+    Scrollable.ensureVisible(
+      place,
+      duration: const Duration(milliseconds: 200),
+      alignmentPolicy: policy,
+    );
+  }
+});
 
 /// The fields of a form below each other. They scroll, and are not wider than looks good.
 class FormBody extends StatelessWidget {

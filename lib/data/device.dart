@@ -7,6 +7,7 @@ import 'package:latlong2/latlong.dart';
 
 import '../texts/texts.dart';
 import 'photo.dart';
+import 'reload.dart' if (dart.library.js_interop) 'reload_in_browser.dart' as platform;
 
 /// Why the app does not know where the user is.
 enum NoPlace {
@@ -93,6 +94,10 @@ class Device {
       // The message has said it as well.
     }
   }
+
+  /// Gets the newest version of the app, or null if a page of the app can't do that. In a browser, it
+  /// is enough to load the page again.
+  VoidCallback? get loadNewVersion => platform.reload;
 
   LatLng _latLng(Position position) => LatLng(position.latitude, position.longitude);
 
