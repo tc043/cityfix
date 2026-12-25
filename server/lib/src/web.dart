@@ -26,10 +26,8 @@ Handler webHandler(String folder) {
     );
     // Who asks for a part means one of the file as it is.
     if (found.statusCode != 200 || !_takesGzip(request)) return plain;
-    // The file is there, or this would be a 404.
-    final asked = [folder, ...request.url.pathSegments].join('/');
-    final path = FileSystemEntity.isDirectorySync(asked) ? '$asked/index.html' : asked;
-    if (!_packable.hasMatch(path)) return plain;
+    final path = _fileOf([folder, ...request.url.pathSegments].join('/'));
+    if (path == null || !_packable.hasMatch(path)) return plain;
 
     // The tag says how large the file is and when it was changed.
     final tag = found.headers['etag'];
@@ -52,6 +50,17 @@ Handler webHandler(String folder) {
       body: request.method == 'HEAD' ? null : bytes,
     );
   };
+}
+
+/// The one path of a file, however somebody asks for it. Or `a//b.js` and `a///b.js` would each be
+/// packed and kept, until there is no memory left. Null if it was taken away right now.
+String? _fileOf(String asked) {
+  try {
+    final file = FileSystemEntity.isDirectorySync(asked) ? '$asked/index.html' : asked;
+    return File(file).resolveSymbolicLinksSync();
+  } on FileSystemException {
+    return null;
+  }
 }
 
 /// Packs a long answer of the API, such as the pins of a map: that takes 3 ms and saves two thirds.

@@ -349,6 +349,24 @@ void main() {
         expect((await server.ask('GET', '/main.dart.js', headers: gzips)).statusCode, 404);
       });
 
+      test('once, however somebody writes its address', () async {
+        final inside = File('${folder.path}/web/sub/a.js');
+        Future<String> get(String path, String text) async {
+          inside
+            ..createSync(recursive: true)
+            ..writeAsStringSync(text)
+            ..setLastModifiedSync(DateTime(2026, 5, 20));
+          return utf8.decode(
+            gzip.decode((await server.ask('GET', path, headers: gzips)).bodyBytes),
+          );
+        }
+
+        expect(await get('/sub/a.js', 'version 1'), 'version 1');
+        // This can only come from the memory, so there is no second copy in it.
+        expect(await get('/sub//a.js', 'version 2'), 'version 1');
+        expect(await get('/sub/%61.js', 'version 2'), 'version 1');
+      });
+
       test('and is asked for again with little', () async {
         final first = await server.ask('GET', '/main.dart.js', headers: gzips);
         for (final since in [
