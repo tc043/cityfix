@@ -27,7 +27,7 @@ status: draft
 | [`integration_test/`](../../../integration_test/) | The whole app on a real device, with a real server |
 | [`tool/`](../../../tool/) | The checks, and what makes the icons and the files to download |
 | [`docs/`](../../../docs/) | [The API](../../api.md), [the decisions](../../decisions.md) and this wiki |
-| [`assets/images/`](../../../assets/images/) | The logo, in the app and for the icons |
+| [`assets/images/`](../../../assets/images/) | The logo: `logo.png` for the icons, and its middle, `logo.webp`, in the app |
 | `android/`, `ios/`, `macos/`, `web/`, `windows/`, `linux/` | What Flutter makes for each platform, with our names, texts, permissions and icons. The key for Android is in `android/key.properties`, not in git |
 | [`.github/workflows/check.yml`](../../../.github/workflows/check.yml) | Runs the checks on GitHub |
 | [`.github/workflows/builds.yml`](../../../.github/workflows/builds.yml) | Builds the app for every system, and tries it on an Android phone and with Docker |
@@ -37,7 +37,7 @@ status: draft
 
 | File | What it is |
 | --- | --- |
-| [`lib/main.dart`](../../../lib/main.dart) | Starts the app. Nothing here waits for the network |
+| [`lib/main.dart`](../../../lib/main.dart) | Starts the app, in browsers for screen readers too. Nothing here waits for the network |
 | [`lib/app.dart`](../../../lib/app.dart) | Hands out what is in `lib/data`, and opens the login, the home page, and what the address in a browser says |
 | [`lib/theme.dart`](../../../lib/theme.dart) | The colors, light and dark, also those of the statuses |
 | [`lib/texts/texts.dart`](../../../lib/texts/texts.dart) | All that the app says, and in which language |
@@ -133,6 +133,7 @@ What the pages are made of, in `lib/widgets`:
 | [`server/lib/testing.dart`](../../../server/lib/testing.dart) | The real server in memory, for the tests of the app and the server |
 | [`server/lib/src/api.dart`](../../../server/lib/src/api.dart) | Answers each request: who asks, what is in it, and who may do that |
 | [`server/lib/src/serve.dart`](../../../server/lib/src/serve.dart) | Listens to the network, and drops who only connects |
+| [`server/lib/src/web.dart`](../../../server/lib/src/web.dart) | Hands out the app for browsers, packed |
 | [`server/lib/src/accounts.dart`](../../../server/lib/src/accounts.dart) | The users, their passwords, and who is logged in |
 | [`server/lib/src/reports.dart`](../../../server/lib/src/reports.dart) | Reports, votes, comments, notices and numbers |
 | [`server/lib/src/moderation.dart`](../../../server/lib/src/moderation.dart) | Flags, blocks and suspended people |

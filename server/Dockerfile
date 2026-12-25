@@ -7,7 +7,7 @@ RUN /get_flutter.sh /flutter
 ENV PATH=/flutter/bin:$PATH
 WORKDIR /src
 COPY . .
-RUN flutter pub get --enforce-lockfile && flutter build web --no-pub --no-web-resources-cdn
+RUN flutter pub get --enforce-lockfile && flutter build web --wasm --no-pub --no-web-resources-cdn
 WORKDIR /src/server
 # This brings SQLite along, as a library beside the program.
 RUN dart pub get --enforce-lockfile && dart build cli --output /out

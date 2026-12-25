@@ -40,7 +40,7 @@ const _parts = [
   Part('web', 'the app for browsers builds, and has all it needs with it', _web, cores: 2),
   Part(
     'browser',
-    'that app starts in Chrome, from the real server, and links work',
+    'that app starts in Chrome, from the real server, a screen reader can log in, and links work',
     _browser,
     after: {'web'},
   ),
@@ -425,10 +425,13 @@ Future<String> _real() async {
 String get _webFolder => '${_work.path}/web';
 
 Future<String> _web() async {
-  const options = ['--no-pub', '--no-web-resources-cdn', '--output'];
+  const options = ['--wasm', '--no-pub', '--no-web-resources-cdn', '--output'];
   await _run(_flutter, ['build', 'web', ...options, _webFolder]);
-  // Without this one, the browser would ask Google for it.
-  for (final file in ['index.html', 'main.dart.js', 'canvaskit/canvaskit.wasm']) {
+  // Chrome gets the first two, other browsers the others: docs/decisions.md, D-10. If one of
+  // Flutter's own files were missing, the browser would ask Google for it.
+  const wasm = ['main.dart.wasm', 'canvaskit/skwasm.wasm'];
+  const javaScript = ['main.dart.js', 'canvaskit/canvaskit.wasm'];
+  for (final file in ['index.html', ...wasm, ...javaScript]) {
     if (!File('$_webFolder/$file').existsSync()) throw Failed('There is no $file.');
   }
   final files = Directory(_webFolder).listSync(recursive: true).whereType<File>();
@@ -440,29 +443,71 @@ Future<String> _browser() async {
   final chrome = _chrome();
   if (chrome == null) throw const Skipped('there is no Chrome. CHROME_EXECUTABLE can name it');
   if (!File('$_webFolder/index.html').existsSync()) await _web();
+  // What a browser other than Chrome gets.
+  const noWasm = '<script>WebAssembly.validate = () => false;</script>';
+  final start = File('$_webFolder/index.html').readAsStringSync();
+  File('$_webFolder/js.html').writeAsStringSync(start.replaceFirst('<body>', '<body>$noWasm'));
+  // What one sees with a slow network, here in Malay.
+  final noApp = start.replaceFirst('<script src="flutter_bootstrap.js" async></script>', '');
+  File('$_webFolder/slow.html').writeAsStringSync(noApp);
   final server = await _Server.start('browser.db', ['--web', _webFolder]);
   try {
-    final picture = File('${_work.path}/browser.png');
-    final page = await _run(chrome, [
-      ...['--headless', '--no-sandbox', '--no-first-run', '--window-size=390,844'],
-      ...['--user-data-dir=${_work.path}/chrome', '--enable-logging=stderr'],
-      // A graphics card that is only a program, for computers without one.
-      ...['--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
-      // The app has to do without the rest of the internet.
-      ...['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost', '--no-proxy-server'],
-      ...['--virtual-time-budget=20000', '--screenshot=${picture.path}', '--dump-dom'],
-      '${server.address}',
-    ], limit: const Duration(minutes: 3));
-    final errors = RegExp(r'"(Uncaught[^\n]*)').allMatches(page).map((found) => found[1]);
-    if (errors.isNotEmpty) throw Failed(errors.join('\n'));
-    if (!page.contains('<flutter-view')) throw Failed('It did not start.\n${_useful(page)}');
-    final colors = _colorsIn(picture.readAsBytesSync());
-    if (colors < 20) throw Failed('The page is blank: it has only $colors colors.');
+    final (waiting, colors) = await _open(chrome, server.address.resolve('slow.html'), 'ms');
+    if (!RegExp('<html[^>]* lang="ms"').hasMatch(waiting) || !waiting.contains('id="loading"')) {
+      throw const Failed('It does not say in Malay that it is loading.');
+    }
+    if (colors < 5) throw Failed('It is blank until it is there, with only $colors colors.');
+    await _loginPage(chrome, server.address, 'skwasm');
+    await _loginPage(chrome, server.address.resolve('js.html'), 'canvaskit');
     await _addresses(chrome, server.address);
-    return 'its first page is there, without the rest of the internet, and so is the page of a link';
+    return 'its login is there for a screen reader too, without the rest of the internet, and so is '
+        'the page of a link';
   } finally {
     await server.stop();
   }
+}
+
+/// Opens [address] in Chrome, presses nothing, and gives what is there then, and how many colors one
+/// sees.
+Future<(String, int)> _open(String chrome, Uri address, String language) async {
+  final picture = File('${_work.path}/browser.png');
+  final page = await _run(chrome, [
+    ...['--headless', '--no-sandbox', '--no-first-run', '--window-size=390,844'],
+    ...['--user-data-dir=${_work.path}/chrome', '--enable-logging=stderr'],
+    // A graphics card that is only a program, for computers without one.
+    ...['--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+    // The app has to do without the rest of the internet.
+    ...['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost', '--no-proxy-server'],
+    ...['--virtual-time-budget=20000', '--screenshot=${picture.path}', '--dump-dom'],
+    ...['--accept-lang=$language', '$address'],
+  ], limit: const Duration(minutes: 3));
+  return (page, _colorsIn(picture.readAsBytesSync()));
+}
+
+/// Looks at the login of the app at [address]. [renderer] tells which of the two apps it has to be:
+/// the one in WebAssembly has "skwasm".
+Future<void> _loginPage(String chrome, Uri address, String renderer) async {
+  var (page, colors) = await _open(chrome, address, 'en');
+  // Chrome's clock runs ahead here, so on a busy computer it is sometimes done just before the
+  // first frame is.
+  for (var left = 3; page.contains('id="loading"') && left > 0; left--) {
+    (page, colors) = await _open(chrome, address, 'en');
+  }
+  final errors = RegExp(r'"(Uncaught[^\n]*)').allMatches(page).map((found) => found[1]);
+  if (errors.isNotEmpty) throw Failed(errors.join('\n'));
+  if (!page.contains('<flutter-view')) throw Failed('It did not start.\n${_useful(page)}');
+  if (!page.contains('flt-renderer="$renderer"')) throw Failed('$address is not with $renderer.');
+  if (page.contains('id="loading"')) throw const Failed('"Loading" is still over the app.');
+  // A screen reader reads these, and not the picture that the app draws.
+  final elements = {
+    'the field for the email': RegExp('<input[^>]* aria-label="Email"'),
+    'the field for the password': RegExp('<input[^>]* aria-label="Password"'),
+    'the button': RegExp('<[^>]* role="button"[^>]*>Log in<'),
+  };
+  for (final MapEntry(key: what, value: element) in elements.entries) {
+    if (!element.hasMatch(page)) throw Failed('A screen reader does not find $what of the login.');
+  }
+  if (colors < 20) throw Failed('The page is blank: it has only $colors colors.');
 }
 
 String? _chrome() {
@@ -480,9 +525,7 @@ String? _chrome() {
 Future<void> _addresses(String chrome, Uri server) async {
   await _run(_dart, ['tool/try_server.dart', '$server', 'before']);
   const report = '#/report/report-of-the-check';
-  // Before the click, Flutter tells a screen reader nothing.
   String at(String address, String words) =>
-      'document.querySelector("flt-semantics-placeholder")?.click(); '
       '!window.isOld && location.hash == "$address" && document.body.innerHTML.includes("$words")';
 
   final page = await _Page.open(chrome);

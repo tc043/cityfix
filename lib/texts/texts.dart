@@ -8,7 +8,8 @@ import 'malay.dart';
 /// written anywhere else in `lib/`.
 ///
 /// Another language is one more class like [EnglishAppTexts], here and in `shared/lib/src/texts/`,
-/// and a line in [_all]. The analyzer then names every text that it lacks.
+/// and a line in [_all]. The analyzer then names every text that it lacks. Only `web/index.html` has
+/// words of its own, for while the app loads.
 abstract interface class AppTexts implements Texts {
   static const _all = [EnglishAppTexts(), MalayAppTexts()];
 

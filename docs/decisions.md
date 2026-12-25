@@ -97,10 +97,14 @@ One address does for both, so the server need not let pages of other sites in (C
 `--no-web-resources-cdn`, so that Flutter's own files and its font come from the server too, and not from
 Google.
 
-It costs: `flutter run -d chrome` can't talk to a server, because it comes from another address: build the app
-and open it from the server. In a browser, a report can't wait for a network: the form says so and stays
-open. For letters that Roboto lacks, such as Chinese ones or emoji, Flutter still asks `fonts.gstatic.com` for
-a font.
+`--wasm` makes two apps: one in WebAssembly for Chrome and the browsers built like it, and one in JavaScript
+for the others. Measured with this app, the first loads in 16 s instead of 18 at 1.6 Mbit/s, and needs about
+a third less work for each frame of a long list. `browser` in `tool/check.dart` starts both.
+
+It costs: the build takes some seconds more, and there are two apps to try. `flutter run -d chrome` can't talk
+to a server, because it comes from another address: build the app and open it from the server. In a browser, a
+report can't wait for a network: the form says so and stays open. For letters that Roboto lacks, such as
+Chinese ones or emoji, Flutter still asks `fonts.gstatic.com` for a font.
 
 ## D-11. Maps from OpenStreetMap
 
@@ -159,6 +163,29 @@ old one was the domain of somebody else. This one is the address that GitHub giv
 
 It costs: whoever built the app with the old ID has two of them now, and logs in again in the new one. Who
 publishes a changed copy needs an ID of their own: `git grep io.github.tc043.cityfix` finds all places.
+
+## D-18. The server packs the app for browsers
+
+The first visit loads some MB, and packed with gzip it is a third of that. `server/lib/src/web.dart` packs
+each file once, when somebody first asks for it, and keeps it until the file changes. It also packs long
+answers of the API: the pins of a full map are 41 KB instead of 113.
+
+- **Not only in the proxy in front:** a server in an office has none, and not every proxy packs without being
+  told to. Those that do, such as Caddy with `encode`, leave alone what is packed already.
+- **Not as files beside the app:** the build would need one more step, and an old file could stay beside a new
+  one.
+
+It costs: some MB of memory, and a quarter of a second for the first visitor after a start. Brotli would
+make it a quarter smaller still, but Dart has none.
+
+## D-19. Browsers get the app for screen readers from the start
+
+Flutter draws the app as a picture, and only describes it to a screen reader once somebody has pressed a
+hidden button, "Enable accessibility". Those who need it hardly know that. So `lib/main.dart` switches it on
+in every browser: a page can't ask whether there is a screen reader.
+
+It costs: a third to two thirds more work for each frame of a list of 200 reports. That was still less in
+WebAssembly than without all this in JavaScript. Clicking into a text, `Tab` and `Enter` work as before.
 
 ## D-20. Fake votes are made harder, not impossible
 

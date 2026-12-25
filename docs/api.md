@@ -25,6 +25,7 @@ JSON over HTTP. `shared/lib/src/client.dart` asks, `server/lib/src/api.dart` ans
 - Times are ISO 8601 in UTC. Photos are sent as base64 and come back as a path, such as `/photos/ID`.
 - A list gives `next` if there is more. Send it as `after` to get the next page.
 - Whoever changes something gets the whole new state of it back.
+- An answer of 4 KB or more is packed with gzip for whoever sends `Accept-Encoding: gzip`, as browsers and Dart do.
 - An answer is always a JSON object, `{}` if there is nothing to say. Anything else is not from CityFix, and
   the client treats it like no network.
 

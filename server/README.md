@@ -32,7 +32,7 @@ It makes the file if there is none. Below, `cityfix_server` is this program.
 | `--data FILE`, before the command, or `CITYFIX_DATA` | The SQLite file. `cityfix.db` in this folder by default |
 | `serve --port 8080`, or `PORT` | The port |
 | `serve --host 127.0.0.1` | Answers only this computer. All networks by default |
-| `serve --web FOLDER` | Also hands out the app for browsers: `build/web`, from `flutter build web`. Without it, the link to a report leads nowhere |
+| `serve --web FOLDER` | Also hands out the app for browsers: `build/web`, once it is [built](../README.md#try-it). Without it, the link to a report leads nowhere |
 | `serve --backups FOLDER` | Makes a backup in this folder each day. [See below](#look-after-it) |
 | `serve --behind-proxy` | Believes the proxy in front who asks. See below |
 | `serve --area 2.9,101.5,3.3,101.9`, or `CITYFIX_AREA` | Takes only reports in this area: its south, west, north and east side in degrees. The map starts there. The whole world by default |

@@ -6,7 +6,6 @@ import 'dart:typed_data';
 import 'package:cityfix_shared/cityfix_shared.dart';
 import 'package:shelf/shelf.dart';
 import 'package:shelf_router/shelf_router.dart';
-import 'package:shelf_static/shelf_static.dart';
 import 'package:sqlite3/sqlite3.dart';
 
 import 'accounts.dart';
@@ -15,6 +14,7 @@ import 'errors.dart';
 import 'limiter.dart';
 import 'moderation.dart';
 import 'reports.dart';
+import 'web.dart';
 
 /// The oldest `apiVersion` of an app that can still use this server. An app that doesn't say has 0.
 const oldestApi = 0;
@@ -66,13 +66,13 @@ Handler cityFixHandler(
     contact: contact,
     oldest: oldest,
   );
-  final page = web == null ? null : createStaticHandler(web, defaultDocument: 'index.html');
+  final page = web == null ? null : webHandler(web);
   Future<Response> answer(Request request) async {
-    if (request.url.pathSegments.firstOrNull case 'api' || 'photos') return api.answer(request);
+    if (request.url.pathSegments.firstOrNull case 'api' || 'photos') {
+      return packAnswer(request, await api.answer(request));
+    }
     if (page == null) return Response.notFound('CityFix is running. The app talks to it.');
-    // A new version of the app has the same file names, so a browser has to ask each time
-    // whether the file that it has is still the right one.
-    return (await page(request)).change(headers: const {'cache-control': 'no-cache'});
+    return page(request);
   }
 
   return (request) async => (await answer(request)).change(headers: _security);

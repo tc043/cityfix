@@ -32,7 +32,7 @@ if [the release was made with a key](#make-a-release). Each release says how to 
 You need [Flutter](https://docs.flutter.dev/get-started/install) 3.50 or later. From this folder:
 
 ```bash
-flutter build web --no-web-resources-cdn
+flutter build web --wasm --no-web-resources-cdn
 cd server
 dart run cityfix_server --data sample.db sample
 dart run cityfix_server --data sample.db serve --web ../build/web

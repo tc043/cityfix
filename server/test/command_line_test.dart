@@ -236,9 +236,14 @@ void main() {
     }
     expect(backups.listSync(), hasLength(1));
     expect(FileStat.statSync(today).modeString(), 'rw-------');
-    final copy = openDatabase(today);
-    expect(copy.first('SELECT count(*) AS n FROM reports')!['n'], 61);
-    copy.close();
+    Object? reportsIn(String file) {
+      final db = openDatabase(file);
+      final number = db.first('SELECT count(*) AS n FROM reports')!['n'];
+      db.close();
+      return number;
+    }
+
+    expect(reportsIn(today), allOf(isPositive, reportsIn(data)));
     await join(server, 'ann');
 
     final (_, other) = await serve(options: ['--backups', '${folder.path}/no']);

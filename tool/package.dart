@@ -126,7 +126,15 @@ Future<void> _server() async {
   await _run('dart', ['build', 'cli', '--output', made.path], folder: 'server');
   Directory('${made.path}/bundle').renameSync(folder.path);
   await _flutter([
-    ...['build', 'web', '--no-pub', '--no-web-resources-cdn', '--output', '${folder.path}/web'],
+    ...[
+      'build',
+      'web',
+      '--wasm',
+      '--no-pub',
+      '--no-web-resources-cdn',
+      '--output',
+      '${folder.path}/web',
+    ],
   ]);
   _mustHave(folder, ['bin/cityfix_server', 'lib/libsqlite3.so', 'web/index.html']);
   await _tar(folder, _files['server']!);
