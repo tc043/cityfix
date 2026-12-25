@@ -11,6 +11,7 @@ import 'package:cityfix/screens/report_form_screen.dart';
 import 'package:cityfix/screens/report_screen.dart';
 import 'package:cityfix/screens/rules_screen.dart';
 import 'package:cityfix/screens/suspended_screen.dart';
+import 'package:cityfix/texts/malay.dart';
 import 'package:cityfix/widgets/place.dart';
 import 'package:cityfix/widgets/problem.dart';
 import 'package:cityfix/widgets/trend_chart.dart';
@@ -66,6 +67,21 @@ void main() {
       ]);
       expect(texts.where(_forPeople.hasMatch), hasLength(7));
     });
+  });
+
+  test('in Malay, accounts are suspended and not people: that would be to hang them', () {
+    const texts = MalayAppTexts();
+    final all = [
+      ...[texts.suspend, texts.suspendQuestion('Farid'), texts.suspendedBecause('Iklan')],
+      ...[texts.suspendedPeople, texts.nobodySuspended, texts.cantSuspendStaff],
+      texts.suspended('Iklan', null),
+      for (final (title: _, :text) in texts.rulesText)
+        for (final part in text) ...part.split('. ').where((one) => one.contains('gantung')),
+    ];
+    expect(all, hasLength(9));
+    for (final text in all) {
+      expect(text.toLowerCase(), contains('akaun'));
+    }
   });
 
   group('in Malay:', () {
@@ -314,11 +330,11 @@ void main() {
       _expectMalay(app);
       await app.tap('Farid');
       _expectMalay(app);
-      await app.tap('Gantung');
+      await app.tap('Gantung akaun');
       _expectMalay(app);
       await app.type('Sebab', 'Iklan');
-      await app.tap(find.widgetWithText(FilledButton, 'Gantung').last);
-      expect(find.text('Digantung: Iklan'), findsOneWidget);
+      await app.tap(find.widgetWithText(FilledButton, 'Gantung akaun').last);
+      expect(find.text('Akaun digantung: Iklan'), findsOneWidget);
       _expectMalay(app);
       await app.openPage(PersonScreen((await mei.me()).id));
       _expectMalay(app);

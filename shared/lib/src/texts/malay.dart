@@ -106,5 +106,5 @@ class MalayTexts extends Texts {
   @override
   String get cantBlockStaff => 'Anda tidak boleh menyekat kakitangan';
   @override
-  String get cantSuspendStaff => 'Kakitangan tidak boleh digantung';
+  String get cantSuspendStaff => 'Akaun kakitangan tidak boleh digantung';
 }

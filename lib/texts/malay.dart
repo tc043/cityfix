@@ -500,7 +500,7 @@ class MalayAppTexts extends MalayTexts implements AppTexts {
             '“$staff”.',
         'Mereka boleh memadam apa yang ditulis oleh orang lain, tetapi mesti memberikan sebab, dan '
             'penulisnya diberitahu.',
-        'Pentadbir juga boleh menggantung orang yang melanggar peraturan ini. Orang yang digantung '
+        'Pentadbir juga boleh menggantung akaun orang yang melanggar peraturan ini. Orang itu '
             'tidak boleh log masuk, diberitahu sebabnya apabila cuba log masuk, dan kehilangan '
             'undiannya. Pentadbir juga boleh memadam semua yang ditulis oleh orang itu.',
       ],
@@ -510,8 +510,8 @@ class MalayAppTexts extends MalayTexts implements AppTexts {
       text: [
         'Pada pelayan: nama, alamat e-mel dan foto anda, masa anda mendaftar dan kali terakhir '
             'anda menggunakan CityFix, laporan, komen, undian dan makluman anda, siapa yang anda '
-            'sekat, apa yang anda adukan kepada kakitangan, dan sebabnya jika anda digantung. Kata '
-            'laluan anda sendiri tidak disimpan, hanya apa yang perlu untuk menyemaknya.',
+            'sekat, apa yang anda adukan kepada kakitangan, dan sebabnya jika akaun anda digantung. '
+            'Kata laluan anda sendiri tidak disimpan, hanya apa yang perlu untuk menyemaknya.',
         'Untuk mencegah penyalahgunaan, pelayan juga mengira berapa kali satu alamat rangkaian '
             'mendaftar, mengundi atau memberikan kata laluan yang salah. Kiraan ini hanya ada dalam '
             'memori pelayan, dan bukan dalam fail.',
@@ -587,9 +587,9 @@ class MalayAppTexts extends MalayTexts implements AppTexts {
   @override
   String hasWritten(int reports, int comments) => '$reports laporan, $comments komen';
   @override
-  String get suspend => 'Gantung';
+  String get suspend => 'Gantung akaun';
   @override
-  String suspendQuestion(String name) => 'Gantung $name?';
+  String suspendQuestion(String name) => 'Gantung akaun $name?';
   @override
   String get suspendText =>
       'Orang ini akan dilog keluar daripada semua peranti dan tidak boleh log masuk lagi. '
@@ -600,11 +600,11 @@ class MalayAppTexts extends MalayTexts implements AppTexts {
   @override
   String get letBackIn => 'Benarkan masuk semula';
   @override
-  String suspendedBecause(String reason) => 'Digantung: $reason';
+  String suspendedBecause(String reason) => 'Akaun digantung: $reason';
   @override
-  String get suspendedPeople => 'Orang digantung';
+  String get suspendedPeople => 'Akaun digantung';
   @override
-  String get nobodySuspended => 'Tiada sesiapa yang digantung.';
+  String get nobodySuspended => 'Tiada akaun yang digantung.';
   // (end)
 
   // Links, the map and versions that do not fit.
