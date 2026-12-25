@@ -243,6 +243,10 @@ void main() {
         expect(find.text('Leave this page?'), findsOneWidget);
         await app.tap(find.text('Cancel').last);
         expect(app.typed, 'Not for here');
+        await app.tap('Cancel');
+        expect(find.text('Leave this page?'), findsOneWidget);
+        await app.tap(find.text('Cancel').last);
+        expect(app.typed, 'Not for here');
 
         // The app finds out by itself, and not by what the question sends.
         await app.logInAgain('Mo');
@@ -772,6 +776,7 @@ void main() {
     await app.choose(ReportStatus.rejected);
     await refuse();
     await app.tap('Cancel');
+    await app.tap('Leave');
     await app.back();
     await app.openPage(const FlaggedScreen());
     await look();

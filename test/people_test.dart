@@ -110,6 +110,11 @@ void main() {
       await app.settle();
       expect(find.text('Leave this page?'), findsOneWidget);
       await app.tap(find.text('Cancel').last);
+      // Nor by the button.
+      await app.tap('Cancel');
+      expect(find.text('Leave this page?'), findsOneWidget);
+      await app.tap(find.text('Cancel').last);
+      expect(find.text('It is a joke'), findsOneWidget);
 
       app.goOnline();
       final answer = server.late['/flag'] = Completer();

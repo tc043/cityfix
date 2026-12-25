@@ -163,7 +163,7 @@ class _WhyDialogState extends State<_WhyDialog> with FormSender {
       ),
       actions: [
         TextButton(
-          onPressed: busy ? null : () => Navigator.pop(context),
+          onPressed: busy ? null : () => Navigator.maybePop(context),
           child: Text(context.texts.cancel),
         ),
         SubmitButton(widget.action, busy: busy, onPressed: _send),
