@@ -218,6 +218,18 @@ void main() {
       await expectLater(client((_) => json({'account': 'all new'})).me(), offline);
     });
 
+    test('is one that does not know the request, but not one where a report is gone', () async {
+      http.Response gone(String message) => http.Response(jsonEncode({'error': message}), 404);
+      await expectLater(
+        client((_) => gone('There is nothing here')).about(),
+        throwsA(isA<MismatchException>().having((e) => e.appIsOlder, 'older', isFalse)),
+      );
+      await expectLater(
+        client((_) => gone('This report is no longer there')).report('id'),
+        throwsA(isA<ApiException>()),
+      );
+    });
+
     test('is said with every request, and so is the language', () async {
       final user = client((_) => from(apiVersion, account))..language = 'ms';
       await user.me();

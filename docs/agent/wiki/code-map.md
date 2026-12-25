@@ -175,7 +175,7 @@ Of the app, against the real server in memory:
 | [`test/rules_test.dart`](../../../test/rules_test.dart) | The page with the rules, from everywhere and without a network |
 | [`test/staff_test.dart`](../../../test/staff_test.dart) | What only staff can do: notes and reasons, what was reported to them, and people |
 | [`test/messages_test.dart`](../../../test/messages_test.dart) | Messages, times, problems and pictures of people |
-| [`test/newer_server_test.dart`](../../../test/newer_server_test.dart) | A server with a status that the app does not know |
+| [`test/newer_server_test.dart`](../../../test/newer_server_test.dart) | A server with a status that the app does not know, and one that does not know what the app asks |
 | [`test/theme_test.dart`](../../../test/theme_test.dart) | Whether the colors can be read and told apart |
 | [`test/texts_test.dart`](../../../test/texts_test.dart) | No text outside of `lib/texts`, every page in Malay, and the choice of the language |
 | [`test/settings_test.dart`](../../../test/settings_test.dart) | What is kept about this device, also if it is broken |

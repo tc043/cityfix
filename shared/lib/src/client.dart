@@ -5,6 +5,7 @@ import 'dart:math';
 import 'package:http/http.dart' as http;
 
 import 'models.dart';
+import 'texts/english.dart';
 import 'texts/texts.dart';
 
 /// Goes up with a change that an app or a server without it can't live with. Both say theirs with
@@ -337,6 +338,7 @@ class CityFixClient {
       if (error is TimeoutException) tookTooLong.complete();
       throw OfflineException(error);
     }
+    final other = int.tryParse(response.headers[apiHeader] ?? '');
     final ApiException refused;
     try {
       final json = jsonDecode(utf8.decode(response.bodyBytes)) as Json;
@@ -347,10 +349,15 @@ class CityFixClient {
         field: json['field'] as String?,
       );
     } on Object catch (error) {
-      final other = int.tryParse(response.headers[apiHeader] ?? '');
       // This is not how the server answers, so something else did.
       if (other == null) throw OfflineException(error);
       throw MismatchException(appIsOlder: other >= apiVersion, cause: error);
+    }
+    // The first version of the server says this, in English, about a request that came later.
+    if (other == null &&
+        refused.statusCode == 404 &&
+        refused.message == const EnglishTexts().nothingHere) {
+      throw const MismatchException(appIsOlder: false);
     }
     if (refused.isLoggedOut && sentToken != null && sentToken == token) onLoggedOut?.call();
     throw refused;
