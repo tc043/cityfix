@@ -125,8 +125,12 @@ extension on WidgetTester {
 
   Future<void> touch(Object what) async {
     await see(what);
-    await ensureVisible(_find(what).first);
-    await _rest();
+    // It can still move away: the keyboard comes, or an address arrives above it.
+    await until('one can touch: $what', () async {
+      await ensureVisible(_find(what).first);
+      await _rest();
+      return _find(what).first.hitTestable().evaluate().isNotEmpty;
+    });
     await tap(_find(what).first);
     await _rest();
   }
@@ -144,10 +148,11 @@ extension on WidgetTester {
       ? see(find.textContaining('This is where you are'))
       : touch('Put the pin in the middle');
 
-  /// Lets a page be seen for long enough to take a picture of it.
+  /// Lets a page be seen for long enough to take a picture of it, with its map and no keyboard.
   Future<void> show(String page) async {
     FocusManager.instance.primaryFocus?.unfocus();
-    await _rest();
+    await until('the keyboard is gone', () async => view.viewInsets.bottom == 0);
+    await pump(const Duration(seconds: 3));
     debugPrint('Page: $page');
     await pump(const Duration(seconds: 4));
   }
