@@ -223,6 +223,25 @@ void main() {
     expect(session.expired, isFalse);
   });
 
+  test(
+    'forgets that the account was to be deleted once the server shows that it is there',
+    () async {
+      await server.join('Ann');
+      final session = await open();
+      await login(session, 'Ann');
+      server.offline = true;
+      await expectLater(session.removeAccount('password of Ann'), throwsA(isA<OfflineException>()));
+      server.offline = false;
+      await session.refresh();
+      await pumpEventQueue();
+      // Somebody sets the server up again. What waits for it then stays, as for any other user.
+      server.db.execute('DELETE FROM users');
+      await session.refresh();
+      expect(session.expired, isTrue);
+      expect(session.removed, isNull);
+    },
+  );
+
   test('leaves the login of another tab alone', () async {
     await server.join('Ann');
     await server.join('Bob');

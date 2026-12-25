@@ -5,7 +5,7 @@ JSON over HTTP. `shared/lib/src/client.dart` asks, `server/lib/src/api.dart` ans
 
 ## Rules for all of it
 
-- Everything but `register`, `login`, `health`, `about` and the photos needs `Authorization: Bearer TOKEN`.
+- Everything but `register`, `login`, `accounts`, `health`, `about` and the photos needs `Authorization: Bearer TOKEN`.
 - An error is `{"error": WORDS, "field": NAME}`. The words are for the user, in the language that
   `Accept-Language` wants if the server has it (`shared/lib/src/texts/`). `field` is there if one field of a form
   is wrong. What no app ever sends is refused in English.
@@ -80,6 +80,7 @@ around that moment. They also start again with the server.
 | `DELETE /api/me/avatar` | | account |
 | `DELETE /api/me` | `password` | Removes the user with all that they wrote: reports, photos, comments, votes |
 | `POST /api/me/password` | `current`, `password` | Logs out the user's other devices |
+| `GET /api/accounts/ID` | | `exists`: whether there is such a user. An app asks when it got no answer to `DELETE /api/me`, and then a 401: that alone does not say that the account is gone |
 
 Nobody can change a role here: only the command line of the server does.
 

@@ -28,19 +28,8 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> with FormSend
   }
 
   Future<void> _delete() => submit(() async {
-    final session = context.read<Session>();
-    final outbox = context.read<Outbox>();
-    final messenger = ScaffoldMessenger.of(context);
-    final owner = session.owner!;
-    await session.removeAccount(_password.text);
-    // The app shows the login now, and this page is gone.
-    outbox.forget(owner);
-    messenger.showSnackBar(
-      SnackBar(
-        duration: const Duration(seconds: 8),
-        content: Text(messenger.context.texts.accountDeleted),
-      ),
-    );
+    await context.read<Session>().removeAccount(_password.text);
+    // The app shows the login now, and says that it is done.
   });
 
   @override
