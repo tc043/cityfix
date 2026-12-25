@@ -11,7 +11,11 @@ void main() {
       (checkComment, maxCommentLength),
       (checkReason, maxReasonLength),
     ]) {
-      for (final nothing in ['', ' \n\t', '\u200B', ' \u0000\uFEFF\u2060 ']) {
+      for (final nothing in [
+        ...['', ' \n\t', '\u200B', ' \u0000\uFEFF\u2060 '],
+        // These count as letters or signs, and show nothing all the same.
+        ...['\u3164', '\u115F\u1160', '\uFE0F', '\u034F', '\u2800'],
+      ]) {
         expect(check(nothing)!(texts), startsWith('Please '), reason: nothing);
       }
       for (final letter in ['a', 'ü', '😀', '👨‍👩‍👧‍👦', '🏴󠁧󠁢󠁥󠁮󠁧󠁿']) {
@@ -42,6 +46,10 @@ void main() {
     final longest = '${'a' * (maxEmailLength - 6)}@b.org';
     expect(checkEmail(longest), isNull);
     expect(checkEmail('a$longest')!(texts), 'This email address is too long');
+    // Anyone can send this to the server, and it does nothing else meanwhile.
+    final watch = Stopwatch()..start();
+    expect(checkEmail('a@${'.' * 20000}@'), isNotNull);
+    expect(watch.elapsed, lessThan(const Duration(seconds: 1)));
   });
 
   test('a password is not too short, nor longer than bcrypt can take', () {

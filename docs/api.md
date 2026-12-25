@@ -52,12 +52,12 @@ characters that can't be seen.
 | --- | --- |
 | Wrong passwords at the login, for one account from one address | 10 in 15 minutes |
 | Wrong passwords at the login, from one address | 100 in 15 minutes |
-| Wrong passwords when changing it, for one user | 10 in 15 minutes |
+| Wrong passwords when changing it or removing the account, for one user | 10 in 15 minutes |
 | New accounts from one address | 30 in 15 minutes |
 | New accounts from one address, in a day | 100 |
 | Reports, comments, avatars and flags of one user | 200, 500, 50 and 50 in a day |
 | New votes for one report from one address | 5 in a day. One that is taken back does not count |
-| Logins, new accounts and changes of a password at the same moment, from one address | 4 |
+| Logins, new accounts, removed ones and changes of a password at the same moment, from one address | 4 |
 | Photos that one user sends at the same moment | 4 of the largest size |
 | Devices on which a user is logged in | 20. One more logs out the one that was not used for longest |
 | Days that a user stays logged in without using the app | 90 |

@@ -37,8 +37,9 @@ Words? checkName(String name) => _checkText(name, (t) => t.enterName, maxNameLen
 
 Words? checkEmail(String email) {
   final text = email.trim();
-  if (!_email.hasMatch(text)) return (t) => t.invalidEmail;
-  return text.length > maxEmailLength ? (t) => t.emailTooLong : null;
+  // First the length: for 60,000 dots, the expression takes a minute, and the server stands still.
+  if (text.length > maxEmailLength) return (t) => t.emailTooLong;
+  return _email.hasMatch(text) ? null : (t) => t.invalidEmail;
 }
 
 Words? checkPassword(String password) {
@@ -56,8 +57,9 @@ Words? checkReason(String text) => _checkText(text, (t) => t.sayWhy, maxReasonLe
 Words? checkPlace(double latitude, double longitude) =>
     latitude.abs() <= 90 && longitude.abs() <= 180 ? null : (t) => t.placeNotOnMap;
 
-/// Anything but spaces, control characters and characters that show nothing.
-final _something = RegExp(r'[^\s\p{Cc}\p{Cf}]', unicode: true);
+/// Anything but spaces, control characters and characters that show nothing. The last one is the
+/// empty one of the Braille signs.
+final _something = RegExp(r'[^\s\p{Cc}\p{Cf}\p{DI}\u2800]', unicode: true);
 
 Words? _checkText(String text, Words ifEmpty, int max) {
   final trimmed = text.trim();
